@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, AsyncIterator
 
 from .agent.graph import Agent, Deps, load_prompts
-from .channels.outbox import Outbox
+from .channels.outbox import Outbox, PostgresOutbox
 from .channels.reminders import ReminderService
 from .channels.whatsapp import WhatsAppChannel
 from .config import Settings, get_settings
@@ -16,11 +16,12 @@ from .llm.base import LLM
 from .llm.router import ModelRouter
 from .mcp_servers import servers
 from .mcp_servers.hub import MCPHub
-from .mcp_servers.store import DomainStore
-from .obs.tracing import TraceStore
+from .mcp_servers.store import DomainStore, PostgresDomainStore
+from .obs.tracing import PostgresTraceStore, TraceStore
 from .rag.index import HybridIndex
 from .reliability.cache import SemanticCache
-from .store.handoff import HandoffQueue
+from .reliability.admission import AdmissionController
+from .store.handoff import HandoffQueue, PostgresHandoffQueue
 
 
 @asynccontextmanager
@@ -29,7 +30,7 @@ async def build_agent(settings: Settings | None = None, *, provider: LLM | None 
     s = settings or get_settings()
     d = data_dir or s.data_dir
     d.mkdir(parents=True, exist_ok=True)
-    servers.set_store(DomainStore(d / "domain.sqlite", reseed_stale=s.env == "dev"))
+    servers.set_store(PostgresDomainStore(s.database_url) if s.database_url else DomainStore(d / "domain.sqlite", reseed_stale=s.env == "dev"))
     index = HybridIndex()
     index.load_dir(s.kb_dir)
     if redis is not None:
@@ -42,7 +43,8 @@ async def build_agent(settings: Settings | None = None, *, provider: LLM | None 
     await hub.start()
     deps = Deps(
         settings=s, router=ModelRouter(s, provider=provider), hub=hub, index=index, cache=cache,
-        traces=TraceStore(str(d / "traces.sqlite")), handoffs=HandoffQueue(str(d / "handoffs.sqlite")),
+        traces=PostgresTraceStore(s.database_url) if s.database_url else TraceStore(str(d / "traces.sqlite")),
+        handoffs=PostgresHandoffQueue(s.database_url) if s.database_url else HandoffQueue(str(d / "handoffs.sqlite")),
         prompts=load_prompts(),
     )
     if s.otlp_endpoint:
@@ -53,6 +55,12 @@ async def build_agent(settings: Settings | None = None, *, provider: LLM | None 
         deps.traces.exporter = OTLPExporter(s.otlp_endpoint, hdrs, provider=prov)
     agent = Agent(deps, checkpointer)
     agent.redis = redis
+    if redis is not None:
+        from .reliability.redis_backends import RedisAdmissionController
+
+        agent.admission = RedisAdmissionController(redis, s.max_inflight_turns)
+    else:
+        agent.admission = AdmissionController(s.max_inflight_turns)
     try:
         yield agent
     finally:
@@ -61,12 +69,12 @@ async def build_agent(settings: Settings | None = None, *, provider: LLM | None 
 
 @dataclass
 class Channels:
-    outbox: Outbox
+    outbox: Any
     whatsapp: WhatsAppChannel
     reminders: ReminderService
 
 
 def build_channels(agent: Agent, settings: Settings, data_dir: Path) -> Channels:
-    outbox = Outbox(str(data_dir / "channels.sqlite"))
+    outbox: Any = PostgresOutbox(settings.database_url) if settings.database_url else Outbox(str(data_dir / "channels.sqlite"))
     wa = WhatsAppChannel(settings, agent, outbox)
     return Channels(outbox=outbox, whatsapp=wa, reminders=ReminderService(servers.store(), outbox, wa))

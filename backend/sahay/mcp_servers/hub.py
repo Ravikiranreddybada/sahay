@@ -97,7 +97,10 @@ class MCPHub:
             target: Any = server
             if url:
                 token = os.environ.get("SAHAY_MCP_TOKEN")
-                http = create_mcp_http_client(headers={"Authorization": f"Bearer {token}"} if token else None)
+                headers = {"X-Sahay-Service": name}
+                if token:
+                    headers["Authorization"] = f"Bearer {token}"
+                http = create_mcp_http_client(headers=headers)
                 target = streamable_http_client(url, http_client=await stack.enter_async_context(http))
             client = await stack.enter_async_context(Client(target))
             self.clients[name] = client

@@ -19,14 +19,36 @@ const TAB_ICON: Record<string, (p: { size?: number }) => React.ReactElement> = {
 };
 type Area = keyof typeof AREAS;
 type Meta = { mode: string; models: { fast: string; smart: string }; prompt_version: string; kb_version: string; tools: string[]; storage?: { checkpoints: string; cache: string } };
+type Session = { authenticated: false } | { authenticated: true; sub: string; role: "member" | "ops" };
+const demoAuthEnabled = process.env.NEXT_PUBLIC_DEMO_AUTH === "true"
+  || (process.env.NODE_ENV !== "production" && process.env.NEXT_PUBLIC_DEMO_AUTH !== "false");
 
 export default function Home() {
   const [area, setArea] = useState<Area>("patient");
   const [tab, setTab] = useState<Record<Area, string>>({ patient: "Chat", office: "Traces" });
   const [user, setUser] = useState<string>(PERSONAS[0].id);
   const [meta, setMeta] = useState<Meta | null | undefined>(undefined);
+  const [session, setSession] = useState<Session | undefined>(demoAuthEnabled ? { authenticated: true, sub: user, role: "ops" } : undefined);
   useEffect(() => { publicJSON<Meta>("v1/meta").then(setMeta).catch(() => setMeta(null)); }, []);
+  useEffect(() => {
+    if (demoAuthEnabled) return;
+    fetch("/auth/session", { cache: "no-store", credentials: "same-origin" })
+      .then((response) => response.ok ? response.json() as Promise<Session> : { authenticated: false } as Session)
+      .then(setSession)
+      .catch(() => setSession({ authenticated: false }));
+  }, []);
+  useEffect(() => {
+    if (!demoAuthEnabled && session?.authenticated) setArea(session.role === "ops" ? "office" : "patient");
+  }, [session]);
+  const availableAreas = demoAuthEnabled ? (Object.keys(AREAS) as Area[]) : session?.authenticated && session.role === "ops" ? ["office"] as Area[] : ["patient"] as Area[];
   const current = tab[area];
+  const authenticated = demoAuthEnabled || session?.authenticated === true;
+  const activeUser = demoAuthEnabled ? user : session?.authenticated ? session.sub : "";
+
+  async function signOut() {
+    await fetch("/auth/logout", { method: "POST", credentials: "same-origin" });
+    window.location.assign("/");
+  }
 
   return (
     <div className={`app area-${area}`}>
@@ -37,7 +59,7 @@ export default function Home() {
           <span className="brand-deva" lang="hi">सहाय</span>
         </div>
         <div className="areas" role="tablist" aria-label="Area">
-          {(Object.keys(AREAS) as Area[]).map((a) => (
+          {availableAreas.map((a) => (
             <button key={a} role="tab" aria-selected={area === a} className="area" onClick={() => setArea(a)}>{AREAS[a].label}</button>
           ))}
         </div>
@@ -65,8 +87,15 @@ export default function Home() {
             </div>
           </div>
           <div className="me">
-            <span className="avatar" aria-hidden>{area === "patient" ? persona(user).name.split(" ").map((w) => w[0]).join("") : "OP"}</span>
-            {area === "patient" ? (
+            {demoAuthEnabled && <span className="avatar" aria-hidden>{area === "patient" ? persona(user).name.split(" ").map((w) => w[0]).join("") : "OP"}</span>}
+            {!demoAuthEnabled ? (
+              session?.authenticated ? <div className="who">
+                <span className="label">Signed in securely</span><span className="who-ops">{session.role === "ops" ? "Operations" : "Member"}</span>
+                <button type="button" className="signout" onClick={signOut}>Sign out</button>
+              </div> : <a className="who" href="/auth/login?next=/">
+                <span className="label">Secure access</span><span className="who-ops">{session === undefined ? "Checking…" : "Sign in"}</span>
+              </a>
+            ) : area === "patient" ? (
               <label className="who">
                 <span className="label">Signed in as</span>
                 <select value={user} onChange={(e) => setUser(e.target.value)} aria-label="Signed in as">
@@ -78,13 +107,15 @@ export default function Home() {
         </div>
       </aside>
       <main className="main">
-        {/* Chat stays mounted so a conversation survives a look at Health or Operations. */}
-        <div className="keep" hidden={current !== "Chat"}><Chat user={user} /></div>
-        {current === "Health" && <Health user={user} />}
-        {current === "WhatsApp" && <Channels />}
-        {current === "Traces" && <Traces />}
-        {current === "Evals" && <Evals />}
-        {current === "Knowledge" && <Knowledge />}
+        {!authenticated ? <section className="page"><div className="closed"><h2>{session === undefined ? "Checking your secure session…" : "Sign in to access your care workspace"}</h2>{session !== undefined && <p><a className="btn primary" href="/auth/login?next=/">Sign in securely</a></p>}</div></section> : <>
+          {/* Chat stays mounted so a conversation survives a look at Health or Operations. */}
+          <div className="keep" hidden={current !== "Chat"}><Chat user={activeUser} demo={demoAuthEnabled} /></div>
+          {current === "Health" && <Health user={activeUser} demo={demoAuthEnabled} />}
+          {current === "WhatsApp" && <Channels />}
+          {current === "Traces" && <Traces />}
+          {current === "Evals" && <Evals />}
+          {current === "Knowledge" && <Knowledge />}
+        </>}
       </main>
     </div>
   );

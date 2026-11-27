@@ -43,12 +43,21 @@ export type Trace = { trace_id: string; thread_id: string; user_id: string; quer
 export type TraceRow = { trace_id: string; thread_id: string; user_id: string; query: string; started_at: number; intent: string | null; latency_ms: number; cost_usd: number; grounded: number };
 
 // ---------------------------------------------------------------- sessions
-// The backend never trusts a user_id in a request body: every call carries a signed session
-// token. Demo personas and the ops role sign in through /v1/auth/dev-login (dev only).
+// The backend never trusts a user_id in a request body. Production requests use the
+// server-managed, HttpOnly session cookie supplied by the identity provider. The
+// synthetic demo flow is deliberately opt-in, so a production browser can never mint
+// a bearer token for an arbitrary member (or the ops role).
 type Session = { token: string; role: "member" | "ops"; sub: string };
 const sessions = new Map<string, Session>();
+// Local development remains zero-config, but every production build defaults to
+// real authentication. A demo deployment must explicitly opt in at build time.
+const demoAuthEnabled = process.env.NEXT_PUBLIC_DEMO_AUTH === "true"
+  || (process.env.NODE_ENV !== "production" && process.env.NEXT_PUBLIC_DEMO_AUTH !== "false");
 
 export async function signIn(persona: string): Promise<Session> {
+  if (!demoAuthEnabled) {
+    throw new Error("Demo sign-in is disabled. Sign in through the configured identity provider.");
+  }
   const cached = sessions.get(persona);
   if (cached) return cached;
   const r = await fetch("/api/v1/auth/dev-login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ persona }) });
@@ -62,9 +71,22 @@ export async function signIn(persona: string): Promise<Session> {
 export type As = string;
 
 async function authed(as: As, path: string, init: RequestInit = {}): Promise<Response> {
+  // In production the proxy forwards the HttpOnly session cookie. `as` is only a
+  // demo selector and is intentionally ignored: identity and roles come from the
+  // server-side session rather than browser-controlled input.
+  if (!demoAuthEnabled) {
+    const r = await fetch(`/api/${path}`, {
+      ...init,
+      cache: "no-store",
+      credentials: "same-origin",
+      headers: { ...(init.headers ?? {}) },
+    });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? `${r.status}`);
+    return r;
+  }
   const go = async () => {
     const { token } = await signIn(as);
-    return fetch(`/api/${path}`, { ...init, cache: "no-store", headers: { ...(init.headers ?? {}), authorization: `Bearer ${token}` } });
+    return fetch(`/api/${path}`, { ...init, cache: "no-store", credentials: "same-origin", headers: { ...(init.headers ?? {}), authorization: `Bearer ${token}` } });
   };
   let r = await go();
   if (r.status === 401) {

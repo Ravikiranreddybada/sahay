@@ -1,5 +1,9 @@
 # Roadmap — Phases and Exit Criteria
 
+> **What comes next:** the phases below (P0-P13) are the original build and are done. The path to production
+> (audit v2: Phase 0 deployable -> Phase 4 maturity) is in [../10-production-plan/](../10-production-plan/README.md),
+> with one work order per item, a tracker, and a checker script.
+
 | Phase | Scope | Exit criteria | Status |
 |---|---|---|---|
 | P0 Research | GitHub repo study, REA competitor study, JD mapping | docs/01-research written | ✅ |

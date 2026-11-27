@@ -22,7 +22,7 @@ const isErr = (x: unknown): x is Err => !!x && typeof x === "object" && "error" 
 const FLAG: Record<string, string> = { high: "H", low: "L" };
 const fmtDate = (d: string) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
-export function Health({ user }: { user: string }) {
+export function Health({ user, demo }: { user: string; demo: boolean }) {
   const [members, setMembers] = useState<Member[]>([]);
   const [member, setMember] = useState<string>("self");
   const [data, setData] = useState<Overview | null>(null);
@@ -64,7 +64,7 @@ export function Health({ user }: { user: string }) {
   const brief = data && !isErr(data.brief) ? data.brief : null;
   const blocked = data && isErr(data.medications) ? data.medications.error : null;
   const sel = members.find((m) => (m.relation === "self" ? "self" : m.relation) === member);
-  const me = persona(user);
+  const me = demo ? persona(user) : null;
   // The one big number: the latest value that is out of range, else the one rising on every report.
   const lead = labs?.trends.find((t) => t.latest_flag && t.latest_flag !== "in_range") ?? labs?.trends.find((t) => t.steady_rise);
   const leadPt = lead?.points.at(-1);
@@ -90,7 +90,7 @@ export function Health({ user }: { user: string }) {
         </header>
 
         <dl className="patient-block">
-          <div><dt>Requested by</dt><dd>{me.name} <span className="mono muted">{me.id}</span></dd></div>
+          <div><dt>Requested by</dt><dd>{me ? <>{me.name} <span className="mono muted">{me.id}</span></> : "Signed-in member"}</dd></div>
           <div>
             <dt>Records of</dt>
             <dd>

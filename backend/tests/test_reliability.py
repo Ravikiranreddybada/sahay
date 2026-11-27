@@ -13,6 +13,7 @@ from sahay.rag.embed import HashingEmbedder
 from sahay.reliability.breaker import CircuitBreaker
 from sahay.reliability.cache import SemanticCache
 from sahay.reliability.ratelimit import TokenBucket
+from sahay.reliability.admission import AdmissionController
 
 
 def test_breaker_opens_and_half_opens():
@@ -66,6 +67,15 @@ def test_rate_limit():
     tb = TokenBucket(per_minute=60, burst=3)
     assert [tb.allow("u")[0] for _ in range(4)] == [True, True, True, False]
     assert tb.allow("other")[0]
+
+
+async def test_admission_controller_bounds_concurrency_and_releases_slots():
+    gate = AdmissionController(2)
+    assert (await gate.acquire())[0]
+    assert (await gate.acquire())[0]
+    assert not (await gate.acquire())[0]
+    assert await gate.release() == 1
+    assert (await gate.acquire())[0]
 
 
 async def test_semantic_cache_namespacing():

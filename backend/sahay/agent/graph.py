@@ -446,10 +446,11 @@ class Agent:
         # replica; the timeout frees a thread whose holder died mid-turn.
         self._locks: dict[str, asyncio.Lock] = {}
         self.redis: Any | None = None
+        self.admission: Any | None = None
 
     def _lock(self, key: str) -> Any:
         if self.redis is not None:
-            return self.redis.lock(f"sahay:turn:{key}", timeout=90, blocking_timeout=45)
+            return self.redis.lock(f"sahay:turn:{key}", timeout=30, blocking_timeout=5)
         if len(self._locks) > 10_000:  # drop idle locks; never one that is held
             self._locks = {k: v for k, v in self._locks.items() if v.locked()}
         return self._locks.setdefault(key, asyncio.Lock())
@@ -463,9 +464,25 @@ class Agent:
 
     async def stream_turn(self, *, user_id: str, thread_id: str, message: str | None = None,
                           resume: dict[str, Any] | None = None) -> AsyncIterator[dict[str, Any]]:
-        async with self._lock(f"{user_id}:{thread_id}"):
-            async for ev in self._stream_turn(user_id=user_id, thread_id=thread_id, message=message, resume=resume):
-                yield ev
+        admission = self.admission
+        if admission is None:  # direct unit construction; factory always installs one.
+            from ..reliability.admission import AdmissionController
+
+            admission = self.admission = AdmissionController(self.deps.settings.max_inflight_turns)
+        async with admission.slot() as admitted:
+            if not admitted:
+                metrics.ADMISSION.labels("rejected").inc()
+                yield {"type": "final", "result": {"status": "busy", "answer": "Sahay is handling many requests. Please retry in a moment.",
+                                                        "intent": "system_busy", "citations": [], "grounded": True, "degraded": True}}
+                return
+            metrics.ADMISSION.labels("admitted").inc()
+            async with self._lock(f"{user_id}:{thread_id}"):
+                metrics.IN_FLIGHT.inc()
+                try:
+                    async for ev in self._stream_turn(user_id=user_id, thread_id=thread_id, message=message, resume=resume):
+                        yield ev
+                finally:
+                    metrics.IN_FLIGHT.dec()
 
     async def _stream_turn(self, *, user_id: str, thread_id: str, message: str | None,
                            resume: dict[str, Any] | None) -> AsyncIterator[dict[str, Any]]:

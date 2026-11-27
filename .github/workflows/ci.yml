@@ -3,6 +3,11 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    # Exercise the provider-backed quality gate every night without exposing
+    # production credentials to pull requests from forks.
+    - cron: "23 2 * * *"
+  workflow_dispatch:
 
 jobs:
   backend:
@@ -27,13 +32,19 @@ jobs:
         run: python -m evals.run_evals
       - name: Held-out eval (reported, not gated)
         run: python -m evals.run_evals --set heldout
+      - name: Dependency vulnerability gate
+        run: |
+          python -m pip install pip-audit
+          pip-audit --strict
+          pip-audit --format cyclonedx-json --output backend-sbom.cdx.json
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: eval-reports, path: backend/evals/reports }
+        with: { name: backend-evidence, path: "backend/evals/reports\nbackend/backend-sbom.cdx.json" }
 
   nightly-real-model:
-    # Same gate against the real model. Runs only where the secret exists (nightly / manual).
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Required for scheduled and manually approved release verification. It is
+    # intentionally not run on untrusted PRs because it needs a provider key.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: backend } }
     env:
@@ -43,7 +54,10 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -e ".[dev]"
-      - run: python -m evals.run_evals --set golden || echo "real-model gate failed (baseline is offline-engine; tracked)"
+      - name: Require provider credential
+        run: test -n "$ANTHROPIC_API_KEY"
+      - name: Real-model golden gate
+        run: python -m evals.run_evals --set golden
 
   web:
     runs-on: ubuntu-latest
@@ -53,8 +67,15 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci
+      - name: Production dependency vulnerability gate
+        run: npm audit --omit=dev --audit-level=high
+      - name: Generate CycloneDX SBOM
+        run: npm sbom --omit=dev --sbom-format cyclonedx > web-sbom.cdx.json
       - run: npx tsc --noEmit
       - run: npm run build
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: web-sbom, path: web/web-sbom.cdx.json }
 
   infra:
     runs-on: ubuntu-latest

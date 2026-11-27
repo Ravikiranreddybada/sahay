@@ -43,6 +43,17 @@ async def test_redis_limiter_fails_open(redis):
     assert (await lim.acquire("U1"))[0]
 
 
+async def test_redis_admission_is_global_across_replicas(redis):
+    from sahay.reliability.redis_backends import RedisAdmissionController
+
+    a, b = RedisAdmissionController(redis, 2), RedisAdmissionController(redis, 2)
+    assert (await a.acquire())[0]
+    assert (await b.acquire())[0]
+    assert not (await a.acquire())[0]
+    assert await b.release() == 1
+    assert (await a.acquire())[0]
+
+
 async def test_redis_semantic_cache(redis):
     from sahay.reliability.redis_backends import RedisSemanticCache
 
@@ -89,6 +100,89 @@ async def test_postgres_checkpointer_resumes_confirmation_across_restarts():
             assert "cancelled" in r["answer"]
             th = await ag.thread("U1001", thread)
             assert len(th["messages"]) == 2
+
+
+@pytest.mark.skipif(not PG, reason="set SAHAY_TEST_PG_URL to run against Postgres")
+def test_postgres_trace_handoff_and_reminder_dedupe_are_shared():
+    from sahay.channels.outbox import apply_postgres_migrations
+    from sahay.mcp_servers.store import PostgresDomainStore
+    from sahay.obs.tracing import PostgresTraceStore, Trace, start_trace
+    from sahay.store.handoff import PostgresHandoffQueue
+
+    apply_postgres_migrations(PG)
+    domain_a, domain_b = PostgresDomainStore(PG), PostgresDomainStore(PG)
+    key = f"test-reminder-{time.time_ns()}"
+    assert domain_a.claim_reminder(key, "U1", "C1", "MMR", "2030-01-01", 1)
+    assert not domain_b.claim_reminder(key, "U1", "C1", "MMR", "2030-01-01", 1)
+
+    traces = PostgresTraceStore(PG)
+    with start_trace("thread-pg", "U1", "hello") as trace:
+        trace.meta["grounded"] = True
+    traces.save(trace)
+    assert traces.owner(trace.trace_id) == "U1"
+    handoffs = PostgresHandoffQueue(PG)
+    ticket = handoffs.create(thread_id="thread-pg", user_id="U1", priority="high", reason="test", packet={})
+    assert handoffs.resolve(ticket, "done")
+    try:
+        with domain_a.db.connection.cursor() as cur:
+            cur.execute("DELETE FROM reminder_log WHERE key=%s", (key,))
+            cur.execute("DELETE FROM handoffs WHERE ticket_id=%s", (ticket,))
+            cur.execute("DELETE FROM traces WHERE trace_id=%s", (trace.trace_id,))
+            domain_a.db.connection.commit()
+    finally:
+        domain_a.db.connection.close()
+        domain_b.db.connection.close()
+        traces._db.close()
+        handoffs.db.close()
+
+
+@pytest.mark.skipif(not PG, reason="set SAHAY_TEST_PG_URL to run against Postgres")
+def test_postgres_domain_store_supports_mcp_compare_and_set_write():
+    """Exercise legacy `?` SQL and an MCP write against the production adapter."""
+    from sahay.channels.outbox import apply_postgres_migrations
+    from sahay.mcp_servers import servers
+    from sahay.mcp_servers.store import PostgresDomainStore
+
+    apply_postgres_migrations(PG)
+    store = PostgresDomainStore(PG)
+    suffix = str(time.time_ns())
+    user_id, slot_id = f"U-PG-{suffix}", f"S-PG-{suffix}"
+    try:
+        store.x("INSERT INTO users VALUES (?,?,?,?,?,?)", (user_id, "Test", "city", "basic", "", "en"))
+        store.x("INSERT INTO slots VALUES (?,?,?,?,?,?,?,?)", (slot_id, "Dr Test", "general physician", "city", "2030-01-01 10:00", 1, "video", None))
+        servers.set_store(store)
+        booked = servers.book_consultation(user_id, slot_id, f"idem-{suffix}")
+        assert booked["doctor"] == "Dr Test"
+        assert servers.book_consultation(user_id, slot_id, f"idem-{suffix}")["idempotent_replay"]
+    finally:
+        with store.db.connection.cursor() as cur:
+            cur.execute("DELETE FROM idempotency WHERE key=%s", (f"idem-{suffix}",))
+            cur.execute("DELETE FROM consults WHERE booking_id=%s", (booked["booking_id"],))
+            cur.execute("DELETE FROM slots WHERE slot_id=%s", (slot_id,))
+            cur.execute("DELETE FROM users WHERE user_id=%s", (user_id,))
+            store.db.connection.commit()
+        store.db.connection.close()
+
+
+@pytest.mark.skipif(not PG, reason="set SAHAY_TEST_PG_URL to run against Postgres")
+def test_postgres_outbox_is_shared_and_leases_work_across_replicas():
+    from sahay.channels.outbox import PostgresOutbox, apply_postgres_migrations
+
+    apply_postgres_migrations(PG)
+    a, b = PostgresOutbox(PG), PostgresOutbox(PG)
+    message_id = a.record(channel="whatsapp", recipient="9198", user_id="U1", kind="reply", body="hello", payload={}, status="pending")
+    try:
+        claimed = a.claim("worker-a", message_id=message_id)
+        assert claimed and claimed["id"] == message_id
+        assert b.claim("worker-b", message_id=message_id) is None
+        assert b.mark_sent(message_id, "worker-a")
+        assert not a.mark_sent(message_id, "worker-a")
+    finally:
+        with a.db.cursor() as cur:
+            cur.execute("DELETE FROM outbox WHERE id=%s", (message_id,))
+            a.db.commit()
+        a.db.close()
+        b.db.close()
 
 
 def _free_port() -> int:

@@ -51,12 +51,20 @@ class Settings(BaseSettings):
     semantic_cache_ttl_s: int = 3600
     breaker_failures: int = 5
     breaker_reset_s: float = 30.0
+    max_inflight_turns: int = 200  # global provider-protecting admission limit
 
     # Storage. Dev = SQLite files; prod = Postgres/Redis URLs (see docs/SYSTEM_DESIGN.md).
     data_dir: Path = ROOT / "var"
     kb_dir: Path = ROOT / "data" / "kb"
     redis_url: str | None = None
     database_url: str | None = None
+    # One AsyncConnectionPool per process. Sizing math: with N_EXPECTED_REPLICAS ECS tasks
+    # and a Postgres/Aurora max_connections budget B reserved for app traffic (after admin
+    # and migration headroom), max_size should satisfy max_size * N_EXPECTED_REPLICAS <= B.
+    # Defaults assume N_EXPECTED_REPLICAS=4 and B=80 (conservative single-instance budget),
+    # giving max_size=20 with headroom.
+    db_pool_min_size: int = 2
+    db_pool_max_size: int = 20
 
     # Auth. The API never trusts a user_id from the request body: it comes from a signed
     # session token. dev_login mints tokens for the seeded demo personas (dev only).
@@ -64,6 +72,16 @@ class Settings(BaseSettings):
     token_ttl_s: int = 12 * 3600
     dev_login: bool = True
     ops_key: str | None = None  # optional static key for ops endpoints (CI, dashboards)
+    # Production identities are issued and verified by an OIDC provider.  The API accepts
+    # only access tokens for this issuer/audience; it never exchanges a browser identity
+    # for an application-signed token.
+    oidc_issuer: str | None = None
+    oidc_audience: str | None = None
+    oidc_role_claim: str = "roles"
+    oidc_ops_role: str = "ops"
+    oidc_ops_mfa_values: str = "mfa,otp,webauthn,hwk"
+    cors_origins: str = ""
+    max_request_bytes: int = 1_048_576
 
     # Channels
     whatsapp_verify_token: str = "sahay-dev-verify"
