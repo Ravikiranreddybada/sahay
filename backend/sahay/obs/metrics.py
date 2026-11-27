@@ -1,8 +1,11 @@
 """Prometheus metrics. These feed the SLO alerts in docs/SYSTEM_DESIGN.md."""
 
-from prometheus_client import Counter, Histogram
+from prometheus_client import Counter, Gauge, Histogram
 
 REQUESTS = Counter("sahay_requests_total", "Chat turns", ["intent", "outcome"])
+IN_FLIGHT = Gauge("sahay_inflight_turns", "Turns currently executing in this API task")
+GLOBAL_IN_FLIGHT = Gauge("sahay_global_inflight_turns", "Last observed globally admitted turns")
+ADMISSION = Counter("sahay_admission_total", "Turn admission decisions", ["result"])
 LATENCY = Histogram(
     "sahay_turn_latency_seconds", "End-to-end turn latency", ["intent"],
     buckets=(0.1, 0.25, 0.5, 1, 2, 3, 5, 8, 13),

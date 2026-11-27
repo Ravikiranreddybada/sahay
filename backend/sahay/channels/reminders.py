@@ -17,10 +17,10 @@ from __future__ import annotations
 
 import hashlib
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import date
 from typing import Any
 
-from ..mcp_servers.store import DomainStore
+from ..mcp_servers.store import DomainStore, PostgresDomainStore
 from .outbox import Outbox
 
 OFFSETS = (1, 7)  # most urgent first
@@ -32,15 +32,11 @@ def _key(child_id: str, vaccine: str, due: str, offset: int) -> str:
 
 
 class ReminderService:
-    def __init__(self, store: DomainStore, outbox: Outbox, channel: Any | None = None) -> None:
+    def __init__(self, store: DomainStore | PostgresDomainStore, outbox: Outbox, channel: Any | None = None) -> None:
         self.store, self.outbox, self.channel = store, outbox, channel
 
     def _claim(self, key: str, user_id: str, child_id: str, vaccine: str, due: str, offset: int) -> bool:
-        with self.store._lock:
-            cur = self.store.db.execute("INSERT OR IGNORE INTO reminder_log VALUES (?,?,?,?,?,?,?)",
-                                        (key, user_id, child_id, vaccine, due, offset, datetime.now().isoformat()))
-            self.store.db.commit()
-        return cur.rowcount == 1
+        return self.store.claim_reminder(key, user_id, child_id, vaccine, due, offset)
 
     def due(self, today: date | None = None) -> list[dict[str, Any]]:
         """What a sweep would send now, before claiming anything (used by the ops view)."""

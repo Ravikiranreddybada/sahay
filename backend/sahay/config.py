@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="SAHAY_", env_file=".env", extra="ignore")
 
-    env: str = "dev"
+    env: str = "prod"
 
     # LLM. Provider "auto" prefers Gemini when GEMINI_API_KEY is present, then Anthropic,
     # and otherwise uses the deterministic offline engine.
@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     semantic_cache_ttl_s: int = 3600
     breaker_failures: int = 5
     breaker_reset_s: float = 30.0
+    max_inflight_turns: int = 200  # global provider-protecting admission limit
 
     # Storage. Dev = SQLite files; prod = Postgres/Redis URLs (see docs/SYSTEM_DESIGN.md).
     data_dir: Path = ROOT / "var"
@@ -62,8 +63,18 @@ class Settings(BaseSettings):
     # session token. dev_login mints tokens for the seeded demo personas (dev only).
     auth_secret: str = "dev-only-secret-change-me"
     token_ttl_s: int = 12 * 3600
-    dev_login: bool = True
+    dev_login: bool = False
     ops_key: str | None = None  # optional static key for ops endpoints (CI, dashboards)
+    # Production identities are issued and verified by an OIDC provider.  The API accepts
+    # only access tokens for this issuer/audience; it never exchanges a browser identity
+    # for an application-signed token.
+    oidc_issuer: str | None = None
+    oidc_audience: str | None = None
+    oidc_role_claim: str = "roles"
+    oidc_ops_role: str = "ops"
+    oidc_ops_mfa_values: str = "mfa,otp,webauthn,hwk"
+    cors_origins: str = ""
+    max_request_bytes: int = 1_048_576
 
     # Channels
     whatsapp_verify_token: str = "sahay-dev-verify"

@@ -16,6 +16,8 @@ import json
 import logging
 import time
 import uuid
+from contextlib import asynccontextmanager
+from typing import AsyncIterator
 from typing import Any
 
 import numpy as np
@@ -24,6 +26,58 @@ from ..obs import metrics
 from ..rag.embed import Embedder
 from .cache import CACHEABLE_INTENTS
 from .ratelimit import REDIS_LUA, TokenBucket
+
+ADMISSION_ACQUIRE_LUA = """
+local n = redis.call('INCR', KEYS[1])
+if n == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[2]) end
+if n > tonumber(ARGV[1]) then redis.call('DECR', KEYS[1]); return {0, n - 1} end
+return {1, n}
+"""
+ADMISSION_RELEASE_LUA = """
+local n = redis.call('DECR', KEYS[1])
+if n < 0 then redis.call('SET', KEYS[1], 0); n = 0 end
+return n
+"""
+
+
+class RedisAdmissionController:
+    """A global Redis counter with a TTL safety net for process crashes.
+
+    The TTL is deliberately longer than the maximum permitted turn duration; it
+    prevents a dead API task from permanently consuming capacity.
+    """
+
+    def __init__(self, redis: Any, limit: int, *, key: str = "sahay:admission:turns", lease_s: int = 120) -> None:
+        self.r, self.limit, self.key, self.lease_ms = redis, limit, key, lease_s * 1000
+        self._acquire = redis.register_script(ADMISSION_ACQUIRE_LUA)
+        self._release = redis.register_script(ADMISSION_RELEASE_LUA)
+
+    async def acquire(self) -> tuple[bool, int]:
+        try:
+            allowed, active = await self._acquire(keys=[self.key], args=[self.limit, self.lease_ms])
+            metrics.GLOBAL_IN_FLIGHT.set(int(active))
+            return bool(allowed), int(active)
+        except Exception as exc:  # availability of Redis must not create unbounded provider load
+            log.error("redis admission unavailable; rejecting turn: %s", exc)
+            return False, -1
+
+    async def release(self) -> int:
+        try:
+            active = int(await self._release(keys=[self.key], args=[]))
+            metrics.GLOBAL_IN_FLIGHT.set(active)
+            return active
+        except Exception as exc:  # lease expiry is the crash-safe fallback
+            log.error("redis admission release failed: %s", exc)
+            return -1
+
+    @asynccontextmanager
+    async def slot(self) -> AsyncIterator[bool]:
+        admitted, _ = await self.acquire()
+        try:
+            yield admitted
+        finally:
+            if admitted:
+                await self.release()
 
 log = logging.getLogger("sahay.redis")
 

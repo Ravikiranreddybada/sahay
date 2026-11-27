@@ -1,6 +1,86 @@
-variable "region" { default = "ap-south-1" }
-variable "api_image" { type = string }
-variable "mcp_image" { type = string }
-variable "api_min_tasks" { default = 6 } # 2 per AZ (HA); Little's law sizing in capacity-estimation.md
-variable "api_max_tasks" { default = 40 }
-variable "mcp_servers" { default = ["orders", "care_services", "claims", "care_journeys"] }
+variable "region" {
+  type    = string
+  default = "ap-south-1"
+}
+
+variable "api_image" {
+  type        = string
+  description = "Immutable API image reference, preferably pinned by digest."
+}
+
+variable "mcp_image" {
+  type        = string
+  description = "Immutable MCP image reference, preferably pinned by digest."
+}
+
+variable "public_acm_certificate_arn" {
+  type        = string
+  description = "Issued ACM certificate ARN in this region for the public HTTPS listener."
+}
+
+variable "oidc_issuer" {
+  type        = string
+  description = "OIDC issuer URL used to validate production access tokens."
+}
+
+variable "oidc_audience" {
+  type        = string
+  description = "OIDC audience/client identifier for Sahay API access tokens."
+}
+
+variable "web_origin" {
+  type        = string
+  description = "Canonical HTTPS origin of the web application allowed by API CORS."
+}
+
+variable "public_domain_name" {
+  type        = string
+  default     = null
+  nullable    = true
+  description = "Optional DNS name to create an alias record for."
+}
+
+variable "route53_zone_id" {
+  type        = string
+  default     = null
+  nullable    = true
+  description = "Optional Route 53 hosted-zone ID for public_domain_name."
+
+  validation {
+    condition     = (var.public_domain_name == null) == (var.route53_zone_id == null)
+    error_message = "Set public_domain_name and route53_zone_id together, or leave both unset."
+  }
+}
+
+variable "api_min_tasks" {
+  type    = number
+  default = 6 # 2 per AZ (HA); Little's law sizing in capacity-estimation.md
+}
+
+variable "api_max_tasks" {
+  type    = number
+  default = 40
+}
+
+variable "whatsapp_worker_tasks" {
+  type        = number
+  default     = 2
+  description = "Dedicated WhatsApp outbox worker count. Requires the Postgres outbox migration before deployment."
+
+  validation {
+    condition     = var.whatsapp_worker_tasks >= 1 && var.whatsapp_worker_tasks <= 10
+    error_message = "Configure between one and ten WhatsApp worker tasks."
+  }
+}
+
+variable "alert_sns_topic_arn" {
+  type        = string
+  default     = null
+  nullable    = true
+  description = "Optional SNS topic for production alarms. Alarms still record state when unset."
+}
+
+variable "mcp_servers" {
+  type    = list(string)
+  default = ["orders", "care_services", "claims", "care_journeys"]
+}

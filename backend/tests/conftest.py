@@ -1,4 +1,5 @@
 import tempfile
+import os; os.environ.setdefault("SAHAY_ENV", "dev"); os.environ.setdefault("SAHAY_DEV_LOGIN", "true")
 from pathlib import Path
 
 import pytest_asyncio

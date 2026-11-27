@@ -78,6 +78,21 @@ class DomainStore:
     def idem_put(self, key: str, result: dict[str, Any]) -> None:
         self.x("INSERT OR IGNORE INTO idempotency VALUES (?,?,?)", (key, json.dumps(result), datetime.now().isoformat()))
 
+    def claim_reminder(self, key: str, user_id: str, child_id: str, vaccine: str, due: str, offset: int) -> bool:
+        """Atomically reserve a reminder before delivery (safe across API replicas)."""
+        with self._lock:
+            cur = self.db.execute("INSERT OR IGNORE INTO reminder_log VALUES (?,?,?,?,?,?,?)",
+                                  (key, user_id, child_id, vaccine, due, offset, datetime.now().isoformat()))
+            self.db.commit()
+            return cur.rowcount == 1
+
+    def create_consult(self, booking_id: str, user_id: str, slot_id: str) -> None:
+        self.x("INSERT INTO consults VALUES (?,?,?,?)", (booking_id, user_id, slot_id, datetime.now().isoformat()))
+
+    def upsert_reminder(self, reminder_id: str, user_id: str, child_id: str, channel: str) -> None:
+        self.x("INSERT OR REPLACE INTO reminders VALUES (?,?,?,?,1,?)",
+               (reminder_id, user_id, child_id, channel, datetime.now().isoformat()))
+
     def seed(self) -> None:
         today = date.today()
         d = lambda n: (today + timedelta(days=n)).isoformat()  # noqa: E731
@@ -193,3 +208,61 @@ class DomainStore:
             c.execute("INSERT INTO reminders VALUES (?,?,?,?,1,?)", ("REM-SEED01", "U1003", "C502", "whatsapp", today.isoformat()))
             c.executemany("INSERT OR REPLACE INTO meta VALUES (?,?)", [("schema", SCHEMA_VERSION), ("seed_date", today.isoformat())])
             c.commit()
+
+
+class _PostgresConnection:
+    """Small DB-API compatibility shim for legacy MCP tool SQL (`?` placeholders)."""
+
+    def __init__(self, connection: Any) -> None:
+        self.connection = connection
+
+    @staticmethod
+    def _sql(sql: str) -> str:
+        return sql.replace("?", "%s")
+
+    def execute(self, sql: str, args: tuple[Any, ...] = ()) -> Any:
+        return self.connection.execute(self._sql(sql), args)
+
+    def commit(self) -> None:
+        self.connection.commit()
+
+
+class PostgresDomainStore(DomainStore):
+    """Production domain persistence. Schema is managed by migration 003, never at startup."""
+
+    def __init__(self, database_url: str) -> None:
+        import psycopg
+        from psycopg.rows import dict_row
+
+        self._lock = threading.Lock()
+        self.db = _PostgresConnection(psycopg.connect(database_url, row_factory=dict_row))
+
+    def q(self, sql: str, args: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
+        with self._lock:
+            return [dict(row) for row in self.db.execute(sql, args).fetchall()]
+
+    def x(self, sql: str, args: tuple[Any, ...] = ()) -> None:
+        with self._lock:
+            self.db.execute(sql, args)
+            self.db.commit()
+
+    def idem_put(self, key: str, result: dict[str, Any]) -> None:
+        self.x("INSERT INTO idempotency VALUES (?,?,?) ON CONFLICT (key) DO NOTHING",
+               (key, json.dumps(result), datetime.now().isoformat()))
+
+    def claim_reminder(self, key: str, user_id: str, child_id: str, vaccine: str, due: str, offset: int) -> bool:
+        with self._lock:
+            cur = self.db.execute(
+                """INSERT INTO reminder_log VALUES (?,?,?,?,?,?,?) ON CONFLICT (key) DO NOTHING""",
+                (key, user_id, child_id, vaccine, due, offset, datetime.now().isoformat()),
+            )
+            self.db.commit()
+            return cur.rowcount == 1
+
+    def create_consult(self, booking_id: str, user_id: str, slot_id: str) -> None:
+        self.x("INSERT INTO consults VALUES (?,?,?,?)", (booking_id, user_id, slot_id, datetime.now().isoformat()))
+
+    def upsert_reminder(self, reminder_id: str, user_id: str, child_id: str, channel: str) -> None:
+        self.x("""INSERT INTO reminders VALUES (?,?,?,?,1,?) ON CONFLICT (reminder_id) DO UPDATE
+                  SET channel=EXCLUDED.channel, active=1, created_at=EXCLUDED.created_at""",
+               (reminder_id, user_id, child_id, channel, datetime.now().isoformat()))

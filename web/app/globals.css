@@ -161,6 +161,8 @@ svg { flex: none; }
 .side-foot { margin-top: auto; display: grid; gap: 12px; padding: 12px 6px 0; border-top: 1px solid var(--line); }
 .who { display: grid; gap: 4px; }
 .who-ops { font-weight: 550; }
+.signout { width: fit-content; padding: 0; border: 0; background: transparent; color: var(--text-3); font-size: var(--t-xs); text-decoration: underline; text-underline-offset: 2px; }
+.signout:hover { color: var(--text); }
 .who select {
   appearance: none; width: 100%; border: 0; background: transparent; border-radius: var(--r);
   padding: 2px 22px 2px 0; font-weight: 600; text-overflow: ellipsis;

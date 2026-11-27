@@ -6,7 +6,8 @@ conversation and every trace (which carry tool results with order and claim data
 
 * member tokens carry `sub` = user id. Chat, confirm, threads and feedback use *only* that.
 * ops tokens (role "ops") gate traces, handoffs, KB admin, evals and channel tooling.
-* tokens are HMAC-SHA256 signed (stdlib, JWT-shaped: header-free `payload.sig`), with expiry.
+* development tokens are HMAC-SHA256 signed (stdlib, JWT-shaped: header-free
+  `payload.sig`), with expiry. Production verifies JWTs against an OIDC issuer JWKS.
 
 Prod swaps the issuer for the platform's identity provider (OIDC); the dependency
 functions below are the only thing the routes see, so that swap touches one file.
@@ -19,7 +20,9 @@ import hashlib
 import hmac
 import json
 import time
+from http.cookies import SimpleCookie
 from dataclasses import dataclass
+from functools import lru_cache
 
 from fastapi import HTTPException, Request
 
@@ -63,7 +66,52 @@ def verify(secret: str, token: str) -> Principal:
             raise ValueError("bad role")
         return Principal(sub=str(claims["sub"]), role=claims["role"])
     except (ValueError, KeyError, json.JSONDecodeError) as e:
-        raise HTTPException(401, f"Invalid session: {e}", headers={"WWW-Authenticate": "Bearer"}) from e
+        raise HTTPException(401, "Invalid session.", headers={"WWW-Authenticate": "Bearer"}) from e
+
+
+def verify_oidc(settings: Settings, token: str) -> Principal:
+    """Validate an externally-issued access token, including signature and registered claims.
+
+    ``PyJWKClient`` caches signing keys, so normal requests do not repeatedly fetch JWKS.
+    Keeping this at the API boundary prevents user identity or role data from client bodies.
+    """
+    if not settings.oidc_issuer or not settings.oidc_audience:
+        raise HTTPException(503, "Identity provider is not configured.")
+    try:
+        import jwt
+        jwks = _jwks_client(settings.oidc_issuer)
+        signing_key = jwks.get_signing_key_from_jwt(token)
+        claims = jwt.decode(
+            token,
+            signing_key.key,
+            algorithms=["RS256", "ES256", "PS256"],
+            audience=settings.oidc_audience,
+            issuer=settings.oidc_issuer,
+            options={"require": ["exp", "iat", "sub"]},
+        )
+        raw_roles = claims.get(settings.oidc_role_claim, claims.get("role", []))
+        roles = {raw_roles} if isinstance(raw_roles, str) else set(raw_roles or [])
+        role = "ops" if settings.oidc_ops_role in roles else "member"
+        if role == "ops":
+            raw_amr = claims.get("amr", [])
+            amr = {raw_amr} if isinstance(raw_amr, str) else set(raw_amr or [])
+            accepted = {value.strip() for value in settings.oidc_ops_mfa_values.split(",") if value.strip()}
+            if not amr.intersection(accepted):
+                raise ValueError("ops MFA assertion missing")
+        return Principal(sub=str(claims["sub"]), role=role)
+    except Exception as e:  # PyJWT has several exception types; none should leak to callers.
+        raise HTTPException(401, "Invalid identity token.", headers={"WWW-Authenticate": "Bearer"}) from e
+
+
+@lru_cache(maxsize=8)
+def _jwks_client(issuer: str):
+    from jwt import PyJWKClient
+
+    return PyJWKClient(f"{issuer.rstrip('/')}/.well-known/jwks.json", cache_keys=True, lifespan=300, timeout=3)
+
+
+def verify_principal(settings: Settings, token: str) -> Principal:
+    return verify_oidc(settings, token) if settings.oidc_issuer else verify(settings.auth_secret, token)
 
 
 def _settings(req: Request) -> Settings:
@@ -72,14 +120,21 @@ def _settings(req: Request) -> Settings:
 
 def _bearer(req: Request) -> str | None:
     h = req.headers.get("authorization", "")
-    return h[7:].strip() if h.lower().startswith("bearer ") else None
+    if h.lower().startswith("bearer "):
+        return h[7:].strip()
+    # The same-origin web proxy forwards this HttpOnly, Secure, SameSite session
+    # cookie, so browser JavaScript never reads the OIDC access token.
+    cookies = SimpleCookie()
+    cookies.load(req.headers.get("cookie", ""))
+    session = cookies.get("__Host-sahay-session")
+    return session.value if session else None
 
 
 def member(req: Request) -> Principal:
     tok = _bearer(req)
     if not tok:
         raise HTTPException(401, "Sign in required.", headers={"WWW-Authenticate": "Bearer"})
-    p = verify(_settings(req).auth_secret, tok)
+    p = verify_principal(_settings(req), tok)
     if p.role != "member":
         raise HTTPException(403, "A member session is required for chat.")
     return p
@@ -93,7 +148,7 @@ def ops(req: Request) -> Principal:
     tok = _bearer(req)
     if not tok:
         raise HTTPException(401, "Ops sign-in required.", headers={"WWW-Authenticate": "Bearer"})
-    p = verify(s.auth_secret, tok)
+    p = verify_principal(s, tok)
     if p.role != "ops":
         raise HTTPException(403, "This page is for the care-operations team.")
     return p

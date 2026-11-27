@@ -4,6 +4,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 WORKDIR /app
 COPY pyproject.toml ./
 COPY sahay ./sahay
+COPY migrations ./migrations
 COPY data ./data
 COPY evals ./evals
 RUN pip install ".[prod]" && useradd -u 10001 -m app && mkdir -p /app/var && chown -R app /app
