@@ -1,0 +1,91 @@
+name: release-verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      staging_url:
+        description: "HTTPS staging API base URL, e.g. https://staging-api.example.com"
+        required: true
+        type: string
+      release_commit:
+        description: "Immutable Git commit SHA whose image is being evaluated"
+        required: true
+        type: string
+
+# This workflow deliberately verifies a release candidate but does not deploy it:
+# deployment credentials and the target environment remain an explicit protected
+# release operation. Configure `staging` and `production` as protected GitHub
+# Environments; a successful run is the required evidence for that operation.
+permissions:
+  contents: read
+
+jobs:
+  validate-release:
+    name: validate immutable release reference
+    runs-on: ubuntu-latest
+    outputs:
+      release_commit: ${{ steps.validate.outputs.release_commit }}
+    steps:
+      - id: validate
+        name: Accept only a full Git SHA
+        env:
+          RELEASE_COMMIT: ${{ inputs.release_commit }}
+        run: |
+          if [[ ! "$RELEASE_COMMIT" =~ ^[0-9a-fA-F]{40}$ ]]; then
+            echo "release_commit must be a full 40-character Git SHA" >&2
+            exit 1
+          fi
+          printf 'release_commit=%s\n' "$RELEASE_COMMIT" >> "$GITHUB_OUTPUT"
+
+  real-model-evals:
+    name: required real-model evaluation
+    needs: validate-release
+    runs-on: ubuntu-latest
+    environment: staging
+    defaults: { run: { working-directory: backend } }
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The preceding job only emits a full 40-hex SHA, never a branch/tag.
+          ref: ${{ needs.validate-release.outputs.release_commit }}
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[dev]"
+      - name: Require provider credential
+        run: test -n "$ANTHROPIC_API_KEY"
+      - name: Golden quality and safety gate
+        run: python -m evals.run_evals --set golden
+
+  staging-smoke:
+    name: required staging smoke test
+    needs: real-model-evals
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - name: Validate HTTPS staging health and readiness
+        env:
+          STAGING_URL: ${{ inputs.staging_url }}
+          # Store this short-lived, staging-only OIDC access token as a protected
+          # `staging` Environment secret; it is never printed or persisted.
+          STAGING_OPS_BEARER_TOKEN: ${{ secrets.STAGING_OPS_BEARER_TOKEN }}
+        run: |
+          case "$STAGING_URL" in https://*) ;; *) echo "staging_url must use HTTPS" >&2; exit 1;; esac
+          curl --fail --silent --show-error --retry 3 --retry-all-errors "$STAGING_URL/healthz"
+          curl --fail --silent --show-error --retry 3 --retry-all-errors "$STAGING_URL/readyz"
+          test -n "$STAGING_OPS_BEARER_TOKEN"
+          curl --fail --silent --show-error --retry 3 --retry-all-errors \
+            -H "Authorization: Bearer $STAGING_OPS_BEARER_TOKEN" \
+            "$STAGING_URL/v1/meta" >/dev/null
+
+  production-approval:
+    name: protected production approval
+    needs: [validate-release, staging-smoke]
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      RELEASE_COMMIT: ${{ needs.validate-release.outputs.release_commit }}
+    steps:
+      - name: Record approved release candidate
+        run: echo "Release candidate $RELEASE_COMMIT passed required real-model and staging gates."

@@ -15,6 +15,7 @@ Dev: in-process numpy. Prod: Redis with a vector index (RedisVL), same interface
 
 from __future__ import annotations
 
+import logging
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -24,8 +25,13 @@ import numpy as np
 from ..obs import metrics
 from ..rag.embed import Embedder
 
-# order_status is absent on purpose: its answer is always live, per-user data.
-CACHEABLE_INTENTS = {"policy_faq", "refund_cancel", "lab_booking", "claim_status", "vaccination_journey", "surgery_journey", "consult_booking"}
+log = logging.getLogger("sahay.cache")
+
+# D-2: only intents whose answer is pure policy/FAQ text, never tool-driven or per-user data.
+# A previous, wider allow-list (lab_booking, claim_status, vaccination_journey, surgery_journey,
+# consult_booking) relied solely on the graph's "not tool_results" check to keep per-user data
+# out; narrowing this list removes that whole class of risk even if that check has a gap.
+CACHEABLE_INTENTS = {"policy_faq", "refund_cancel"}
 
 
 @dataclass
@@ -44,13 +50,17 @@ class SemanticCache:
         self.max = max_entries
         self.entries: list[_Entry] = []
 
-    def _ns(self, intent: str, prompt_version: str, kb_version: str) -> str:
-        return f"{intent}|{prompt_version}|{kb_version}"
+    def _ns(self, intent: str, prompt_version: str, kb_version: str, *, language: str = "en",
+            tenant: str = "default", channel: str = "web") -> str:
+        # A WhatsApp answer has no citations UI and a Hinglish phrasing is not the same
+        # question as its English counterpart: each is its own namespace.
+        return f"{intent}|{prompt_version}|{kb_version}|{language}|{tenant}|{channel}"
 
-    async def get(self, query: str, intent: str, prompt_version: str, kb_version: str) -> dict[str, Any] | None:
+    async def get(self, query: str, intent: str, prompt_version: str, kb_version: str, *, language: str = "en",
+                   tenant: str = "default", channel: str = "web") -> dict[str, Any] | None:
         if intent not in CACHEABLE_INTENTS or not self.entries:
             return None
-        ns = self._ns(intent, prompt_version, kb_version)
+        ns = self._ns(intent, prompt_version, kb_version, language=language, tenant=tenant, channel=channel)
         now = time.time()
         self.entries = [x for x in self.entries if x.expires > now]
         cands = [x for x in self.entries if x.namespace == ns]
@@ -66,9 +76,17 @@ class SemanticCache:
         metrics.CACHE.labels("miss").inc()
         return None
 
-    async def put(self, query: str, intent: str, prompt_version: str, kb_version: str, value: dict[str, Any]) -> None:
+    async def put(self, query: str, intent: str, prompt_version: str, kb_version: str, value: dict[str, Any],
+                   *, tool_results: list[Any] | None = None, language: str = "en", tenant: str = "default",
+                   channel: str = "web") -> None:
         if intent not in CACHEABLE_INTENTS:
+            return
+        if tool_results:
+            # hard check at the cache layer: a turn that touched a tool is per-user data, even
+            # if the caller's own guard (the graph's "not tool_results" check) has a gap.
+            log.warning("cache put rejected: turn used %d tool result(s), intent=%s", len(tool_results), intent)
             return
         if len(self.entries) >= self.max:
             self.entries.pop(0)
-        self.entries.append(_Entry(self.e.embed([query])[0], self._ns(intent, prompt_version, kb_version), value, time.time() + self.ttl))
+        ns = self._ns(intent, prompt_version, kb_version, language=language, tenant=tenant, channel=channel)
+        self.entries.append(_Entry(self.e.embed([query])[0], ns, value, time.time() + self.ttl))

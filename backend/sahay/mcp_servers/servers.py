@@ -31,19 +31,20 @@ from mcp.types import ToolAnnotations
 
 from ..config import get_settings
 from ..health import catalog, labs
-from .store import DomainStore
+from .store import DomainStore, PostgresDomainStore
 
-_store: DomainStore | None = None
+_store: DomainStore | PostgresDomainStore | None = None
 
 
-def store() -> DomainStore:
+def store() -> DomainStore | PostgresDomainStore:
     global _store
     if _store is None:
-        _store = DomainStore(get_settings().domain_db)
+        settings = get_settings()
+        _store = PostgresDomainStore(settings.database_url) if settings.database_url else DomainStore(settings.domain_db)
     return _store
 
 
-def set_store(s: DomainStore) -> None:
+def set_store(s: DomainStore | PostgresDomainStore) -> None:
     global _store
     _store = s
 
@@ -161,7 +162,7 @@ def book_consultation(user_id: str, slot_id: str, idempotency_key: str) -> dict[
     if cur.rowcount == 0:
         raise ToolError(f"Slot {slot_id} was just taken. Please pick another slot.")
     booking_id = "BKG-" + str(int(hashlib.sha1(idempotency_key.encode()).hexdigest(), 16) % 900000 + 100000)
-    s.x("INSERT INTO consults VALUES (?,?,?,datetime('now'))", (booking_id, user_id, r["slot_id"]))
+    s.create_consult(booking_id, user_id, r["slot_id"])
     result = {"booking_id": booking_id, "doctor": r["doctor"], "time": r["time"], "fee": r["fee"], "mode": r["mode"]}
     s.idem_put(idempotency_key, result)
     return result
@@ -283,7 +284,7 @@ def set_vaccination_reminder(user_id: str, idempotency_key: str, child_name: str
         raise ToolError(f"No child {'named ' + child_name + ' ' if child_name else ''}on your account.")
     k = kids[0]
     rid = "REM-" + hashlib.sha1(f"{user_id}|{k['child_id']}".encode()).hexdigest()[:6].upper()
-    s.x("INSERT OR REPLACE INTO reminders VALUES (?,?,?,?,1,?)", (rid, user_id, k["child_id"], channel, datetime.now().isoformat()))
+    s.upsert_reminder(rid, user_id, k["child_id"], channel)
     result = {"reminder_id": rid, "child_name": k["name"], "channel": channel, "schedule": "7 days and 1 day before each due dose", "status": "active"}
     s.idem_put(idempotency_key, result)
     return result
@@ -504,6 +505,25 @@ class BearerAuth:
         await self.app(scope, receive, send)
 
 
+class HealthEndpoint:
+    """Unauthenticated liveness endpoint for internal ALB target checks only.
+
+    It is deliberately outside service-token middleware: an ALB health checker
+    cannot present the hub credential, and this response exposes no user data.
+    """
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        if scope["type"] == "http" and scope.get("path") == "/healthz":
+            body = b'{"status":"ok"}'
+            await send({"type": "http.response.start", "status": 200, "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
+            await send({"type": "http.response.body", "body": body})
+            return
+        await self.app(scope, receive, send)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Run one Sahay MCP server standalone")
     ap.add_argument("server", choices=sorted(SERVERS))
@@ -521,6 +541,7 @@ def main() -> None:
             app = BearerAuth(app, token)
         elif a.host not in {"127.0.0.1", "localhost"}:
             raise SystemExit("Refusing to serve on a non-local address without SAHAY_MCP_TOKEN (user_id is caller-supplied).")
+        app = HealthEndpoint(app)
         uvicorn.run(app, host=a.host, port=a.http, log_level="warning")
     else:
         srv.run()

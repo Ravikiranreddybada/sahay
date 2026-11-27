@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from sahay import auth
 from sahay.config import get_settings
+from sahay.main import check_settings
 
 
 @pytest.fixture(scope="module")
@@ -40,6 +41,25 @@ def login(client, persona):
 
 def test_chat_requires_session(client):
     assert client.post("/v1/chat", json={"message": "hi"}).status_code == 401
+
+
+def test_prod_requires_oidc_and_durable_dependencies():
+    s = get_settings().model_copy(update={"env": "prod", "dev_login": False, "auth_secret": "x" * 32})
+    with pytest.raises(RuntimeError, match="OIDC"):
+        check_settings(s)
+
+
+def test_metrics_is_ops_only_and_body_limit_is_enforced(client):
+    assert client.get("/metrics").status_code == 401
+    assert client.get("/metrics", headers=login(client, "ops")).status_code == 200
+    member_headers = login(client, "U1001")
+    app = client.app
+    original = app.state.settings.max_request_bytes
+    app.state.settings.max_request_bytes = 8
+    try:
+        assert client.post("/v1/chat", headers=member_headers, content=b"x" * 9).status_code == 413
+    finally:
+        app.state.settings.max_request_bytes = original
 
 
 def test_user_id_in_body_is_ignored(client):

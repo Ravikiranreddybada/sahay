@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import os
 import random
+import time
 from typing import Any
 
 from ..config import Settings
@@ -80,8 +81,10 @@ class ModelRouter:
             if not br.allow():
                 metrics.LLM_ERRORS.labels(model, "breaker_open").inc()
                 continue
+            model_failed = False
             for attempt in range(self.s.llm_max_retries + 1):
                 with span(f"llm.{task}", kind="llm", model=model, tier=tier, attempt=attempt) as sp:
+                    t0 = time.monotonic()
                     try:
                         resp = await asyncio.wait_for(
                             self.provider.generate(
@@ -90,8 +93,13 @@ class ModelRouter:
                             ),
                             timeout=self.s.llm_timeout_s,
                         )
-                    except (LLMError, asyncio.TimeoutError) as e:
-                        br.record_failure()
+                    except asyncio.CancelledError:
+                        # an abandoned attempt (client disconnect), not a model failure: release
+                        # the probe so a cancelled call cannot wedge the breaker half-open forever.
+                        br.release_probe()
+                        raise
+                    except Exception as e:  # noqa: BLE001 - any exception is a failure of this model
+                        model_failed = True
                         metrics.LLM_ERRORS.labels(model, type(e).__name__).inc()
                         sp.status = "error"
                         sp.set(error=str(e) or type(e).__name__)
@@ -99,7 +107,7 @@ class ModelRouter:
                         if attempt < self.s.llm_max_retries:
                             await asyncio.sleep(min(2.0, 0.2 * 2**attempt) * (0.5 + random.random()))
                         continue
-                    br.record_success()
+                    br.record_success(time.monotonic() - t0)
                     real_model = resp.model or model
                     c = cost_usd(real_model, resp.tokens_in - resp.cached_tokens, resp.tokens_out) + cost_usd(
                         real_model, int(resp.cached_tokens * 0.1), 0
@@ -112,6 +120,10 @@ class ModelRouter:
                     metrics.LLM_TOKENS.labels(real_model, "in").inc(resp.tokens_in)
                     metrics.LLM_TOKENS.labels(real_model, "out").inc(resp.tokens_out)
                     return resp
+            if model_failed:
+                # one logical request against this model = at most one failure, no matter how
+                # many internal retry attempts it took.
+                br.record_failure()
         if self.s.degrade_to_offline and self.provider.name != "offline":
             # Every model is down or its breaker is open. A grounded, extractive answer from
             # the offline engine beats an error page; the trace and the UI mark the turn.

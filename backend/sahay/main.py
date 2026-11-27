@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import logging
-import os
 import uuid
 from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
@@ -66,6 +66,14 @@ def check_settings(s: Settings) -> None:
             raise RuntimeError("SAHAY_AUTH_SECRET must be set to a strong secret outside dev")
         if s.dev_login:
             raise RuntimeError("SAHAY_DEV_LOGIN must be false outside dev")
+        if not s.oidc_issuer or not s.oidc_audience:
+            raise RuntimeError("SAHAY_OIDC_ISSUER and SAHAY_OIDC_AUDIENCE are required outside dev")
+        if s.ops_key:
+            raise RuntimeError("SAHAY_OPS_KEY is not permitted outside dev; use OIDC ops roles")
+        if not s.database_url or not s.redis_url:
+            raise RuntimeError("SAHAY_DATABASE_URL and SAHAY_REDIS_URL are required outside dev")
+        if not s.cors_origins:
+            raise RuntimeError("SAHAY_CORS_ORIGINS must list the production web origins")
 
 
 @asynccontextmanager
@@ -94,13 +102,20 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         agent = await stack.enter_async_context(build_agent(s, checkpointer=cp, redis=redis))
         app.state.agent = agent
         app.state.channels = build_channels(agent, s, s.data_dir)
+        if s.env != "dev":
+            from .channels.inbound_jobs import InboundJobs
+
+            app.state.inbound_jobs = InboundJobs(s.database_url)
+            stack.callback(app.state.inbound_jobs.close)
         if redis is not None:
             from .reliability.redis_backends import RedisTokenBucket
 
             app.state.limiter = RedisTokenBucket(redis, s.rate_limit_per_min)
+            app.state.ip_limiter = RedisTokenBucket(redis, s.unauth_rate_limit_per_min, prefix="sahay:rl:ip:")
         else:
             app.state.limiter = TokenBucket(s.rate_limit_per_min)
-        sweeper = asyncio.create_task(_reminder_loop(app, s.reminder_interval_s)) if s.reminder_interval_s > 0 else None
+            app.state.ip_limiter = TokenBucket(s.unauth_rate_limit_per_min)
+        sweeper = asyncio.create_task(_reminder_loop(app, s.reminder_interval_s)) if s.env == "dev" and s.reminder_interval_s > 0 else None
         try:
             yield
         finally:
@@ -132,7 +147,28 @@ async def _reminder_loop(app: FastAPI, every_s: int) -> None:
 
 
 app = FastAPI(title="Sahay API", version="0.3.0", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:3000", "http://127.0.0.1:3000", *filter(None, os.environ.get("SAHAY_CORS_ORIGINS", "").split(","))], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000", *filter(None, Settings().cors_origins.split(","))],
+    allow_methods=["GET", "POST", "DELETE"],
+    allow_headers=["Authorization", "Content-Type", "X-Ops-Key"],
+)
+
+
+@app.middleware("http")
+async def request_size_limit(req: Request, call_next: Any) -> Response:
+    """Reject oversized bodies even if the client omits Content-Length."""
+    try:
+        length = int(req.headers.get("content-length", "0"))
+    except ValueError:
+        return JSONResponse({"detail": "Invalid Content-Length."}, status_code=400)
+    limit = getattr(req.app.state, "settings", None)
+    max_bytes = limit.max_request_bytes if limit else 1_048_576
+    if length > max_bytes:
+        return JSONResponse({"detail": "Request body too large."}, status_code=413)
+    if req.method in {"POST", "PUT", "PATCH"} and len(await req.body()) > max_bytes:
+        return JSONResponse({"detail": "Request body too large."}, status_code=413)
+    return await call_next(req)
 
 
 def _agent(req: Request):
@@ -145,6 +181,35 @@ async def _limit(req: Request, key: str) -> None:
         raise HTTPException(429, "Too many messages. Please wait a moment.", headers={"Retry-After": str(int(retry) + 1)})
 
 
+def _resolve_client_ip(direct_host: str, forwarded_for: str | None, trusted_proxy_cidrs: str) -> str:
+    """The direct TCP peer is trusted; `X-Forwarded-For` is trusted only when that peer is one
+    of our own proxies (the ALB). Otherwise any client can set that header to dodge its own
+    limit or frame another IP for one."""
+    if not forwarded_for:
+        return direct_host
+    try:
+        direct_addr = ipaddress.ip_address(direct_host)
+    except ValueError:
+        return direct_host
+    for cidr in trusted_proxy_cidrs.split(","):
+        cidr = cidr.strip()
+        if cidr and direct_addr in ipaddress.ip_network(cidr, strict=False):
+            return forwarded_for.split(",")[0].strip()
+    return direct_host
+
+
+def _client_ip(req: Request) -> str:
+    s: Settings = req.app.state.settings
+    direct = req.client.host if req.client else "?"
+    return _resolve_client_ip(direct, req.headers.get("x-forwarded-for"), s.trusted_proxy_cidrs)
+
+
+async def _limit_ip(req: Request, route: str) -> None:
+    ok, retry = await req.app.state.ip_limiter.acquire(f"{route}:{_client_ip(req)}")
+    if not ok:
+        raise HTTPException(429, "Too many requests. Please wait a moment.", headers={"Retry-After": str(int(retry) + 1)})
+
+
 def _sse(ev: dict[str, Any]) -> bytes:
     return f"event: {ev['type']}\ndata: {json.dumps(ev, default=str)}\n\n".encode()
 
@@ -155,7 +220,7 @@ async def dev_login(body: LoginIn, req: Request) -> dict[str, Any]:
     s: Settings = req.app.state.settings
     if not s.dev_login:
         raise HTTPException(404, "Not found")
-    await _limit(req, f"login:{req.client.host if req.client else '?'}")
+    await _limit_ip(req, "login")
     if body.persona == "ops":
         return {"token": auth.issue(s.auth_secret, "ops-demo", "ops", s.token_ttl_s), "role": "ops", "sub": "ops-demo"}
     if body.persona not in DEMO_PERSONAS:
@@ -293,7 +358,7 @@ async def get_trace(trace_id: str, req: Request) -> dict[str, Any]:
     # ops see every trace; a member may open the trace of their own turn (the chat side panel)
     s: Settings = req.app.state.settings
     tok = auth._bearer(req)
-    principal = auth.verify(s.auth_secret, tok) if tok else auth.ops(req)
+    principal = auth.verify_principal(s, tok) if tok else auth.ops(req)
     t = _agent(req).deps.traces.get(trace_id)
     if not t or (principal.role == "member" and t["user_id"] != principal.sub):
         raise HTTPException(404, "trace not found")
@@ -359,6 +424,7 @@ async def evals_latest(set: str = Query("golden", pattern="^(golden|heldout)$"))
 @app.get("/v1/channels/whatsapp/webhook")
 async def wa_verify(req: Request) -> Response:
     """Meta's one-time subscription handshake."""
+    await _limit_ip(req, "wa_verify")
     q = req.query_params
     if q.get("hub.mode") == "subscribe" and q.get("hub.verify_token") == req.app.state.settings.whatsapp_verify_token:
         return PlainTextResponse(q.get("hub.challenge", ""))
@@ -378,6 +444,11 @@ async def wa_webhook(req: Request, background: BackgroundTasks) -> dict[str, str
         msgs = wa.parse(json.loads(raw))
     except (json.JSONDecodeError, AttributeError) as e:
         raise HTTPException(400, "malformed payload") from e
+    if s.env != "dev":
+        # Commit intake before returning 200. A crash or rollout after this point
+        # leaves the message available to a separately deployed worker.
+        accepted = await asyncio.to_thread(req.app.state.inbound_jobs.enqueue, msgs)
+        return {"status": "accepted", "messages": str(accepted)}
     channel = req.app.state.channels.whatsapp
 
     async def work() -> None:
@@ -414,7 +485,7 @@ async def reminders_run(req: Request) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------------------- platform
-@app.get("/v1/meta")
+@app.get("/v1/meta", dependencies=[Depends(auth.ops)])
 async def meta(req: Request) -> dict[str, Any]:
     d = _agent(req).deps
     models = (
@@ -437,11 +508,26 @@ async def healthz() -> dict[str, str]:
 
 @app.get("/readyz")
 async def readyz(req: Request) -> JSONResponse:
+    await _limit_ip(req, "readyz")
     d = _agent(req).deps
-    ok = bool(d.index.chunks) and bool(d.hub.tools)
-    return JSONResponse({"ready": ok, "chunks": len(d.index.chunks), "tools": len(d.hub.tools)}, status_code=200 if ok else 503)
+    checks: dict[str, bool] = {"knowledge_base": bool(d.index.chunks), "mcp": bool(d.hub.tools)}
+    if req.app.state.settings.redis_url:
+        try:
+            checks["redis"] = bool(await _agent(req).redis.ping())
+        except Exception:  # noqa: BLE001
+            checks["redis"] = False
+    if req.app.state.settings.database_url:
+        try:
+            import psycopg
+            async with await psycopg.AsyncConnection.connect(req.app.state.settings.database_url, connect_timeout=2) as conn:
+                await conn.execute("SELECT 1")
+            checks["postgres"] = True
+        except Exception:  # noqa: BLE001
+            checks["postgres"] = False
+    ok = all(checks.values())
+    return JSONResponse({"ready": ok, "checks": checks, "chunks": len(d.index.chunks), "tools": len(d.hub.tools)}, status_code=200 if ok else 503)
 
 
-@app.get("/metrics")
+@app.get("/metrics", dependencies=[Depends(auth.ops)])
 async def prom() -> Response:
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)

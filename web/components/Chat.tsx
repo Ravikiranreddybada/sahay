@@ -81,7 +81,7 @@ function Verdict({ r, land }: { r: TurnResult; land: boolean }) {
   return null;
 }
 
-export function Chat({ user }: { user: string }) {
+export function Chat({ user, demo }: { user: string; demo: boolean }) {
   const [thread, setThread] = useState("");
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
@@ -175,7 +175,7 @@ export function Chat({ user }: { user: string }) {
   const done = new Set(busy ? live : focus ? (trace?.spans.filter((s) => s.kind === "node").map((s) => s.name) ?? []) : []);
   const activeIdx = busy && live.length ? NODES.findIndex(([n]) => n === live.at(-1)) + 1 : busy ? 0 : -1;
   const lastBot = msgs.reduce((acc, m, i) => (m.role === "bot" ? i : acc), -1);
-  const me = persona(user);
+  const me = demo ? persona(user) : null;
 
   const composer = (
     <form className="composer" onSubmit={(e) => { e.preventDefault(); send(input); }}>
@@ -197,10 +197,10 @@ export function Chat({ user }: { user: string }) {
     <div className="chat">
       <section className="pad" aria-label="Chat">
         <div className="pad-head">
-          <span className="pad-title">{me.name}</span>
-          <span className="mono pad-thread">{me.id} · {me.place}</span>
+          <span className="pad-title">{me?.name ?? "Your care assistant"}</span>
+          <span className="mono pad-thread">{me ? `${me.id} · ${me.place}` : "Private session"}</span>
           <span className="spacer" />
-          <details className="menu">
+          {demo && <details className="menu">
             <summary className="btn ghost">Examples<Chevron size={14} /></summary>
             <div className="menu-pop">
               {SUGGESTIONS.map((g) => (
@@ -214,7 +214,7 @@ export function Chat({ user }: { user: string }) {
                 </div>
               ))}
             </div>
-          </details>
+          </details>}
           <button className="btn ghost margin-toggle" onClick={() => setMarginOpen(true)}><Panel size={16} />Details</button>
           <button className="btn ghost" onClick={newSheet} disabled={busy || !msgs.length}><Plus size={16} />New chat</button>
         </div>
@@ -222,12 +222,12 @@ export function Chat({ user }: { user: string }) {
         <div className="entries" aria-live="polite">
           {msgs.length === 0 && (
             <div className="blank">
-              <span className="tag"><i />Grounded care assistant · demo data</span>
+              <span className="tag"><i />Grounded care assistant{demo && " · demo data"}</span>
               <h2>What can we sort out<br /><em>for your family today?</em></h2>
               <p>Every answer cites its source, emergencies go to a human, and nothing changes without your Yes.</p>
               <div className="flow" aria-hidden><span>Checks policy</span>→<span>Calls live tools</span>→<span>Verifies every answer</span></div>
               {composer}
-              <div className="cats" role="tablist" aria-label="Example topics">
+              {demo && <><div className="cats" role="tablist" aria-label="Example topics">
                 {SUGGESTIONS.map((g, i) => {
                   const Icon = GROUP_META[i].icon;
                   return (
@@ -244,7 +244,7 @@ export function Chat({ user }: { user: string }) {
                   <li key={x.q}><button onClick={() => send(x.q)} disabled={busy}><span className="sg-label">{x.label}</span><span className="sg-q">{x.q}</span></button></li>
                 ))}
               </ul>
-              <p className="blank-note">{me.note}</p>
+              <p className="blank-note">{me?.note}</p></>}
             </div>
           )}
           {msgs.map((m, i) =>

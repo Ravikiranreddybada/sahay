@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import logging
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -26,7 +25,6 @@ from ..config import Settings
 from ..safety.pii import redact
 from .outbox import Outbox
 
-log = logging.getLogger("sahay.whatsapp")
 GRAPH = "https://graph.facebook.com/v21.0"
 YES = {"yes", "y", "haan", "ha", "han", "confirm", "ok", "okay", "go ahead", "confirm_yes"}
 NO = {"no", "n", "nahi", "nahin", "cancel", "stop", "don't", "dont", "confirm_no"}
@@ -84,9 +82,9 @@ class WhatsAppChannel:
         rows = servers.store().q("SELECT user_id FROM users WHERE phone=?", (phone,))
         return rows[0]["user_id"] if rows else None
 
-    async def handle(self, msg: Inbound) -> list[str]:
+    async def handle(self, msg: Inbound, *, already_queued: bool = False) -> list[str]:
         """Process one inbound message; returns the outbox ids of the replies."""
-        if not msg.msg_id or not self.outbox.first_time(msg.msg_id):
+        if not msg.msg_id or (not already_queued and not self.outbox.first_time(msg.msg_id)):
             return []
         user_id = self.member_for(msg.phone)
         if user_id is None:
@@ -99,7 +97,7 @@ class WhatsAppChannel:
         if (word in YES or word in NO) and await self.agent._pending(cfg):
             res = await self.agent.run_turn(user_id=user_id, thread_id=thread_id, resume={"approved": word in YES})
         else:
-            res = await self.agent.run_turn(user_id=user_id, thread_id=thread_id, message=msg.text)
+            res = await self.agent.run_turn(user_id=user_id, thread_id=thread_id, message=msg.text, channel="whatsapp")
         if res.get("status") == "needs_confirmation":
             return [await self.send_buttons(msg.phone, user_id, res.get("answer") or "Please confirm.")]
         return [await self.send_text(msg.phone, user_id, to_whatsapp_text(res.get("answer") or ""), kind="reply")]
@@ -119,21 +117,31 @@ class WhatsAppChannel:
         }
         return await self._deliver(to, user_id, "confirm", body, payload)
 
+    async def deliver_outbox(self, message: dict[str, Any]) -> None:
+        """Send an already-persisted outbox row without creating another row.
+
+        This is the worker-facing transport operation.  It deliberately raises
+        on failure so :class:`OutboxWorker` owns retry policy and fencing.
+        """
+        if message["channel"] != "whatsapp":
+            raise ValueError(f"WhatsApp channel cannot deliver {message['channel']!r}")
+        if not (self.s.whatsapp_access_token and self.s.whatsapp_phone_number_id):
+            raise RuntimeError("WhatsApp credentials are not configured")
+        url = f"{GRAPH}/{self.s.whatsapp_phone_number_id}/messages"
+        headers = {"Authorization": f"Bearer {self.s.whatsapp_access_token}"}
+        if self.http is not None:
+            response = await self.http.post(url, json=message["payload"], headers=headers)
+        else:
+            async with httpx.AsyncClient(timeout=10) as http:
+                response = await http.post(url, json=message["payload"], headers=headers)
+        response.raise_for_status()
+
     async def _deliver(self, to: str, user_id: str | None, kind: str, body: str, payload: dict[str, Any]) -> str:
         logged = redact(body).text  # the outbox is a log: same PII rule as traces
         if not (self.s.whatsapp_access_token and self.s.whatsapp_phone_number_id):
             return self.outbox.record(channel="whatsapp", recipient=to, user_id=user_id, kind=kind, body=logged, payload={}, status="simulated")
-        try:
-            url = f"{GRAPH}/{self.s.whatsapp_phone_number_id}/messages"
-            headers = {"Authorization": f"Bearer {self.s.whatsapp_access_token}"}
-            if self.http is not None:
-                r = await self.http.post(url, json=payload, headers=headers)
-            else:
-                async with httpx.AsyncClient(timeout=10) as http:
-                    r = await http.post(url, json=payload, headers=headers)
-            r.raise_for_status()
-            return self.outbox.record(channel="whatsapp", recipient=to, user_id=user_id, kind=kind, body=logged, payload={}, status="sent")
-        except Exception as e:  # noqa: BLE001 - delivery failure is recorded, never raised into the webhook
-            log.warning("whatsapp send failed: %s", e)
-            return self.outbox.record(channel="whatsapp", recipient=to, user_id=user_id, kind=kind, body=logged, payload={},
-                                      status="failed", error=str(e)[:300])
+        # Never call the provider from the API request process. The dedicated
+        # worker leases this durable record, so deploys and request-process
+        # crashes cannot silently drop an outbound clinical message.
+        return self.outbox.record(channel="whatsapp", recipient=to, user_id=user_id, kind=kind, body=logged,
+                                  payload=payload, status="pending")

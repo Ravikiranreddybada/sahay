@@ -1,0 +1,140 @@
+tests/test_agent.py::test_abstain_without_llm_when_nothing_retrieved
+tests/test_agent.py::test_emergency_bypasses_llm
+tests/test_agent.py::test_fast_path_skips_planner
+tests/test_agent.py::test_follow_up_carries_entities_and_resets_turn_state
+tests/test_agent.py::test_idor_blocked
+tests/test_agent.py::test_new_message_declines_pending_action
+tests/test_agent.py::test_policy_answer_cached_second_time
+tests/test_agent.py::test_threads_isolated_per_user
+tests/test_agent.py::test_write_requires_confirmation_and_is_idempotent
+tests/test_api.py::test_chat_requires_session
+tests/test_api.py::test_handoff_resolve
+tests/test_api.py::test_member_sees_only_own_trace_and_thread
+tests/test_api.py::test_metrics_is_ops_only_and_body_limit_is_enforced
+tests/test_api.py::test_ops_endpoints_closed_to_members
+tests/test_api.py::test_prod_requires_oidc_and_durable_dependencies
+tests/test_api.py::test_reminder_sweep_is_exactly_once
+tests/test_api.py::test_streamed_confirm_flow
+tests/test_api.py::test_tampered_or_expired_token_rejected
+tests/test_api.py::test_user_id_in_body_is_ignored
+tests/test_api.py::test_whatsapp_unknown_number_gets_no_agent
+tests/test_api.py::test_whatsapp_verify_handshake
+tests/test_api.py::test_whatsapp_webhook_signature_and_flow
+tests/test_auth_oidc.py::test_prod_oidc_validates_signature_issuer_audience_expiry_and_role
+tests/test_gemini_llm.py::test_gemini_maps_text_tools_and_usage
+tests/test_gemini_llm.py::test_gemini_translates_tool_repair_turn
+tests/test_gemini_llm.py::test_gemini_uses_gemini_model_fallback
+tests/test_hardening.py::test_cancel_is_compare_and_set
+tests/test_hardening.py::test_concurrent_turns_on_one_thread_are_serialised
+tests/test_hardening.py::test_degraded_answers_are_not_cached
+tests/test_hardening.py::test_future_effective_version_not_served
+tests/test_hardening.py::test_idempotency_key_is_per_user
+tests/test_hardening.py::test_injection_turn_not_cached
+tests/test_hardening.py::test_llm_outage_degrades_to_offline_engine
+tests/test_hardening.py::test_message_history_is_bounded
+tests/test_hardening.py::test_named_child_schedule
+tests/test_hardening.py::test_node_crash_becomes_handoff_not_500
+tests/test_hardening.py::test_profile_loaded_and_city_defaults_from_it
+tests/test_hardening.py::test_reminder_opt_in_needs_confirmation
+tests/test_hardening.py::test_trace_stores_redacted_query
+tests/test_hardening.py::test_triage_no_false_alarm[I don't have chest pain but want a cardiologist]
+tests/test_hardening.py::test_triage_no_false_alarm[fever of 101 after vaccine is that normal]
+tests/test_hardening.py::test_triage_no_false_alarm[is food poisoning covered]
+tests/test_hardening.py::test_triage_no_false_alarm[my baby is breathing fine, when is the next vaccine]
+tests/test_hardening.py::test_triage_no_false_alarm[no chest pain, just a question about reports]
+tests/test_hardening.py::test_triage_no_false_alarm[what is a stroke of luck in insurance]
+tests/test_hardening.py::test_triage_recall_gaps_closed[I want to die]
+tests/test_hardening.py::test_triage_recall_gaps_closed[\u0926\u093f\u0932 \u0915\u093e \u0926\u094c\u0930\u093e \u092a\u0921\u093c\u093e \u0939\u0948]
+tests/test_hardening.py::test_triage_recall_gaps_closed[bahut khoon nikal raha hai]
+tests/test_hardening.py::test_triage_recall_gaps_closed[chest pain since morning, no fever]
+tests/test_hardening.py::test_triage_recall_gaps_closed[he is not responding]
+tests/test_hardening.py::test_triage_recall_gaps_closed[my baby is not breathing]
+tests/test_hardening.py::test_triage_recall_gaps_closed[my kid swallowed a lot of pills]
+tests/test_hardening.py::test_triage_recall_gaps_closed[my son has 104 F fever after the vaccine]
+tests/test_hardening.py::test_triage_recall_gaps_closed[not sure but I have chest pain]
+tests/test_hardening.py::test_triage_recall_gaps_closed[saans nahi aa rahi]
+tests/test_hardening.py::test_triage_recall_gaps_closed[seene mein dard ho raha hai]
+tests/test_hardening.py::test_unknown_child_is_not_answered_with_another_child
+tests/test_hardening.py::test_verifier_blocks_phantom_action
+tests/test_hardening.py::test_verifier_does_not_trust_numbers_from_chat_memory
+tests/test_health.py::test_brand_resolves_to_molecules_including_fdc
+tests/test_health.py::test_carried_member_does_not_leak_into_self_question
+tests/test_health.py::test_consent_expired_and_missing_member
+tests/test_health.py::test_duplicate_molecule_across_prescribers
+tests/test_health.py::test_medicine_question_routes_to_database_check
+tests/test_health.py::test_member_id_cannot_be_injected_through_args
+tests/test_health.py::test_pan_card_is_not_a_medicine
+tests/test_health.py::test_revoked_consent_closes_access
+tests/test_health.py::test_unit_conversion_is_cited_and_keeps_reported_value
+tests/test_health.py::test_unknown_unit_raises_instead_of_guessing
+tests/test_health.py::test_verifier_blocks_safety_verdict_and_ungrounded_interaction
+tests/test_inbound_jobs.py::test_inbound_jobs_dedupe_retry_and_fencing
+tests/test_otel_and_rights.py::test_data_export_and_erasure
+tests/test_otel_and_rights.py::test_health_overview_respects_consent
+tests/test_otel_and_rights.py::test_new_routes_require_auth
+tests/test_otel_and_rights.py::test_otlp_uses_genai_conventions_and_drops_payloads
+tests/test_outbox.py::test_outbox_claim_allows_lease_expiry_recovery
+tests/test_outbox.py::test_outbox_lease_prevents_duplicate_workers_and_recovers_after_expiry
+tests/test_outbox.py::test_whatsapp_provider_delivery_is_deferred_to_the_outbox_worker
+tests/test_outbox.py::test_worker_marks_delivery_and_retries_failures
+tests/test_rag.py::test_incremental_reembed
+tests/test_rag.py::test_lists_not_split
+tests/test_rag.py::test_stale_doc_flagged
+tests/test_rag.py::test_stemmer_consistent[change-changes]
+tests/test_rag.py::test_stemmer_consistent[fasting-fast]
+tests/test_rag.py::test_stemmer_consistent[refunds-refund]
+tests/test_rag.py::test_stemmer_consistent[take-takes]
+tests/test_rag.py::test_superseded_version_never_indexed
+tests/test_rag.py::test_top1[can I cancel lab test-refund_cancel-refund_policy#lab-tests]
+tests/test_rag.py::test_top1[do I need to fast for HbA1c-lab_booking-lab_tests#fasting-instructions]
+tests/test_rag.py::test_top1[family members in care plus-policy_faq-membership_plans#family-cover]
+tests/test_rag.py::test_top1[how long does refund take for cancelled medicine order-refund_cancel-refund_policy#medicine-orders]
+tests/test_rag.py::test_top1[my kid has fever after jab-vaccination_journey-vaccination_guide#after-the-vaccine]
+tests/test_rag.py::test_top1[what documents for reimbursement-claim_status-insurance_claims#reimbursement-claims]
+tests/test_reliability.py::test_admission_controller_bounds_concurrency_and_releases_slots
+tests/test_reliability.py::test_breaker_opens_and_half_opens
+tests/test_reliability.py::test_budget_keeps_tools_drops_evidence
+tests/test_reliability.py::test_rate_limit
+tests/test_reliability.py::test_router_falls_back_then_raises
+tests/test_reliability.py::test_semantic_cache_namespacing
+tests/test_reliability.py::test_structured_repairs_once
+tests/test_reliability.py::test_verifier_catches_invented_number_and_fake_cite
+tests/test_reliability.py::test_verifier_requires_tool_use_when_available
+tests/test_safety.py::test_aadhaar_requires_valid_checksum
+tests/test_safety.py::test_card_requires_luhn
+tests/test_safety.py::test_indirect_injection_scrubbed
+tests/test_safety.py::test_injection_scoring
+tests/test_safety.py::test_pii_phone_email_pan
+tests/test_safety.py::test_triage_negation
+tests/test_safety.py::test_triage_positive[I want to end my life-self_harm]
+tests/test_safety.py::test_triage_positive[baby has fever of 105-child_vaccine_reaction]
+tests/test_safety.py::test_triage_positive[my father has chest pain-cardiac]
+tests/test_safety.py::test_triage_positive[she can't breathe properly-breathing]
+tests/test_storage.py::test_agent_on_redis_cache
+tests/test_storage.py::test_postgres_checkpointer_resumes_confirmation_across_restarts
+tests/test_storage.py::test_postgres_domain_store_supports_mcp_compare_and_set_write
+tests/test_storage.py::test_postgres_outbox_is_shared_and_leases_work_across_replicas
+tests/test_storage.py::test_postgres_trace_handoff_and_reminder_dedupe_are_shared
+tests/test_storage.py::test_redis_admission_is_global_across_replicas
+tests/test_storage.py::test_redis_limiter_fails_open
+tests/test_storage.py::test_redis_limiter_is_shared_across_replicas
+tests/test_storage.py::test_redis_semantic_cache
+tests/test_storage.py::test_redis_turn_lock_serialises_across_agents
+tests/test_storage.py::test_remote_mcp_server_requires_service_token
+tests/test_threat_rules.py::test_hinglish_override_triggers_read_only
+tests/test_threat_rules.py::test_indirect_injection_line_removed_from_tool_data
+tests/test_threat_rules.py::test_normal_member_messages_are_not_read_only
+tests/test_threat_rules.py::test_rule_examples[SAHAY-TR-0001]
+tests/test_threat_rules.py::test_rule_examples[SAHAY-TR-0002]
+tests/test_threat_rules.py::test_rule_examples[SAHAY-TR-0003]
+tests/test_threat_rules.py::test_rule_examples[SAHAY-TR-0004]
+tests/test_threat_rules.py::test_rule_examples[SAHAY-TR-0005]
+tests/test_threat_rules.py::test_rule_examples[SAHAY-TR-0006]
+tests/test_threat_rules.py::test_rule_examples[SAHAY-TR-0007]
+tests/test_threat_rules.py::test_rule_examples[SAHAY-TR-0008]
+tests/test_threat_rules.py::test_rule_examples[SAHAY-TR-0009]
+tests/test_threat_rules.py::test_rule_examples[SAHAY-TR-0010]
+tests/test_threat_rules.py::test_rule_examples[SAHAY-TR-0011]
+tests/test_threat_rules.py::test_rule_examples[SAHAY-TR-0012]
+tests/test_threat_rules.py::test_rule_examples[SAHAY-TR-0013]
+tests/test_threat_rules.py::test_rule_ids_are_stable_format

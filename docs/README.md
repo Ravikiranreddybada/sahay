@@ -24,6 +24,7 @@ daily active users**, with a stress design for 1 lakh *concurrent* users.
 | [07-debugging](07-debugging/) | Failure-mode playbook + real incident log | Something is wrong |
 | [08-build-plan](08-build-plan/) | Phased roadmap, step-by-step build guide, local runbook | Building it yourself |
 | [09-interview](09-interview/) | Resume bullets, talking points, demo script | Interviews |
+| [10-production-plan](10-production-plan/) | Production audit v2 turned into agent work orders (Codex / Claude), tracker, `verify.sh` checker, runtime checks, human decisions | Making Sahay launch-ready |
 
 ## One-paragraph architecture
 

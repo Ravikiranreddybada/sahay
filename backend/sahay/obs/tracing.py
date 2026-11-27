@@ -210,3 +210,65 @@ class TraceStore:
         with self._lock:
             self._db.execute("INSERT INTO feedback VALUES (?,?,?,?)", (trace_id, rating, comment, time.time()))
             self._db.commit()
+
+
+class PostgresTraceStore:
+    """Postgres trace store; migrations are applied separately before rollout."""
+
+    def __init__(self, database_url: str) -> None:
+        from psycopg.rows import dict_row
+        import psycopg
+
+        self._lock = threading.Lock()
+        self._db = psycopg.connect(database_url, row_factory=dict_row)
+        self.exporter: Any | None = None
+
+    def save(self, trace: Trace) -> None:
+        body = trace.to_dict()
+        if self.exporter is not None:
+            self.exporter.submit(body)
+        with self._lock, self._db.cursor() as cur:
+            cur.execute(
+                """INSERT INTO traces (trace_id, thread_id, user_id, query, started_at, intent, latency_ms, cost_usd, grounded, body)
+                   VALUES (%s,%s,%s,%s,to_timestamp(%s),%s,%s,%s,%s,%s::jsonb)
+                   ON CONFLICT (trace_id) DO UPDATE SET body=EXCLUDED.body, latency_ms=EXCLUDED.latency_ms,
+                   cost_usd=EXCLUDED.cost_usd, grounded=EXCLUDED.grounded""",
+                (trace.trace_id, trace.thread_id, trace.user_id, trace.query, trace.started_at, trace.meta.get("intent"),
+                 body["totals"]["latency_ms"], body["totals"]["cost_usd"], bool(trace.meta.get("grounded")), json.dumps(body, default=str)),
+            )
+            self._db.commit()
+
+    def list(self, limit: int = 50) -> list[dict[str, Any]]:
+        with self._lock, self._db.cursor() as cur:
+            cur.execute("""SELECT trace_id, thread_id, user_id, query, EXTRACT(EPOCH FROM started_at) AS started_at,
+                         intent, latency_ms, cost_usd, grounded FROM traces ORDER BY started_at DESC LIMIT %s""", (limit,))
+            return list(cur.fetchall())
+
+    def get(self, trace_id: str) -> dict[str, Any] | None:
+        with self._lock, self._db.cursor() as cur:
+            cur.execute("SELECT body FROM traces WHERE trace_id=%s", (trace_id,))
+            row = cur.fetchone()
+            return row["body"] if row else None
+
+    def owner(self, trace_id: str) -> str | None:
+        with self._lock, self._db.cursor() as cur:
+            cur.execute("SELECT user_id FROM traces WHERE trace_id=%s", (trace_id,))
+            row = cur.fetchone()
+            return row["user_id"] if row else None
+
+    def threads_of(self, user_id: str) -> list[str]:
+        with self._lock, self._db.cursor() as cur:
+            cur.execute("SELECT DISTINCT thread_id FROM traces WHERE user_id=%s", (user_id,))
+            return [row["thread_id"] for row in cur.fetchall()]
+
+    def delete_user(self, user_id: str) -> int:
+        with self._lock, self._db.cursor() as cur:
+            cur.execute("DELETE FROM traces WHERE user_id=%s", (user_id,))
+            count = cur.rowcount
+            self._db.commit()
+            return count
+
+    def add_feedback(self, trace_id: str, rating: int, comment: str | None) -> None:
+        with self._lock, self._db.cursor() as cur:
+            cur.execute("INSERT INTO feedback (trace_id, rating, comment) VALUES (%s,%s,%s)", (trace_id, rating, comment))
+            self._db.commit()

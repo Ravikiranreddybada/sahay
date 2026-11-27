@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+from contextlib import suppress
 import hashlib
 import json
 import logging
@@ -266,7 +267,8 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
     async def retrieve(state: AgentState) -> dict[str, Any]:
         intent = state["intent"]
         if not state.get("tool_results") and not state.get("read_only"):
-            hit = await deps.cache.get(state["search_query"], intent, s.prompt_version, deps.kb_version)
+            hit = await deps.cache.get(state["search_query"], intent, s.prompt_version, deps.kb_version,
+                                        language=state.get("language", "en"), channel=state.get("channel", "web"))
             if hit:
                 return {"draft": hit["draft"], "evidence": hit["evidence"], "cache_hit": True,
                         "verify": {"ok": True, "problems": [], "cached": True}, "route": "finalize"}
@@ -376,7 +378,9 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
                 and not draft.get("abstained") and not state.get("read_only") and not degraded
                 and intent not in {"emergency", "chitchat", "human_agent", "medical_advice"}):
             await deps.cache.put(state["search_query"], intent, s.prompt_version, deps.kb_version,
-                           {"draft": draft, "evidence": state.get("evidence", [])})
+                           {"draft": draft, "evidence": state.get("evidence", [])},
+                           tool_results=state.get("tool_results"),
+                           language=state.get("language", "en"), channel=state.get("channel", "web"))
         final = {
             "answer": text, "citations": sorted(cited), "intent": intent, "confidence": state.get("confidence"),
             "abstained": bool(draft.get("abstained")), "follow_up": draft.get("follow_up"), "grounded": grounded,
@@ -446,13 +450,62 @@ class Agent:
         # replica; the timeout frees a thread whose holder died mid-turn.
         self._locks: dict[str, asyncio.Lock] = {}
         self.redis: Any | None = None
+        self.admission: Any | None = None
+        # P0-C: the lock must outlive a long turn (renewed, not just a long fixed timeout)
+        # and a waiting caller must get a bounded-wait "busy" answer, not a hang.
+        self.lock_timeout_s = 30.0
+        self.lock_blocking_timeout_s = 5.0
+        self.lock_renew_interval_s = 10.0
 
     def _lock(self, key: str) -> Any:
         if self.redis is not None:
-            return self.redis.lock(f"sahay:turn:{key}", timeout=90, blocking_timeout=45)
+            return self.redis.lock(f"sahay:turn:{key}", timeout=self.lock_timeout_s, blocking_timeout=self.lock_blocking_timeout_s)
         if len(self._locks) > 10_000:  # drop idle locks; never one that is held
             self._locks = {k: v for k, v in self._locks.items() if v.locked()}
         return self._locks.setdefault(key, asyncio.Lock())
+
+    async def _acquire_turn_lock(self, lock: Any) -> bool:
+        if isinstance(lock, asyncio.Lock):
+            try:
+                await asyncio.wait_for(lock.acquire(), timeout=self.lock_blocking_timeout_s)
+                return True
+            except asyncio.TimeoutError:
+                return False
+        from redis.exceptions import LockError
+
+        try:
+            return bool(await lock.acquire())
+        except LockError:  # could not acquire within blocking_timeout
+            return False
+
+    async def _release_turn_lock(self, lock: Any) -> None:
+        if isinstance(lock, asyncio.Lock):
+            lock.release()
+            return
+        from redis.exceptions import LockNotOwnedError
+
+        try:
+            await lock.release()
+        except LockNotOwnedError:
+            # the lease expired (renewal lost a race, or the process stalled past the lease) and
+            # someone else may already hold it; releasing it here would steal their lock.
+            metrics.TURN_LOCK.labels("release_not_owned").inc()
+
+    async def _renew_turn_lock(self, lock: Any) -> None:
+        """Background task: extend the lease while the turn runs. Cancelled in `finally`."""
+        from redis.exceptions import LockError
+
+        while True:
+            await asyncio.sleep(self.lock_renew_interval_s)
+            try:
+                await lock.extend(self.lock_timeout_s, replace_ttl=True)
+            except LockError:
+                return  # lost the lock already; nothing left to renew
+
+    @staticmethod
+    def _busy_result() -> dict[str, Any]:
+        return {"type": "final", "result": {"status": "busy", "answer": "Sahay is handling many requests. Please retry in a moment.",
+                                             "intent": "system_busy", "citations": [], "grounded": True, "degraded": True}}
 
     async def _pending(self, config: dict[str, Any]) -> dict[str, Any] | None:
         st = await self.graph.aget_state(config)
@@ -462,19 +515,52 @@ class Agent:
         return None
 
     async def stream_turn(self, *, user_id: str, thread_id: str, message: str | None = None,
-                          resume: dict[str, Any] | None = None) -> AsyncIterator[dict[str, Any]]:
-        async with self._lock(f"{user_id}:{thread_id}"):
-            async for ev in self._stream_turn(user_id=user_id, thread_id=thread_id, message=message, resume=resume):
-                yield ev
+                          resume: dict[str, Any] | None = None, channel: str = "web",
+                          language: str = "en") -> AsyncIterator[dict[str, Any]]:
+        lock = self._lock(f"{user_id}:{thread_id}")
+        if not await self._acquire_turn_lock(lock):
+            metrics.TURN_LOCK.labels("busy").inc()
+            yield self._busy_result()
+            return
+        metrics.TURN_LOCK.labels("acquired").inc()
+        renew_task = asyncio.create_task(self._renew_turn_lock(lock)) if not isinstance(lock, asyncio.Lock) else None
+        try:
+            admission = self.admission
+            if admission is None:  # direct unit construction; factory always installs one.
+                from ..reliability.admission import AdmissionController
+
+                admission = self.admission = AdmissionController(self.deps.settings.max_inflight_turns)
+            async with admission.slot() as admitted:
+                if not admitted:
+                    metrics.ADMISSION.labels("rejected").inc()
+                    yield self._busy_result()
+                    return
+                metrics.ADMISSION.labels("admitted").inc()
+                metrics.IN_FLIGHT.inc()
+                try:
+                    async for ev in self._stream_turn(user_id=user_id, thread_id=thread_id, message=message, resume=resume,
+                                                       channel=channel, language=language):
+                        yield ev
+                finally:
+                    metrics.IN_FLIGHT.dec()
+        finally:
+            if renew_task is not None:
+                renew_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await renew_task
+            await self._release_turn_lock(lock)
 
     async def _stream_turn(self, *, user_id: str, thread_id: str, message: str | None,
-                           resume: dict[str, Any] | None) -> AsyncIterator[dict[str, Any]]:
+                           resume: dict[str, Any] | None, channel: str = "web",
+                           language: str = "en") -> AsyncIterator[dict[str, Any]]:
         config = {"configurable": {"thread_id": f"{user_id}:{thread_id}"}}
         if message is not None and await self._pending(config):
             # user typed a new message instead of answering the confirm card -> treat as decline
             async for _ in self.graph.astream(Command(resume={"approved": False}), config, stream_mode="updates"):
                 pass
-        payload: Any = Command(resume=resume) if resume is not None else {"query": message or "", "user_id": user_id, "thread_id": thread_id}
+        payload: Any = Command(resume=resume) if resume is not None else {
+            "query": message or "", "user_id": user_id, "thread_id": thread_id, "channel": channel, "language": language,
+        }
         # the trace stores the *redacted* message: raw Aadhaar/phone numbers never reach logs (INC-014)
         label = redact(message).text if message is not None else f"[confirm approved={bool(resume and resume.get('approved'))}]"
         with start_trace(thread_id, user_id, label) as trace:
