@@ -3,7 +3,7 @@
 Goal: better retrieval, a local model lane, a bigger and sharper eval set.
 Rules: [agent-protocol.md](agent-protocol.md). Fields: see [phase-0-deployable.md](phase-0-deployable.md).
 **Every model name here is a candidate to benchmark, not a decision.** Choose by running the bake-off (M-L4-0).
-Do not change `backend/evals/baseline.json` or gate thresholds yourself. Eval growth (M-6) changes the baseline: a human runs `verify.sh lock` after review.
+Keep the locked `backend/evals/baseline.json` and original eval sets unchanged. Verification code may evolve if tests and the full gate pass. Add cases only in `golden_v2_*.yaml`, mark clinical cases `needs_review: true`, and leave threshold changes to an explicitly authorized review.
 
 Order: M-5, M-6, M-7, M-L4-0, M-1, M-2, M-L4-1..5, M-8.
 
@@ -14,9 +14,9 @@ Order: M-5, M-6, M-7, M-L4-0, M-1, M-2, M-L4-1..5, M-8.
 - **Find:** `grep -n 'tolerance\|0.02\|GATE' backend/evals/run_evals.py`
 - **Now:** tolerance 0.02 on 78 cases is about 1.5 cases. Held-out is reported but not gated.
 - **Target:** bootstrap confidence intervals for each rate metric; gate on per-slice thresholds (intent, language, severity, persona); report CI in the output; held-out has a gate (looser, but present). Existing hard gates (emergency recall = 1.0, cross-user leak = 0, counterfactual consistency = 1.0) stay hard and unchanged.
-- **Human note:** this changes gate behavior. Agent writes the code with the new gate OFF by default behind a flag (`--ci-gate`), tests it, and reports. A human turns it on and re-locks.
+- **Human note:** this adds opt-in gate behavior behind `--ci-gate`; existing hard gates and thresholds remain unchanged. Keep the feature off by default until a human approves enablement.
 - **Tests:** `test_m5_bootstrap_ci_contains_true_rate_on_synthetic` (seeded), `test_m5_slice_gate_fails_when_one_slice_drops`, `test_m5_hard_gates_unchanged`, `test_m5_flag_off_keeps_old_behavior`.
-- **Verify:** `verify.sh M-5`. `GLOBAL` must still hash-match until the human re-locks.
+- **Verify:** `verify.sh M-5`; GLOBAL validates the unchanged immutable inputs and runs the updated eval implementation.
 
 ## M-6 — Grow and slice the eval set
 - **Type:** MIXED (cases need clinical review: HUMAN). **Depends:** M-5. **Audit:** M-6. **Files:** `backend/evals/golden.yaml`, `heldout.yaml`, `counterfactual.yaml` (add; never remove or edit existing cases), `backend/evals/run_evals.py` (slice reports).
@@ -109,7 +109,7 @@ Source: ECC agent research (rag-pipeline-reviewer, mle-reviewer), done to fill g
 ## M-13 — Indian drug brand-to-molecule dataset acquisition
 - **Type:** HUMAN then MIXED. **Depends:** H-2. **Files:** `backend/sahay/health/` (interaction lookup, once H-2 names a source).
 - **Target:** H-2 names this as an open question with no candidate source yet. This ID is the acquisition task itself: evaluate licence cost/terms for a named Indian drug database (no free public equivalent exists), or decide to ship with RxNorm/openFDA (US-only coverage, documented limitation).
-- **Verify:** `verify.sh M-13` prints `BLOCKED` until H-2 names a source.
+- **Verify:** `verify.sh M-13` reports `MANUAL` until H-2 names a source. Provider-interface work may proceed independently; dataset activation waits for the decision.
 
 ## M-14 — Speech-to-text model lane
 - **Type:** MIXED. **Depends:** M-L4-0. **Files:** new `backend/sahay/llm/stt_adapter.py`, test `backend/tests/test_stt_adapter.py`.

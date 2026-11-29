@@ -26,3 +26,4 @@ Format: Context → Decision → Alternatives → Consequences. Status: Accepted
 | [0020](ADR-0020-counterfactual-invariance-gate.md) | Counterfactual invariance (gender, age, name, locality, language) is a hard eval gate |
 | [0021](ADR-0021-threat-rule-pack.md) | Prompt-injection detection as a versioned rule pack with executable examples |
 | [0022](ADR-0022-otlp-export-privacy-allowlist.md) | OTLP export with GenAI semantic conventions and a privacy allow-list |
+| [0023](ADR-0023-build-first-plan.md) | Build-first plan: tests, evals, runtime checks and sign-offs deferred; they block no phase |

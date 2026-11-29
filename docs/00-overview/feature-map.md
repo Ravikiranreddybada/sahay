@@ -1,7 +1,6 @@
 # Feature Map
 
-Feature inventory came from (a) the Brainwave AI Software Engineering Intern job description and
-(b) a passive REA (reverse-engineering agent) inspection of the public home page of a leading Indian
+Feature inventory includes a passive REA (reverse-engineering agent) inspection of the public home page of a leading Indian
 digital-health platform (accessibility tree only; no private APIs, no scraping of user data; see
 [../01-research/competitor-study-rea.md](../01-research/competitor-study-rea.md)). Sahay is an
 **original** product: no third-party brand, copy, logo or API is reused.

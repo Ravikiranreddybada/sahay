@@ -6,7 +6,7 @@ query resolution (orders, lab reports, claims, refunds), plus personalised **vac
 daily active users**, with a stress design for 1 lakh *concurrent* users.
 
 > Status legend used in every doc
-> - ✅ **Built** — code exists in this repo and is covered by tests or evals
+> - ✅ **Built** — code exists in this repo; work added under the build-only plan (from 2026-11-29) may have no tests or evals yet
 > - 🧭 **Designed** — production path specified here (config, interface, IaC) but runs in a dev substitute locally
 > - 🔜 **Planned** — on the roadmap, not started
 
@@ -24,7 +24,7 @@ daily active users**, with a stress design for 1 lakh *concurrent* users.
 | [07-debugging](07-debugging/) | Failure-mode playbook + real incident log | Something is wrong |
 | [08-build-plan](08-build-plan/) | Phased roadmap, step-by-step build guide, local runbook | Building it yourself |
 | [09-interview](09-interview/) | Resume bullets, talking points, demo script | Interviews |
-| [10-production-plan](10-production-plan/) | Production audit v2 turned into agent work orders (Codex / Claude), tracker, `verify.sh` checker, runtime checks, human decisions | Making Sahay launch-ready |
+| [10-production-plan](10-production-plan/) | Build-only work plan for agents (Codex / Claude): phases A-D, tracker, deferred testing and sign-off list | Deciding what to build next |
 
 ## One-paragraph architecture
 
@@ -35,4 +35,5 @@ domain MCP servers (orders, care services, claims, care journeys) with human con
 write actions → **hybrid retrieval** (BM25 + vectors + RRF + freshness) over versioned SOPs →
 **token-budgeted context assembly** → cited answer (smart model) → **deterministic grounding
 verifier** with one regeneration → finalize (cache, memory, metrics). Every node emits a span; every
-change is gated by an eval suite in CI.
+change is gated by an eval suite in CI (the build plan itself does not wait for it,
+[ADR-0023](05-decisions/ADR-0023-build-first-plan.md)).

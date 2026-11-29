@@ -65,11 +65,11 @@ One test file `backend/tests/test_p23_security.py`. Each item is its own sub-ID.
 
 ## FE-1..FE-5 — Frontend quality
 Read `web/AGENTS.md` first. Next.js here has breaking changes; read `web/node_modules/next/dist/docs/` guide for each feature. Ask the user before any browser test (Playwright/Chrome).
-- **FE-1** Split `web/app/page.tsx` (about 700 lines) into components. Verify: `cd web && npx tsc --noEmit && npm run build` green; `verify.sh FE-1` checks `page.tsx` <= 250 lines.
+- **FE-1** Audit mismatch: when inspected, `web/app/page.tsx` was already split into imported feature components and was 123 lines, not about 700. It now serves as an 8-line dynamic route wrapper for `components/Home.tsx`; the existing feature components remain split. `verify.sh FE-1`, typecheck and build pass.
 - **FE-2** Unit tests with Vitest for the pieces with logic (confirm card, stream parser, scorecard). Add `vitest` pinned; `verify.sh FE-2` runs `npm test` and requires >= 10 tests passing.
-- **FE-3** Playwright tests on the confirm-write path and the emergency path (**ask the user before running**; the agent may write the tests but only the user approves running them). `verify.sh FE-3` -> `MANUAL` until the user runs and pastes output.
-- **FE-4** Accessibility audit (axe) and fixes: labels, focus order, contrast, live regions for streamed text. `verify.sh FE-4` -> `MANUAL`, evidence = axe report with 0 serious/critical.
-- **FE-5** i18n (en, hi, plus Hinglish copy) and offline/reconnect states (pairs with SE-3). `verify.sh FE-5` greps a messages file for each locale and a test that every key exists in every locale.
+- **FE-3** Playwright tests on the confirm-write path and the emergency path. User approval was provided on 2026-11-28. The local production-mode suite reports `5 passed (9.9s)`; evidence and caveats are in `browser-evidence/README.md`. `verify.sh FE-3` remains `MANUAL` pending tracker evidence review.
+- **FE-4** Accessibility audit and fixes. Local production-mode axe scan and keyboard order checks pass at 375px, 768px, and 1440px; `browser-evidence/axe-report.json` has no violations. `verify.sh FE-4` remains `MANUAL`; visual baseline comparison and screen-reader behavior are not verified.
+- **FE-5** English, Hindi, and Hinglish copy with offline/reconnect announcements. Unit coverage checks key parity and nonempty strings; a local browser test switches locales and exercises offline/reconnect. `verify.sh FE-5` remains `MANUAL` by type.
 
 ## DR-1 — Disaster recovery drill
 - **Type:** INFRA/HUMAN. **Depends:** I-1g. **Target:** Aurora Global (or documented alternative) failover drill, restore-from-snapshot drill, measured RPO/RTO written in `docs/04-system-design/reliability-and-degradation.md`. Agent writes the runbook only: `docs/10-production-plan/dr-runbook.md` with exact steps and the evidence table. `verify.sh DR-1` -> `MANUAL`.

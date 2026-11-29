@@ -23,7 +23,7 @@ Suggested order: P0-C, P0-D, R-7, R-1, R-2, R-3, R-4, R-5, R-6, D-1, D-2, D-3, M
 - **Not in scope:** deadline propagation (R-8).
 
 ## P0-D — Persistence: pooled, async-safe, reconnecting
-- **Type:** LOCAL (in-process + real Postgres when `SAHAY_TEST_DATABASE_URL` set). **Depends:** none. **Audit:** section 2 P0-D. **Big. Split into sub-orders. One per session.**
+- **Type:** LOCAL (in-process + real Postgres when `SAHAY_TEST_DATABASE_URL` set). **Depends:** none. **Audit:** section 2 P0-D. **Big. Split into coordinated sub-orders; respect their dependencies.**
 - **Files:** `backend/sahay/obs/tracing.py`, `backend/sahay/store/handoff.py`, `backend/sahay/channels/inbound_jobs.py`, `backend/sahay/channels/outbox.py`, `backend/sahay/mcp_servers/store.py`, `backend/sahay/main.py` (lifespan, `/readyz`), new `backend/sahay/store/pool.py`, `backend/pyproject.toml` only if a dependency pin is needed (`psycopg-pool` is already declared).
 - **Find:** `grep -rn 'psycopg.connect\|threading.Lock\|psycopg_pool' backend/sahay`
 - **Now:** five stores each hold ONE `psycopg.connect` behind a `threading.Lock`. Blocking calls run inside async handlers. After an exception the connection stays in an aborted transaction. After an Aurora failover every call fails until restart. `psycopg_pool` is never imported.

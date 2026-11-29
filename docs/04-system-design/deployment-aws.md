@@ -7,8 +7,13 @@
 - **Edge**: CloudFront → WAF → ALB. Next.js static assets on CloudFront/S3; SSR on ECS or Vercel.
 - **Secrets**: Secrets Manager (`ANTHROPIC_API_KEY`, DB creds). IAM task roles; Bedrock via IAM.
 - IaC in [`infra/terraform`](../../infra/terraform).
+- Set the Terraform `llm_provider` explicitly (default `anthropic`); production
+  startup rejects automatic provider selection. Supply the corresponding provider key.
 
 ## CI/CD
+This is the target release pipeline. The build plan does not wait for any of its gates
+([ADR-0023](../05-decisions/ADR-0023-build-first-plan.md)).
+
 ```mermaid
 flowchart LR
   PR[Pull request] --> T[pytest]

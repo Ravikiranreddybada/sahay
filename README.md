@@ -41,6 +41,9 @@ precedence when both keys are set. Without either key, the deterministic offline
 everything — it is also the production degradation mode (ADR-0015).
 
 ## Status (honest)
+Current work follows the build-only [work plan](docs/10-production-plan/README.md): items marked `BUILT` there are written
+and wired, not necessarily tested. The table below predates that plan and was not re-checked on 2026-11-29.
+
 | Area | State |
 |---|---|
 | Backend, graph, MCP, RAG, safety, auth, channels, evals, web build | ✅ built; 123 tests pass (incl. real Postgres, Redis via fakeredis+Lua, remote MCP over HTTP) |
@@ -60,7 +63,7 @@ The October 2026 audit (INC-009…016 in [docs/07-debugging/incident-log.md](doc
 ## Docs
 Start at [docs/README.md](docs/README.md): research (what we took from 30+ repos), tech stack, architecture,
 **system design for 1 lakh users** (capacity math, scaling, caching, degradation ladder, cost model ₹2.3/conversation),
-22 ADRs, eval strategy, failure-mode playbook + 19 real incidents, build guide, interview kit.
+23 ADRs, eval strategy, failure-mode playbook + 19 real incidents, build guide, interview kit.
 
 ## Layout
 ```

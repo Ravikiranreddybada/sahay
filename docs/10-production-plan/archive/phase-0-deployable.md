@@ -91,7 +91,7 @@ Order: P0-A -> S-1 -> P0-B -> R-12 -> I-7 -> I-1 -> runtime checks (see [runtime
 
 ## I-1 — Terraform foundations (state, environments, ECR, endpoints, security services)
 - **Type:** INFRA (code + validate; apply is human). **Depends:** P0-B. **Audit:** section 3 I-1. **Files:** `infra/terraform/*.tf`, new `infra/terraform/envs/` and `infra/terraform/modules/` as needed, `infra/terraform/README.md`.
-- This is large. Split into sub-orders. Do one per session. Each must keep `terraform fmt -check` and `terraform validate` clean when the tool exists.
+- This is large. Split into sub-orders and coordinate changes and dependencies. Each must keep `terraform fmt -check` and `terraform validate` clean when the tool exists.
   - **I-1a Remote state backend.** S3 bucket + DynamoDB lock (bootstrap folder, separate state). `backend "s3"` block in `main.tf`, partial config via `-backend-config`. Static check: `grep 'backend "s3"' infra/terraform/main.tf`.
   - **I-1b Environment separation.** Add `variable "environment"`; prefix or suffix every hard-coded name (`sahay/anthropic-api-key`, `sahay-dlq`, cluster, ALBs) so staging and prod can coexist. Static check: no `name = "sahay/` literal remains without `${var.environment}`.
   - **I-1c ECR.** Repos for api and mcp (immutable tags, scan on push, lifecycle policy). Needed by P0-F. Static check: `aws_ecr_repository` count >= 2.

@@ -1,12 +1,24 @@
-# Roadmap — Phases and Exit Criteria
+# Roadmap
 
-> **What comes next:** the phases below (P0-P13) are the original build and are done. The path to production
-> (audit v2: Phase 0 deployable -> Phase 4 maturity) is in [../10-production-plan/](../10-production-plan/README.md),
-> with one work order per item, a tracker, and a checker script.
+## Now: build-only phases (since 2026-11-29)
+A phase is complete when its items are `BUILT`: written and wired. No test, eval, runtime check or sign-off blocks a phase
+([ADR-0023](../05-decisions/ADR-0023-build-first-plan.md)). Details and statuses: [../10-production-plan/](../10-production-plan/README.md).
+
+| Phase | Scope | Open items | Status |
+|---|---|---:|---|
+| [A Core](../10-production-plan/phase-a-core.md) | Async stores, outbox and worker, privacy, safety, API | 20 | 🔜 |
+| [B Models](../10-production-plan/phase-b-models.md) | ML libraries, model servers (LLM, embedder, reranker, guardrail, normalizer, voice), pgvector wiring, classifier training | 13 | 🔜 |
+| [C Platform](../10-production-plan/phase-c-platform.md) | Terraform gaps, build and deploy workflows, runbooks | 11 | 🔜 |
+| [D Features](../10-production-plan/phase-d-features.md) | Document intake, reminders queue, export, Java MCP server, write-ups | 9 | 🔜 |
+
+Phases can run in parallel. Testing, evaluation and approvals are listed in [deferred.md](../10-production-plan/deferred.md).
+
+## History: original build (done)
+The exit criteria below record what was checked at the time.
 
 | Phase | Scope | Exit criteria | Status |
 |---|---|---|---|
-| P0 Research | GitHub repo study, REA competitor study, JD mapping | docs/01-research written | ✅ |
+| P0 Research | GitHub repo study, REA competitor study | Research documented in docs/01-research | ✅ |
 | P1 Foundations | config, tracing, metrics, LLM contract, Anthropic adapter, offline engine, router (retry/breaker/fallback), structured output + repair | unit tests for breaker, structured repair | ✅ |
 | P2 Knowledge | SOP corpus with versions, structure-aware chunker, hybrid index (BM25+dense+RRF), freshness | retrieval probes 100 % on probe set | ✅ |
 | P3 Safety | PII (checksums), injection scoring + sanitiser, triage | unit tests | ✅ |

@@ -1,7 +1,10 @@
 # Runtime Checks — things an agent cannot prove
 
-These need AWS, a browser, a real key, or a real run. An agent may prepare commands. An agent may **not** say they passed.
-A human runs each one, pastes the evidence into [tracker.md](tracker.md), and only then flips the row.
+**Deferred since 2026-11-29: nothing here blocks any build phase** ([deferred.md](deferred.md)).
+Work-order IDs below refer to the full specs in [archive/](archive/).
+
+These need AWS, a browser, a real key, or a real run. An agent may prepare commands. An agent may **not** say they passed
+without running them. When you run one, paste the evidence into [tracker.md](tracker.md).
 Rule from the user: **ask before using Playwright / Chrome.**
 
 Each check lists: what it proves, the exact steps, the pass condition, and the evidence to paste.

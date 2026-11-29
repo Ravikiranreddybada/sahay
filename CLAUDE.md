@@ -1,16 +1,17 @@
 # CLAUDE.md — Sahay
 
-Production work plan: **`docs/10-production-plan/`** (start at `README.md`).
+Work plan: **`docs/10-production-plan/`** (start at `README.md`). **Build-only since 2026-11-29** (ADR-0023).
 Rules for agents are in `AGENTS.md` and `docs/10-production-plan/agent-protocol.md`. They apply to Claude too.
 
 Short version:
-- One phase per session. Inside the phase, go ID by ID.
-- Per ID: failing test first, then fix, then `docs/10-production-plan/verify.sh <ID>` prints PASS.
-- Once every ID in the phase passes its own `verify.sh <ID>`: run the full suite, the eval gate, and
-  `verify.sh GLOBAL` once for the whole phase. Done = all of those print PASS.
-- Never change existing tests, `backend/evals/baseline.json`, eval sets or gate thresholds.
-- Items typed INFRA or HUMAN are never "verified" by an agent.
-- The working tree has unrelated uncommitted changes. Touch only the files the work order lists. No `git add .`, no commits unless the user asks.
+- Build the `TODO` items in the phase files (A Core, B Models, C Platform, D Features), batch by batch.
+- No test-writing, test runs, eval gates, `verify.sh`, human decisions or sign-offs are needed to finish an item or move on.
+- An item is `BUILT` when the code is written, wired in, and the app still imports (web: `npm run build`).
+- Never report something as tested, verified, measured or approved when it was not.
+- Keep product safety behaviour intact: deterministic emergency triage, write confirmation, scoped consent.
+- The working tree has uncommitted work. No `git add .`, no commits unless the user asks.
+- Ask before anything that costs money or leaves the machine.
 - `web/AGENTS.md` overrides your Next.js memory. Read it before touching `web/`.
 
-Run: `cd backend && ../.venv/bin/pytest -q && ../.venv/bin/python -m evals.run_evals`.
+Import check: `cd backend && ../.venv/bin/python -c "import sahay.main"`.
+Tests, when wanted: `cd backend && ../.venv/bin/pytest -q && ../.venv/bin/python -m evals.run_evals`.

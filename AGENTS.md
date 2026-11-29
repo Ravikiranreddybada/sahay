@@ -4,34 +4,28 @@ Read this file first. It is short on purpose.
 
 ## What you work on
 Sahay: healthcare care assistant. Backend `backend/sahay`, web `web/`, infra `infra/terraform`, CI `.github`.
-The production work is planned in **`docs/10-production-plan/`**. Start at its `README.md`.
+Work is planned in **`docs/10-production-plan/`**. Start at its `README.md`.
+The plan is **build-only** since 2026-11-29 (ADR-0023).
 
-## Hard rules (a check will verify them — you cannot talk your way past them)
-1. Do ONE phase per session. Inside the phase, go ID by ID in tracker order.
-2. Read `docs/10-production-plan/agent-protocol.md` before you edit anything.
-3. Per ID: write the failing test first. Show it fail. Then fix. Show it pass. Then
-   `docs/10-production-plan/verify.sh <ID>` must print `PASS` before you move to the next ID.
-4. You are NOT done with a phase when you think you are done. Once every ID in the phase has its
-   own `PASS`, run the full suite and the eval gate once, then `verify.sh GLOBAL` must print `PASS`.
-   Paste the real output in your final report. Never write output you did not see.
-5. Never edit, delete, skip or weaken an existing test. Never edit `backend/evals/baseline.json`,
-   eval sets, or gate thresholds. A human does that.
-6. No stubs. No new `TODO`, `FIXME`, `NotImplementedError`, or empty `pass` in code you touch.
-7. Do not mark an item done in `tracker.md`. The human does that after re-running the check.
-8. If the audit text does not match the code, stop. Write `MISMATCH:` with the grep output. Do not guess.
-9. If you are blocked, write `BLOCKED:` and the reason. A blocked report is good. A fake "done" is bad.
-10. Items typed `INFRA` or `HUMAN` can never be called verified by you. Write code and static checks only.
-    Say plainly: "not verified at runtime".
-11. The working tree has many unrelated uncommitted changes. Touch only files your work order lists.
-    Do not run `git add .`, `git commit`, `git stash`, `git reset`, or `git checkout -- .`.
+## Rules
+1. Read `docs/10-production-plan/agent-protocol.md` before you edit anything.
+2. Build the `TODO` items in the phase files, batch by batch. Phases may run in parallel when edits do not collide.
+3. Do not wait for, or require: tests, test runs, eval gates, `verify.sh`, runtime checks, human decisions or sign-offs.
+4. An item is `BUILT` when the code is written, wired in, and the app still imports (web changes: `npm run build`).
+5. Update `tracker.md` and any doc that describes what you changed. Use `SKIPPED` with a reason if you cannot build something, then continue.
+6. No stubs. No new `TODO`, `FIXME`, `NotImplementedError`, or empty `pass`.
+7. Never claim something is tested, verified, measured or approved when it is not. Do not invent numbers.
+8. Do not weaken product safety: deterministic emergency triage, write confirmation, session-derived `user_id`, scoped consent, no health data in logs.
+9. Do not delete existing tests, eval sets or `backend/evals/baseline.json`.
+10. The working tree has uncommitted work. Do not run `git add .`, `git commit`, `git stash`, `git reset`, or `git checkout -- .` unless the user asks.
+11. Ask before anything that costs money or leaves the machine (`terraform apply`, image push, real messages). The GPU is shared: do not stop other processes.
 
-## Commands you will need
+## Commands
 ```bash
-cd backend && ../.venv/bin/pytest -q                      # unit + integration tests
-cd backend && ../.venv/bin/python -m evals.run_evals      # offline eval gate
-docs/10-production-plan/verify.sh <ID>                    # check one work order
-docs/10-production-plan/verify.sh GLOBAL                  # check nothing else broke
+cd backend && ../.venv/bin/python -c "import sahay.main"  # import check
 cd web && npm run build                                   # web build (see web/AGENTS.md first)
+cd backend && ../.venv/bin/pytest -q                      # optional
+cd backend && ../.venv/bin/python -m evals.run_evals      # optional
 ```
 
 ## Web

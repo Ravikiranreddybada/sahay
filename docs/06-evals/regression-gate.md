@@ -10,6 +10,7 @@ Output: console table + `evals/reports/<timestamp>.json` (metrics, per-case resu
 provider, models, prompt_version, kb_version, top_k, budget).
 
 CI (`.github/workflows/ci.yml`) runs tests and the gate on every PR; failure blocks merge.
+Build phases in the [work plan](../10-production-plan/README.md) do not wait for it ([ADR-0023](../05-decisions/ADR-0023-build-first-plan.md)).
 
 ### Reading a failed gate
 1. Look at the per-case table: which cases flipped from pass to fail?

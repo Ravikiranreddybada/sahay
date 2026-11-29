@@ -97,10 +97,10 @@ Suggested order: SE-2, SE-5, SE-6, SE-7, R-8, R-9, R-10, R-13, SE-3, SE-4, D-4, 
 - **Verify:** `verify.sh D-10`: tests PASS, Terraform greps `STATIC-OK`.
 
 ## D-11 — S3 trace bucket and SQS queues have no code behind them
-- **Type:** HUMAN decision then LOCAL/INFRA. **Depends:** D-7. **Audit:** D-11. **Files:** `infra/terraform/data.tf`, `backend/sahay/obs/tracing.py`.
-- **Decision (H-4):** build the cold trace path (parquet to S3) or remove unused S3/SQS resources. Do not guess. Write `BLOCKED: waiting for H-4`.
+- **Type:** HUMAN decision then LOCAL/INFRA. **Depends:** D-7. **Audit:** D-11. **Files:** `infra/terraform/data.tf`, `infra/terraform/main.tf` (IAM grants), `infra/terraform/services.tf` (queue alarm), `backend/sahay/obs/tracing.py`.
+- **Decision (H-4):** build the cold trace path (parquet to S3) or remove unused S3/SQS resources. While open, build only the decision-neutral exporter interface and lifecycle documentation; do not activate either path. H-4 gates production acceptance, not engineering.
 - **After H-4, if "remove":** delete the resources and IAM grants; static check: no `aws_s3_bucket.traces` / `aws_sqs_queue` references remain. If "build": exporter with `boto3` pinned, unit-tested with a stub client, bounded retries.
-- **Verify:** `verify.sh D-11` prints `BLOCKED` until H-4 is recorded in `human-decisions.md`.
+- **Verify:** `verify.sh D-11` reports `MANUAL` while H-4 is open; after the decision it verifies the selected local/static implementation.
 
 ## S-5 — Auth lifecycle
 - **Type:** MIXED. **Depends:** none. **Audit:** S-5, P2/P3 security (JWKS discovery, audience). **Files:** `backend/sahay/auth.py` (`verify_oidc`), `backend/sahay/main.py`, `web/app/api/` (logout route; read `web/AGENTS.md`), `web/lib/` (`oidc.ts`), test `backend/tests/test_auth_lifecycle.py`.
@@ -176,7 +176,7 @@ Source: ECC agent research (architect, mle-reviewer gap audit). Done for the int
 - **Type:** MIXED. **Depends:** H-9. **Files:** `backend/sahay/safety/` (redactor hook before the outbound LLM call, distinct from S-6's stored-copy redaction), test `backend/tests/test_phi_minimization.py`.
 - **Target:** storage is `ap-south-1`, but the live user query goes to a US-based LLM vendor on every turn — no DPDP cross-border decision exists yet (H-9). Once H-9 is answered: strip/tokenize direct identifiers from the prompt before it leaves the process where the DPDP mechanism (SCC, consent) requires it.
 - **Tests:** `test_s14_prompt_sent_to_llm_has_no_raw_phone_or_name` (fixture-based), `test_s14_minimization_disabled_until_h9_answered`.
-- **Verify:** `verify.sh S-14` prints `BLOCKED` until H-9 is recorded.
+- **Verify:** `verify.sh S-14` checks the disabled-by-default local implementation and reports `PASS-LOCAL`; H-9 still gates production activation.
 
 ## S-15 — Erasure must reach backups and snapshots, not just live rows
 - **Type:** MIXED. **Depends:** S-2, H-3. **Files:** `backend/sahay/store/handoff.py` (grep erasure registry from S-2), `infra/terraform/data.tf` (backup retention), new doc `docs/10-production-plan/erasure-backup-gap.md`.

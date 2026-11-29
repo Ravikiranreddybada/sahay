@@ -1,6 +1,7 @@
 # Step-by-Step Build Guide (how to build Sahay from zero)
 
 Each step: **goal → files → how to verify**. Do them in order; each step stands on the previous one.
+The "Verify" lines are optional checks for learning the system; the current [work plan](../10-production-plan/README.md) does not require them.
 
 ### Step 1 — Project skeleton
 - `backend/pyproject.toml`, `backend/sahay/config.py` (all knobs in one Settings object, env prefix `SAHAY_`).

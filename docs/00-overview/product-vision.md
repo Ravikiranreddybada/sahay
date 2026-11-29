@@ -20,7 +20,7 @@ a live record or a versioned policy, every action is confirmed, every emergency 
 2. **Abstain over guess.** "Let me connect you" is a success state, not a failure.
 3. **Actions need consent.** No write (cancel, book) without an explicit "yes" from the user.
 4. **Safety is deterministic.** Emergency detection and PII redaction never depend on a model.
-5. **Measured, not eyeballed.** No prompt/model change ships without passing the eval gate.
+5. **Measured, not eyeballed.** No prompt/model change ships without passing the eval gate. (A release rule: building does not wait for it, [ADR-0023](../05-decisions/ADR-0023-build-first-plan.md).)
 6. **Cheap by default.** Route narrow tasks to small models; cache non-personal answers.
 
 ## Non-goals (v1)
