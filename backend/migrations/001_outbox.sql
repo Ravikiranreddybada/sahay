@@ -1,5 +1,6 @@
 -- Immutable production migration: durable channel outbox and inbound webhook dedupe.
 -- Apply with `python -m sahay.channels.migrate_outbox` before deploying API/workers.
+-- Migration numbers 004-009 are reserved for retired pre-production drafts.
 CREATE TABLE IF NOT EXISTS schema_migrations (
     version TEXT PRIMARY KEY,
     applied_at TIMESTAMPTZ NOT NULL DEFAULT now()

@@ -1,0 +1,11 @@
+{
+  "title": "Sahay service health",
+  "schemaVersion": 39,
+  "version": 1,
+  "panels": [
+    { "type": "timeseries", "title": "Turn rate by intent and outcome", "targets": [{ "expr": "sum by (intent, outcome) (rate(sahay_requests_total[5m]))" }] },
+    { "type": "timeseries", "title": "Turn latency p99 by intent", "targets": [{ "expr": "histogram_quantile(0.99, sum by (le, intent) (rate(sahay_turn_latency_seconds_bucket[5m])))" }] },
+    { "type": "timeseries", "title": "Emergency detect-to-response p99", "targets": [{ "expr": "histogram_quantile(0.99, sum by (le) (rate(sahay_turn_latency_seconds_bucket{intent=\"emergency\"}[5m])))" }] },
+    { "type": "timeseries", "title": "In-flight turns", "targets": [{ "expr": "sum(sahay_inflight_turns)" }] }
+  ]
+}

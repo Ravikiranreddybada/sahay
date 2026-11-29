@@ -32,7 +32,7 @@ def test_prod_oidc_validates_signature_issuer_audience_expiry_and_role(monkeypat
 
     def token(**changes):
         claims = {"iss": settings.oidc_issuer, "aud": settings.oidc_audience,
-                  "sub": "member-123", "iat": now, "exp": now + 60, "roles": ["ops"], "amr": ["pwd", "mfa"]}
+                  "sub": "member-123", "iat": now, "exp": now + 60, "jti": "token-id", "roles": ["ops"], "amr": ["pwd", "mfa"]}
         claims.update(changes)
         return jwt.encode(claims, private, algorithm="RS256")
 

@@ -1,3 +1,4 @@
+import { SSEDecoder } from "./stream";
 export type Tool = { tool: string; args: Record<string, unknown>; ok: boolean };
 export type Evidence = { id: string; score: number | null; stale: boolean | null };
 export type Totals = { latency_ms: number; tokens_in: number; tokens_out: number; cost_usd: number; llm_calls: number; tool_calls: number };
@@ -121,23 +122,19 @@ async function streamTurn(as: As, path: string, body: unknown, onNode: (node: st
   if (!r.body) throw new Error("no response body");
   const reader = r.body.getReader();
   const dec = new TextDecoder();
-  let buf = "";
+  const events = new SSEDecoder();
   let final: TurnResult | null = null;
+  const accept = (ev: { type: string; node?: string; result?: TurnResult }) => {
+    if (ev.type === "node" && ev.node) onNode(ev.node);
+    if (ev.type === "final" && ev.result) final = ev.result;
+  };
   for (;;) {
     const { value, done } = await reader.read();
     if (done) break;
-    buf += dec.decode(value, { stream: true });
-    let i: number;
-    while ((i = buf.indexOf("\n\n")) >= 0) {
-      const chunk = buf.slice(0, i);
-      buf = buf.slice(i + 2);
-      const data = chunk.split("\n").find((l) => l.startsWith("data: "));
-      if (!data) continue;
-      const ev = JSON.parse(data.slice(6));
-      if (ev.type === "node") onNode(ev.node);
-      if (ev.type === "final") final = ev.result;
-    }
+    for (const ev of events.push(dec.decode(value, { stream: true }))) accept(ev);
   }
+  for (const ev of events.push(dec.decode())) accept(ev);
+  for (const ev of events.finish()) accept(ev);
   if (!final) throw new Error("stream ended without a result");
   return final;
 }

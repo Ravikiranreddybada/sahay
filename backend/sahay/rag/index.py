@@ -24,6 +24,7 @@ import numpy as np
 from ..obs.tracing import span
 from .chunker import Chunk, chunk_document, parse_doc
 from .embed import Embedder, HashingEmbedder, normalize_terms
+from .artifacts import artifact_version
 
 
 @dataclass
@@ -46,6 +47,11 @@ class BM25:
             df.update(set(d))
         n = len(docs)
         self.idf = {t: math.log(1 + (n - f + 0.5) / (f + 0.5)) for t, f in df.items()}
+        postings: dict[str, list[tuple[int, int]]] = {}
+        for i, frequencies in enumerate(self.tf):
+            for term, frequency in frequencies.items():
+                postings.setdefault(term, []).append((i, frequency))
+        self.postings = postings
 
     def scores(self, q: list[str]) -> np.ndarray:
         out = np.zeros(len(self.docs), dtype=np.float32)
@@ -53,22 +59,28 @@ class BM25:
             idf = self.idf.get(t)
             if idf is None:
                 continue
-            for i, tf in enumerate(self.tf):
-                f = tf.get(t)
-                if f:
-                    out[i] += idf * f * (self.k1 + 1) / (f + self.k1 * (1 - self.b + self.b * self.dl[i] / self.avgdl))
+            for i, f in self.postings.get(t, ()):
+                out[i] += idf * f * (self.k1 + 1) / (f + self.k1 * (1 - self.b + self.b * self.dl[i] / self.avgdl))
         return out
 
 
 class HybridIndex:
-    def __init__(self, embedder: Embedder | None = None) -> None:
+    def __init__(self, embedder: Embedder | None = None, reranker=None) -> None:
         self.embedder = embedder or HashingEmbedder()
+        self.reranker = reranker
         self.chunks: list[Chunk] = []
         self.vectors: np.ndarray = np.zeros((0, self.embedder.dim), dtype=np.float32)
         self.bm25: BM25 | None = None
         self._hashes: dict[str, str] = {}
         self.scheduled: list[str] = []
         self._build_lock = threading.Lock()
+        self._snapshot_lock = threading.Lock()
+
+    @property
+    def kb_version(self) -> str:
+        with self._snapshot_lock:
+            chunks = list(self.chunks)
+        return artifact_version(chunks, embedder_id=self.embedder.id)
 
     # --- build ---------------------------------------------------------------------------
     def load_dir(self, kb_dir: Path, today: date | None = None) -> dict[str, int]:
@@ -95,6 +107,16 @@ class HybridIndex:
         return {**self.build(chunks), "scheduled": len(scheduled)}
 
     def build(self, chunks: list[Chunk]) -> dict[str, int]:
+        with self._build_lock:
+            active_versions: dict[str, str] = {}
+            for chunk in chunks:
+                current = active_versions.get(chunk.doc_id)
+                if current is None or _vkey(chunk.doc_version) > _vkey(current):
+                    active_versions[chunk.doc_id] = chunk.doc_version
+            chunks = [chunk for chunk in chunks if active_versions.get(chunk.doc_id) == chunk.doc_version]
+            return self._build_snapshot(chunks)
+
+    def _build_snapshot(self, chunks: list[Chunk]) -> dict[str, int]:
         prev = self._hashes
         old = {c.id: i for i, c in enumerate(self.chunks)}
         vecs = np.zeros((len(chunks), self.embedder.dim), dtype=np.float32)
@@ -108,14 +130,14 @@ class HybridIndex:
         bm25 = BM25([normalize_terms(c.embed_text) for c in chunks])
         # swap all three together: a search running during a re-index must never see the new
         # chunk list with the old vectors (index-out-of-range or, worse, the wrong chunk's text)
-        with self._build_lock:
+        with self._snapshot_lock:
             self.chunks, self.vectors, self.bm25 = chunks, vecs, bm25
             self._hashes = {c.id: c.content_hash for c in chunks}
         return {"chunks": len(chunks), "re_embedded": len(to_embed), "docs": len({c.doc_id for c in chunks})}
 
     # --- query ---------------------------------------------------------------------------
     def search(self, query: str, top_k: int = 5, candidates: int = 20, intent: str | None = None, rrf_k: int = 60) -> list[Hit]:
-        with self._build_lock:
+        with self._snapshot_lock:
             chunks, vectors, bm25_idx = self.chunks, self.vectors, self.bm25
         if not chunks or bm25_idx is None:
             return []
@@ -151,6 +173,15 @@ class HybridIndex:
                     s *= 0.92
                 fused[i] = s
             ranked = sorted(fused.items(), key=lambda x: -x[1])
+            if self.reranker and ranked:
+                try:
+                    selected = ranked[:candidates]
+                    scores = self.reranker.score(query, [chunks[i].embed_text for i, _ in selected])
+                    if len(scores) != len(selected):
+                        raise ValueError("reranker score count mismatch")
+                    ranked = sorted(zip((i for i, _ in selected), scores), key=lambda item: -item[1]) + ranked[len(selected):]
+                except Exception as exc:
+                    sp.set(rerank_fallback=type(exc).__name__)
             hits: list[Hit] = []
             per_doc: Counter[str] = Counter()
             for i, s in ranked:

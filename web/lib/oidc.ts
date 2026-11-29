@@ -9,6 +9,8 @@ type Discovery = {
   authorization_endpoint: string;
   token_endpoint: string;
   jwks_uri: string;
+  end_session_endpoint?: string;
+  revocation_endpoint?: string;
 };
 
 type Transaction = {
@@ -28,8 +30,10 @@ export type SessionProfile = {
 export const SESSION_COOKIE = "__Host-sahay-session";
 export const TRANSACTION_COOKIE = "__Host-sahay-oidc";
 export const PROFILE_COOKIE = "__Host-sahay-profile";
+export const REFRESH_COOKIE = "__Host-sahay-refresh";
+export const ID_TOKEN_COOKIE = "__Host-sahay-id-token";
 
-function required(name: "OIDC_ISSUER" | "OIDC_CLIENT_ID" | "OIDC_REDIRECT_URI" | "OIDC_STATE_SECRET"): string {
+function required(name: "OIDC_ISSUER" | "OIDC_CLIENT_ID" | "OIDC_API_AUDIENCE" | "OIDC_REDIRECT_URI" | "OIDC_STATE_SECRET"): string {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is required for production sign-in.`);
   return value;
@@ -128,7 +132,7 @@ function profileFromClaims(claims: Record<string, unknown>, expiresAt: number): 
   return { sub, role: isOps ? "ops" : "member", expiresAt };
 }
 
-export async function exchangeCode(code: string, transaction: Transaction): Promise<{ accessToken: string; maxAge: number; profile: SessionProfile }> {
+export async function exchangeCode(code: string, transaction: Transaction): Promise<{ accessToken: string; idToken: string; refreshToken?: string; maxAge: number; profile: SessionProfile }> {
   const config = await discovery();
   const params = new URLSearchParams({
     grant_type: "authorization_code",
@@ -146,7 +150,7 @@ export async function exchangeCode(code: string, transaction: Transaction): Prom
     cache: "no-store",
   });
   if (!response.ok) throw new Error("Identity provider rejected the authorization code.");
-  const tokens = await response.json() as { access_token?: string; expires_in?: number; id_token?: string; token_type?: string };
+  const tokens = await response.json() as { access_token?: string; expires_in?: number; id_token?: string; refresh_token?: string; token_type?: string };
   if (!tokens.access_token || !tokens.id_token || tokens.token_type?.toLowerCase() !== "bearer") throw new Error("Identity provider returned an incomplete token response.");
   const { payload } = await jwtVerify(tokens.id_token, createRemoteJWKSet(new URL(config.jwks_uri)), {
     issuer: config.issuer,
@@ -157,16 +161,47 @@ export async function exchangeCode(code: string, transaction: Transaction): Prom
   // wrong-audience access tokens before creating a browser session.
   const { payload: accessClaims } = await jwtVerify(tokens.access_token, createRemoteJWKSet(new URL(config.jwks_uri)), {
     issuer: config.issuer,
-    audience: process.env.OIDC_API_AUDIENCE || required("OIDC_CLIENT_ID"),
+    audience: required("OIDC_API_AUDIENCE"),
   });
   const maxAge = Math.min(Math.max(60, Number(tokens.expires_in) || 3600), MAX_SESSION_SECONDS);
   const profile = profileFromClaims(accessClaims as Record<string, unknown>, Math.floor(Date.now() / 1000) + maxAge);
   if (!profile.sub) throw new Error("Identity provider access token is missing a subject.");
-  return { accessToken: tokens.access_token, maxAge, profile };
+  return { accessToken: tokens.access_token, idToken: tokens.id_token, refreshToken: tokens.refresh_token, maxAge, profile };
+}
+
+export async function refreshAccessToken(refreshToken: string): Promise<{ accessToken: string; refreshToken?: string; maxAge: number; profile: SessionProfile }> {
+  const config = await discovery();
+  const params = new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken, client_id: required("OIDC_CLIENT_ID") });
+  const clientSecret = process.env.OIDC_CLIENT_SECRET;
+  if (clientSecret) params.set("client_secret", clientSecret);
+  const response = await fetch(config.token_endpoint, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: params, cache: "no-store" });
+  if (!response.ok) throw new Error("Identity provider rejected the refresh token.");
+  const tokens = await response.json() as { access_token?: string; expires_in?: number; refresh_token?: string; token_type?: string };
+  if (!tokens.access_token || tokens.token_type?.toLowerCase() !== "bearer") throw new Error("Identity provider returned an incomplete refresh response.");
+  const { payload } = await jwtVerify(tokens.access_token, createRemoteJWKSet(new URL(config.jwks_uri)), {
+    issuer: config.issuer, audience: required("OIDC_API_AUDIENCE"),
+  });
+  const maxAge = Math.min(Math.max(60, Number(tokens.expires_in) || 3600), MAX_SESSION_SECONDS);
+  const profile = profileFromClaims(payload as Record<string, unknown>, Math.floor(Date.now() / 1000) + maxAge);
+  if (!profile.sub) throw new Error("Identity provider access token is missing a subject.");
+  return { accessToken: tokens.access_token, refreshToken: tokens.refresh_token, maxAge, profile };
+}
+
+export async function revokeRefreshToken(refreshToken: string): Promise<void> {
+  const config = await discovery();
+  if (!config.revocation_endpoint) return;
+  const params = new URLSearchParams({ token: refreshToken, token_type_hint: "refresh_token", client_id: required("OIDC_CLIENT_ID") });
+  const clientSecret = process.env.OIDC_CLIENT_SECRET;
+  if (clientSecret) params.set("client_secret", clientSecret);
+  await fetch(config.revocation_endpoint, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: params, cache: "no-store" });
 }
 
 export function sessionCookieOptions(maxAge: number) {
   return { httpOnly: true, secure: true, sameSite: "strict" as const, path: "/", maxAge, priority: "high" as const };
+}
+
+export function refreshCookieOptions(_maxAge: number) {
+  return { ...sessionCookieOptions(30 * 24 * 60 * 60), sameSite: "strict" as const };
 }
 
 export function transactionCookieOptions() {

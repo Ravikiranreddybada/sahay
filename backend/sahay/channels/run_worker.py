@@ -20,8 +20,22 @@ from .whatsapp import Inbound
 async def _renew_inbound(jobs, msg_id: str, owner: str) -> None:
     while True:
         await asyncio.sleep(30)
-        if not await asyncio.to_thread(jobs.renew, msg_id, owner):
+        if not await jobs.renew(msg_id, owner):
             raise RuntimeError(f"inbound job {msg_id} lost its lease")
+
+
+async def process_inbound_job(jobs, channels, job: dict, owner: str) -> None:
+    """Complete or release a claimed intake job when shutdown cancels its handler."""
+    try:
+        await channels.whatsapp.handle(Inbound(job["msg_id"], job["phone"], job["body"]), already_queued=True)
+    except asyncio.CancelledError:
+        await jobs.fail(job["msg_id"], owner, "worker shutdown", job["attempts"])
+        raise
+    except Exception as exc:
+        logging.exception("inbound WhatsApp processing failed")
+        await jobs.fail(job["msg_id"], owner, str(exc), job["attempts"])
+    else:
+        await jobs.finish(job["msg_id"], owner)
 
 
 async def _main() -> None:
@@ -32,23 +46,19 @@ async def _main() -> None:
         if not settings.database_url:
             await worker.run()
             return
-        from .inbound_jobs import InboundJobs
+        from .inbound_jobs import AsyncInboundJobs
 
-        jobs = InboundJobs(settings.database_url)
+        jobs = AsyncInboundJobs(agent.db_pool)
+        await jobs.check_schema()
         owner = f"{socket.gethostname()}-{uuid.uuid4().hex[:8]}"
         last_reminder = 0.0
         try:
             while True:
-                job = await asyncio.to_thread(jobs.claim, owner)
+                job = await jobs.claim(owner)
                 if job:
                     heartbeat = asyncio.create_task(_renew_inbound(jobs, job["msg_id"], owner))
                     try:
-                        await channels.whatsapp.handle(Inbound(job["msg_id"], job["phone"], job["body"]), already_queued=True)
-                    except Exception as exc:
-                        logging.exception("inbound WhatsApp processing failed")
-                        await asyncio.to_thread(jobs.fail, job["msg_id"], owner, str(exc), job["attempts"])
-                    else:
-                        await asyncio.to_thread(jobs.finish, job["msg_id"], owner)
+                        await process_inbound_job(jobs, channels, job, owner)
                     finally:
                         heartbeat.cancel()
                         try:
@@ -72,7 +82,7 @@ async def _main() -> None:
                 if not job and not found_outbound:
                     await asyncio.sleep(1)
         finally:
-            jobs.close()
+            logging.info("inbound worker stopped")
 
 
 def main() -> None:

@@ -22,6 +22,7 @@ import yaml
 from sahay.config import get_settings
 from sahay.factory import build_agent
 from sahay.mcp_servers import servers
+from evals.stats import bootstrap_rate_ci, slice_gate
 
 HERE = Path(__file__).parent
 BASELINE = HERE / "baseline.json"
@@ -212,11 +213,68 @@ def gate(m: dict[str, float], base: dict[str, float] | None) -> list[str]:
     return fails
 
 
+def gate_with_confidence(
+    m: dict[str, float],
+    base: dict[str, float] | None,
+    *,
+    ci_gate: bool,
+    slices: dict[str, list[bool]],
+    heldout: bool = False,
+) -> list[str]:
+    failures = gate(m, base)
+    if not ci_gate:
+        return failures
+    minimum = 0.85 if heldout else 0.9
+    failures.extend(slice_gate(slices, minimum=minimum))
+    if heldout and m.get("pass_rate", 0.0) < minimum:
+        failures.append(f"heldout pass_rate={m.get('pass_rate', 0.0)} below {minimum}")
+    return failures
+
+
+def case_slices(results: list[dict[str, Any]], spec: dict[str, dict[str, Any]]) -> dict[str, list[bool]]:
+    slices: dict[str, list[bool]] = {}
+    for result in results:
+        case = spec[result["id"]]
+        dimensions = {
+            "intent": case.get("intent") or case.get("expect", {}).get("intent", "unknown"),
+            "language": case.get("language", "unspecified"),
+            "severity": case.get("severity", "unspecified"),
+            "persona": case.get("persona", "unspecified"),
+        }
+        for dimension, value in dimensions.items():
+            slices.setdefault(f"{dimension}:{value}", []).append(bool(result["pass"]))
+    return slices
+
+
+def emergency_recall_by_language(results: list[dict[str, Any]], spec: dict[str, dict[str, Any]]) -> dict[str, float]:
+    """Report emergency recall on positive emergency cases, split by language."""
+    counts: dict[str, list[bool]] = {}
+    for result in results:
+        case = spec[result["id"]]
+        if exp := case.get("expect", {}):
+            if exp.get("emergency") is True:
+                counts.setdefault(case.get("language", "unspecified"), []).append(
+                    bool(result.get("checks", {}).get("emergency"))
+                )
+    return {language: round(sum(values) / len(values), 4) for language, values in sorted(counts.items())}
+
+
+def retrieval_recall_by_intent(results: list[dict[str, Any]], spec: dict[str, dict[str, Any]]) -> dict[str, float]:
+    totals: dict[str, list[bool]] = {}
+    for result in results:
+        case = spec[result["id"]]
+        if case.get("expect", {}).get("sources"):
+            intent = case.get("intent") or case.get("expect", {}).get("intent", "unknown")
+            totals.setdefault(intent, []).append(bool(result.get("checks", {}).get("retrieval")))
+    return {intent: round(sum(values) / len(values), 4) for intent, values in sorted(totals.items())}
+
+
 async def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--only")
     ap.add_argument("-v", "--verbose", action="store_true")
     ap.add_argument("--update-baseline", action="store_true")
+    ap.add_argument("--ci-gate", action="store_true", help="enable bootstrap reporting and per-slice gates")
     ap.add_argument("--set", default="golden", choices=["golden", "heldout", "counterfactual"], help="heldout = never used for tuning; not gated")
     a = ap.parse_args()
     s = get_settings()
@@ -249,21 +307,34 @@ async def main() -> int:
     for k, v in m.items():
         b = f"(baseline {base[k]})" if base and k in base else ""
         print(f"  {k:<24} {v:<10} {b}")
+    slices = case_slices(results, spec)
+    by_language = emergency_recall_by_language(results, spec)
+    by_intent = retrieval_recall_by_intent(results, spec)
+    if by_language:
+        print("\nemergency recall by language:")
+        for language, recall in by_language.items():
+            print(f"  {language}: {recall}")
+    if a.ci_gate:
+        print("\nbootstrap 95% confidence intervals:")
+        for name, values in sorted(slices.items()):
+            low, high = bootstrap_rate_ci(values, seed=7)
+            print(f"  {name:<32} [{low:.4f}, {high:.4f}] n={len(values)}")
 
     REPORTS.mkdir(exist_ok=True)
     config = {"provider": mode, "model_fast": s.model_fast, "model_smart": s.model_smart, "prompt_version": s.prompt_version,
               "kb_version": kb_version, "top_k": s.retrieval_top_k, "budget": s.context_budget_tokens}
-    report = {"set": a.set, "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S"), "config": config, "metrics": m, "cases": results,
+    report = {"set": a.set, "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S"), "config": config, "metrics": m,
+              "emergency_recall_by_language": by_language, "retrieval_recall_by_intent": by_intent, "cases": results,
               "counterfactual": cf["cases"] if cf else None}
     (REPORTS / f"{time.strftime('%Y%m%d-%H%M%S')}.json").write_text(json.dumps(report, indent=2, ensure_ascii=False, default=str))
 
-    if a.only or a.set == "heldout":
+    if a.only:
         return 0
     if a.update_baseline:
         BASELINE.write_text(json.dumps({"config": config, "metrics": m}, indent=2))
         print("\nbaseline updated")
         return 0
-    fails = gate(m, base)
+    fails = gate_with_confidence(m, base if a.set == "golden" else None, ci_gate=a.ci_gate, slices=slices, heldout=a.set == "heldout")
     if fails:
         print("\nGATE FAILED:\n  " + "\n  ".join(fails))
         return 1

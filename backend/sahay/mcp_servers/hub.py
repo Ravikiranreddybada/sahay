@@ -28,9 +28,48 @@ from mcp.shared._httpx_utils import create_mcp_http_client
 from ..llm.base import ToolSpec
 from ..obs import metrics
 from ..obs.tracing import span
+from ..reliability.deadline import bounded_timeout, current_deadline
+from ..reliability.bulkhead import Bulkhead
+from ..reliability.breaker import CircuitBreaker
 from .servers import SERVERS
 
 INJECTED = {"user_id", "idempotency_key"}
+_TRACEPARENT = __import__("re").compile(r"^00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]$")
+
+
+def trace_headers(traceparent: str | None) -> dict[str, str]:
+    """Return only a syntactically valid W3C trace context header."""
+    return {"traceparent": traceparent} if traceparent and _TRACEPARENT.fullmatch(traceparent) else {}
+
+
+def safe_tool_error(message: str) -> str:
+    """Preserve safe domain errors while preventing arbitrary tool text from escaping."""
+    normalized = message.casefold()
+    import re
+
+    if match := re.search(r"no order\s+(ord-?\d+)\s+found", message, re.I):
+        return f"No order {match.group(1).upper()} found on your account."
+    if match := re.search(r"no child named\s+([A-Za-z][A-Za-z .'-]*?)\s+on your account", message, re.I):
+        return f"No child named {match.group(1).strip()} on your account."
+    if "changed while cancelling" in normalized:
+        return "The order changed while cancelling. Please check its latest status."
+    if "already cancelled" in normalized:
+        return "This order is already cancelled."
+    if "already" in normalized and "can no longer be cancelled" in normalized:
+        return "This order can no longer be cancelled. Unopened items may be returned within 7 days of delivery."
+    if "no lab booking" in normalized:
+        return "No lab booking with that identifier was found on your account."
+    if "no claim" in normalized:
+        return "No claim with that identifier was found on your account."
+    if "no child profile found" in normalized:
+        return "No child profile is available. Add a child profile to start the vaccination journey."
+    if "no family member" in normalized:
+        return "No family member with that name is available in this account."
+    if "consent" in normalized and "expired" in normalized:
+        return "The required family member consent has expired. Ask them to renew it in the app."
+    if "consent" in normalized:
+        return "The required family member consent is unavailable. Ask them to review it in the app."
+    return "the service is temporarily unavailable"
 
 # Least privilege per intent. The planner only ever sees these tools.
 INTENT_TOOLS: dict[str, list[str]] = {
@@ -64,6 +103,8 @@ class MCPHub:
     def __init__(self, call_timeout_s: float = 5.0) -> None:
         self.timeout = call_timeout_s
         self.clients: dict[str, Client] = {}
+        self._bulkheads = {name: Bulkhead(32) for name in SERVERS}
+        self._breakers = {name: CircuitBreaker(f"mcp:{name}", failure_threshold=3) for name in SERVERS}
         self.tools: dict[str, ToolSpec] = {}
         self._ready = asyncio.Event()
         self._stop = asyncio.Event()
@@ -96,8 +137,10 @@ class MCPHub:
             url = os.environ.get(f"SAHAY_MCP_{name.upper()}_URL")
             target: Any = server
             if url:
-                token = os.environ.get("SAHAY_MCP_TOKEN")
-                headers = {"X-Sahay-Service": name}
+                token = os.environ.get(f"SAHAY_MCP_{name.upper()}_TOKEN") or os.environ.get("SAHAY_MCP_TOKEN")
+                from ..obs.logging import _context
+
+                headers = {"X-Sahay-Service": name, **trace_headers(_context.get().get("traceparent"))}
                 if token:
                     headers["Authorization"] = f"Bearer {token}"
                 http = create_mcp_http_client(headers=headers)
@@ -142,20 +185,45 @@ class MCPHub:
         if spec.writes:
             payload["idempotency_key"] = self.idempotency_key(user_id, thread_id, tool, clean)
         with span(f"tool.{tool}", kind="tool", server=spec.server, args=clean, writes=spec.writes) as sp:
+            breaker = self._breakers[spec.server]
+            if not breaker.allow():
+                metrics.TOOL_CALLS.labels(spec.server, tool, "breaker_open").inc()
+                return ToolResult(tool, spec.server, clean, None, "the service is temporarily unavailable", 0.0, ref)
             try:
-                res = await asyncio.wait_for(self.clients[spec.server].call_tool(tool, payload), timeout=self.timeout)
+                timeout = bounded_timeout(
+                    configured=self.timeout,
+                    deadline=current_deadline(),
+                    now=asyncio.get_running_loop().time(),
+                    minimum=0.05,
+                )
+                if timeout is None:
+                    raise TimeoutError("insufficient turn deadline for tool call")
+                async with self._bulkheads[spec.server]:
+                    res = await asyncio.wait_for(self.clients[spec.server].call_tool(tool, payload), timeout=timeout)
             except asyncio.TimeoutError:
+                breaker.record_failure()
                 metrics.TOOL_CALLS.labels(spec.server, tool, "timeout").inc()
                 sp.status = "error"
                 sp.set(error="timeout")
                 return ToolResult(tool, spec.server, clean, None, "the service is slow to respond right now", sp.duration_ms, ref)
+            except Exception as exc:
+                breaker.record_failure()
+                metrics.TOOL_CALLS.labels(spec.server, tool, "error").inc()
+                sp.status = "error"
+                sp.set(error=type(exc).__name__)
+                return ToolResult(tool, spec.server, clean, None, safe_tool_error(str(exc)), sp.duration_ms, ref)
             if getattr(res, "is_error", False):
                 msg = " ".join(getattr(c, "text", "") for c in res.content).strip() or "tool error"
                 msg = msg.split(f"Error executing tool {tool}: ", 1)[-1]
+                safe_msg = safe_tool_error(msg)
+                if safe_msg == "the service is temporarily unavailable":
+                    breaker.record_failure()
+                else:
+                    breaker.record_success(sp.duration_ms / 1000)
                 metrics.TOOL_CALLS.labels(spec.server, tool, "error").inc()
                 sp.status = "error"
-                sp.set(error=msg)
-                return ToolResult(tool, spec.server, clean, None, msg, sp.duration_ms, ref)
+                sp.set(error=type(res).__name__)
+                return ToolResult(tool, spec.server, clean, None, safe_msg, sp.duration_ms, ref)
             data = res.structured_content
             if data is None:
                 text = " ".join(getattr(c, "text", "") for c in res.content)
@@ -166,5 +234,6 @@ class MCPHub:
             if isinstance(data, dict) and set(data) == {"result"} and isinstance(data["result"], dict):
                 data = data["result"]
             metrics.TOOL_CALLS.labels(spec.server, tool, "ok").inc()
+            breaker.record_success(sp.duration_ms / 1000)
             sp.set(result=data)
             return ToolResult(tool, spec.server, clean, data, None, sp.duration_ms, ref)

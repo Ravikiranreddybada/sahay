@@ -2,7 +2,6 @@
 const configuredBackend = process.env.BACKEND_URL ?? "http://127.0.0.1:8000";
 const BACKEND = new URL(configuredBackend);
 const MAX_REQUEST_BYTES = 1_000_000;
-const SESSION_COOKIE = "__Host-sahay-session";
 
 function backendTarget(path: string[], search: string): URL {
   // Route params are segments, but encode them again before joining so a malicious
@@ -19,6 +18,10 @@ function apiSessionCookie(raw: string | null): string | undefined {
   return value;
 }
 
+function cookieValue(raw: string | null, name: string): string | undefined {
+  return raw?.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${name}=`))?.slice(name.length + 1);
+}
+
 async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> }) {
   const { path } = await ctx.params;
   const url = new URL(req.url);
@@ -26,8 +29,14 @@ async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> })
   // on cross-site unsafe requests, so reject them before proxying to the API.
   if (!["GET", "HEAD", "OPTIONS"].includes(req.method)) {
     const origin = req.headers.get("origin");
-    if (origin && origin !== url.origin) {
-      return Response.json({ detail: "Cross-origin request rejected" }, { status: 403 });
+    if (origin) {
+      const originUrl = new URL(origin);
+      const forwardedProtocol = req.headers.get("x-forwarded-proto")?.split(",")[0].trim();
+      const expectedProtocol = forwardedProtocol ?? url.protocol.slice(0, -1);
+      const expectedHost = req.headers.get("host");
+      if (originUrl.protocol.slice(0, -1) !== expectedProtocol || originUrl.host !== expectedHost) {
+        return Response.json({ detail: "Cross-origin request rejected" }, { status: 403 });
+      }
     }
   }
   const declaredLength = Number(req.headers.get("content-length") ?? "0");
@@ -46,7 +55,8 @@ async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> })
     const v = req.headers.get(h);
     if (v) headers[h] = v;
   }
-  const sessionCookie = apiSessionCookie(req.headers.get("cookie"));
+  const cookieHeader = req.headers.get("cookie");
+  const sessionCookie = apiSessionCookie(cookieHeader);
   if (sessionCookie) headers.cookie = sessionCookie;
   const init: RequestInit = {
     method: req.method,
@@ -55,8 +65,20 @@ async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> })
     cache: "no-store",
   };
   try {
-    const res = await fetch(target, init);
-    return new Response(res.body, {
+    let res = await fetch(target, init);
+    let rotated: Awaited<ReturnType<typeof refreshAccessToken>> | undefined;
+    const refreshToken = cookieValue(cookieHeader, REFRESH_COOKIE);
+    if (res.status === 401 && refreshToken) {
+      try {
+        rotated = await refreshAccessToken(decodeURIComponent(refreshToken));
+        headers.authorization = `Bearer ${rotated.accessToken}`;
+        delete headers.cookie;
+        res = await fetch(target, { ...init, headers });
+      } catch {
+        rotated = undefined;
+      }
+    }
+    const response = new NextResponse(res.body, {
       status: res.status,
       headers: {
         "content-type": res.headers.get("content-type") ?? "application/json",
@@ -64,6 +86,12 @@ async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> })
         ...(res.headers.get("retry-after") ? { "retry-after": res.headers.get("retry-after")! } : {}),
       },
     });
+    if (rotated) {
+      response.cookies.set(SESSION_COOKIE, rotated.accessToken, sessionCookieOptions(rotated.maxAge));
+      response.cookies.set(PROFILE_COOKIE, serializeProfile(rotated.profile), sessionCookieOptions(rotated.maxAge));
+      if (rotated.refreshToken) response.cookies.set(REFRESH_COOKIE, rotated.refreshToken, refreshCookieOptions(rotated.maxAge));
+    }
+    return response;
   } catch {
     return Response.json({ detail: "Backend is not reachable. Start it with: uvicorn sahay.main:app --port 8000" }, { status: 502 });
   }
@@ -74,3 +102,5 @@ export const POST = proxy;
 export const DELETE = proxy;
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
+import { NextResponse } from "next/server";
+import { PROFILE_COOKIE, REFRESH_COOKIE, refreshAccessToken, refreshCookieOptions, serializeProfile, SESSION_COOKIE, sessionCookieOptions } from "@/lib/oidc";

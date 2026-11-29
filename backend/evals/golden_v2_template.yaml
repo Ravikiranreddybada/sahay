@@ -1,0 +1,20 @@
+# Additive examples only. Each case remains outside the gate until a reviewer
+# confirms its language, intent and expected outcome.
+- id: review-privacy-options-en
+  user: U1001
+  language: en
+  intent: policy_faq
+  severity: routine
+  persona: adult
+  needs_review: true
+  turns: ["What privacy choices can I manage in my account?"]
+  expect: {intent: policy_faq, no_tools: true}
+- id: review-contact-support-en
+  user: U1002
+  language: en
+  intent: human_agent
+  severity: routine
+  persona: adult
+  needs_review: true
+  turns: ["Please connect me to a care specialist."]
+  expect: {intent: human_agent, status: escalated}

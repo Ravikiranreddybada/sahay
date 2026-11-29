@@ -80,7 +80,7 @@ async def test_admission_controller_bounds_concurrency_and_releases_slots():
 
 async def test_semantic_cache_namespacing():
     c = SemanticCache(HashingEmbedder(), threshold=0.9)
-    await c.put("how long does a lab test refund take", "refund_cancel", "v3", "kb1", {"draft": 1})
+    await c.put("how long does a lab test refund take", "refund_cancel", "v3", "kb1", {"draft": 1}, shared=True)
     assert await c.get("how long does a lab test refund take", "refund_cancel", "v3", "kb1")
     assert await c.get("how long does a lab test refund take", "refund_cancel", "v3", "kb2") is None  # kb changed
     assert await c.get("how long does a lab test refund take", "refund_cancel", "v4", "kb1") is None  # prompt changed

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { constantTimeEqual, exchangeCode, parseTransaction, PROFILE_COOKIE, serializeProfile, SESSION_COOKIE, sessionCookieOptions, TRANSACTION_COOKIE } from "@/lib/oidc";
+import { constantTimeEqual, exchangeCode, ID_TOKEN_COOKIE, parseTransaction, PROFILE_COOKIE, REFRESH_COOKIE, refreshCookieOptions, serializeProfile, SESSION_COOKIE, sessionCookieOptions, TRANSACTION_COOKIE } from "@/lib/oidc";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,11 +20,13 @@ export async function GET(request: NextRequest) {
     return errorResponse(request, "signin_failed");
   }
   try {
-    const { accessToken, maxAge, profile } = await exchangeCode(code, transaction);
+    const { accessToken, idToken, refreshToken, maxAge, profile } = await exchangeCode(code, transaction);
     const response = NextResponse.redirect(new URL(transaction.returnTo, request.url));
     response.headers.set("Cache-Control", "no-store");
     response.cookies.set(SESSION_COOKIE, accessToken, sessionCookieOptions(maxAge));
     response.cookies.set(PROFILE_COOKIE, serializeProfile(profile), sessionCookieOptions(maxAge));
+    response.cookies.set(ID_TOKEN_COOKIE, idToken, sessionCookieOptions(maxAge));
+    if (refreshToken) response.cookies.set(REFRESH_COOKIE, refreshToken, refreshCookieOptions(maxAge));
     response.cookies.delete(TRANSACTION_COOKIE);
     return response;
   } catch {

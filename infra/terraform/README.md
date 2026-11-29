@@ -1,8 +1,8 @@
 # Terraform (AWS, ap-south-1)
 
 Production topology in `docs/04-system-design/deployment-aws.md`: VPC (3 AZ), ECS Fargate
-(api + 4 MCP services), public + internal ALB, Aurora PostgreSQL 16, ElastiCache Redis 7, SQS (+DLQ), S3 trace lake,
-Secrets Manager, target-tracking autoscaling on in-flight turns.
+(api + 5 MCP services), public + internal ALB, Aurora PostgreSQL 16, ElastiCache Redis 7, SQS (+DLQ), S3 trace lake,
+Secrets Manager, target-tracking autoscaling on CPU utilization.
 
 The public ALB terminates TLS, redirects HTTP to HTTPS, has an ECS IP target
 group checked via `/readyz`, and is protected with AWS managed WAF rules. The
@@ -20,9 +20,29 @@ secret values in Secrets Manager, and use immutable ECR image digests. DNS is
 optional, but the hostname and Route 53 zone must be supplied together.
 Populate the four `sahay/whatsapp-*` secrets before enabling WhatsApp delivery.
 
+## State and environments
+
+Apply `bootstrap/` separately with `region`, a globally unique `state_bucket_name`,
+and `lock_table_name`. Keep its local state securely: it owns the encrypted,
+versioned backend bucket and DynamoDB lock table. Both reject accidental destruction.
+Initialize each environment with its own state key, for example:
+
+```bash
+terraform init -backend-config="bucket=<state-bucket>" \
+  -backend-config="key=staging/terraform.tfstate" \
+  -backend-config="region=ap-south-1" -backend-config="dynamodb_table=<lock-table>"
+```
+
+Set `environment` separately for every deployment. Existing installations need
+a reviewed migration plan: adding environment prefixes changes resource names,
+and some resources (including databases) may be replaced. Never apply this naming
+change blindly to a stack containing data. API and MCP ECR repositories use
+immutable image tags, scan on push, and retain the latest 100 images.
+
 ```bash
 terraform init && terraform validate
 terraform plan \
+  -var environment=staging \
   -var api_image=<ecr>/sahay-api@sha256:<digest> \
   -var mcp_image=<ecr>/sahay-api@sha256:<digest> \
   -var public_acm_certificate_arn=<acm-certificate-arn> \

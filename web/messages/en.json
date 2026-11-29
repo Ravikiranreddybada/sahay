@@ -1,0 +1,34 @@
+{
+  "app": {
+    "patient": "Patient",
+    "operations": "Operations",
+    "chat": "Chat",
+    "health": "Health",
+    "whatsapp": "WhatsApp",
+    "traces": "Traces",
+    "evals": "Evals",
+    "knowledge": "Knowledge",
+    "engine": "Engine",
+    "language": "Language",
+    "secureAccess": "Secure access",
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "signInPrompt": "Sign in to access your care workspace",
+    "offline": "You’re offline. Messages will not be sent.",
+    "reconnected": "Connection restored. You can continue.",
+    "area": "Area"
+  },
+  "chat": {
+    "welcome": "What can we sort out",
+    "welcomeEmphasis": "for your family today?",
+    "intro": "Every answer cites its source, emergencies go to a human, and nothing changes without your Yes.",
+    "message": "Message",
+    "messagePlaceholder": "Ask about an order, report, claim, family medicines or journey…",
+    "send": "Send",
+    "confirmationNeeded": "Confirmation needed",
+    "confirmYes": "Yes, go ahead",
+    "confirmNo": "No, don’t",
+    "emergency": "Emergency.",
+    "emergencyHuman": "A human on the care team has been alerted."
+  }
+}

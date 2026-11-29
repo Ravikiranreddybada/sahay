@@ -1,3 +1,4 @@
+# DEMO ONLY, not production: this service enables public demo login.
 services:
   - type: web
     name: sahay-api

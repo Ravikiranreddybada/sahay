@@ -10,19 +10,33 @@ from __future__ import annotations
 import asyncio
 import os
 import random
+import time
 from typing import Any
 
 from ..config import Settings
 from ..obs import metrics
 from ..obs.tracing import current_trace, span
 from ..reliability.breaker import CircuitBreaker
+from ..reliability.deadline import bounded_timeout, current_deadline
+from ..reliability.bulkhead import Bulkhead, RetryBudget
+from ..reliability.degradation import DegradationController
+from ..reliability.budget import Reservation, UserBudget, current_budget_context
+from ..safety.minimization import minimize_messages
 from .base import LLM, LLMError, LLMResponse, Tier, ToolSpec, cost_usd
 from .offline_llm import OfflineLLM
 
 
+class BudgetExceeded(Exception):
+    """The user has reached the configured daily LLM allowance."""
+
+
 class ModelRouter:
-    def __init__(self, settings: Settings, provider: LLM | None = None) -> None:
+    def __init__(self, settings: Settings, provider: LLM | None = None, degradation: DegradationController | None = None,
+                 budget: UserBudget | None = None, local_provider: LLM | None = None) -> None:
         self.s = settings
+        self.degradation = degradation or DegradationController()
+        self.budget = budget or UserBudget(None, daily_tokens=settings.daily_user_token_budget,
+                                           daily_cost_usd=settings.daily_user_cost_budget_usd)
         if provider is not None:
             self.provider = provider
         elif settings.llm_provider == "gemini" or (
@@ -39,8 +53,18 @@ class ModelRouter:
             self.provider = AnthropicLLM(timeout_s=settings.llm_timeout_s)
         else:
             self.provider = OfflineLLM()
+        if local_provider is not None:
+            self.local_provider = local_provider
+        elif settings.local_llm_enabled and settings.local_llm_endpoint:
+            from .vllm_adapter import VLLMAdapter
+
+            self.local_provider = VLLMAdapter(settings.local_llm_endpoint, timeout_s=settings.llm_timeout_s)
+        else:
+            self.local_provider = None
         self.breakers: dict[str, CircuitBreaker] = {}
         self._offline = OfflineLLM()
+        self.retry_budget = RetryBudget(window=100, retry_fraction=0.1)
+        self._bulkheads: dict[str, Bulkhead] = {}
 
     @property
     def mode(self) -> str:
@@ -70,49 +94,110 @@ class ModelRouter:
         tool_choice: dict[str, Any] | None = None,
         max_tokens: int = 1024,
         hints: dict[str, Any] | None = None,
+        model_override: str | None = None,
     ) -> LLMResponse:
-        primary = self._model_for(tier)
+        primary = model_override or self._model_for(tier)
         fallback = self._fallback_model()
-        chain = [primary] if primary == fallback else [primary, fallback]
+        if await self.degradation.get_level() >= 4:
+            with span(f"llm.{task}", kind="llm", model="offline", tier=tier, degraded=True, degradation_level=4):
+                return await self._offline.generate(model="offline", system=system, messages=messages, tools=tools,
+                                                   tool_choice=tool_choice, max_tokens=max_tokens, task=task, hints=hints)
+        chain = [(primary, self.provider)] if primary == fallback else [(primary, self.provider), (fallback, self.provider)]
+        if self.local_provider:
+            chain.insert(0, (self.s.local_llm_model, self.local_provider))
+        budget_user, emergency = current_budget_context()
+        reservation: Reservation | None = None
+        input_estimate = max(1, (len(system) + sum(len(str(m.get("content", ""))) for m in messages)) // 4)
+        estimate_tokens = input_estimate + max_tokens
+        estimate_cost = cost_usd(primary, input_estimate, max_tokens)
+        if budget_user and self.provider.name != "offline":
+            multiplier = (self.s.llm_max_retries + 1) * len(chain)
+            reservation = await self.budget.reserve(
+                budget_user, estimate_tokens * multiplier, estimate_cost * multiplier, emergency=emergency
+            )
+            if reservation is None:
+                raise BudgetExceeded("daily per-user LLM budget exceeded")
+        self.retry_budget.record_request()
         last_err: Exception | None = None
-        for model in chain:
-            br = self._breaker(model)
+        for model, lane_provider in chain:
+            breaker_key = model if lane_provider is self.provider else f"{lane_provider.name}:{model}"
+            br = self._breaker(breaker_key)
             if not br.allow():
                 metrics.LLM_ERRORS.labels(model, "breaker_open").inc()
                 continue
-            for attempt in range(self.s.llm_max_retries + 1):
-                with span(f"llm.{task}", kind="llm", model=model, tier=tier, attempt=attempt) as sp:
-                    try:
-                        resp = await asyncio.wait_for(
-                            self.provider.generate(
-                                model=model, system=system, messages=messages, tools=tools,
-                                tool_choice=tool_choice, max_tokens=max_tokens, task=task, hints=hints,
-                            ),
-                            timeout=self.s.llm_timeout_s,
+            owns_probe = br.state == "half_open"
+            try:
+                started_at = time.monotonic()
+                model_error: Exception | None = None
+                for attempt in range(self.s.llm_max_retries + 1):
+                    timeout = bounded_timeout(
+                        configured=self.s.llm_timeout_s,
+                        deadline=current_deadline(),
+                        now=asyncio.get_running_loop().time(),
+                        minimum=1.0,
+                    )
+                    if timeout is None:
+                        last_err = TimeoutError("insufficient turn deadline for another model attempt")
+                        model_error = last_err
+                        break
+                    with span(f"llm.{task}", kind="llm", model=model, tier=tier, attempt=attempt) as sp:
+                        try:
+                            resp = await asyncio.wait_for(
+                                self._generate_bounded(model, system, messages, tools, tool_choice, max_tokens, task, hints,
+                                                       provider=lane_provider),
+                                timeout=timeout,
+                            )
+                        except Exception as e:
+                            await self.degradation.observe(error_rate=1.0, p95_s=time.monotonic() - started_at,
+                                                           all_breakers_open=bool(self.breakers) and all(b.state == "open" for b in self.breakers.values()))
+                            metrics.LLM_ERRORS.labels(model, type(e).__name__).inc()
+                            sp.status = "error"
+                            sp.set(error=str(e) or type(e).__name__)
+                            last_err = e
+                            model_error = e
+                            if attempt < self.s.llm_max_retries:
+                                delay = min(2.0, 0.2 * 2**attempt) * (0.5 + random.random())
+                                next_attempt = bounded_timeout(
+                                    configured=self.s.llm_timeout_s,
+                                    deadline=current_deadline(),
+                                    now=asyncio.get_running_loop().time() + delay,
+                                    minimum=1.0,
+                                )
+                                if next_attempt is None:
+                                    break
+                                if not self.retry_budget.allow_retry():
+                                    break
+                                self.retry_budget.record_retry()
+                                await asyncio.sleep(delay)
+                            continue
+                        if owns_probe or br.state == "closed":
+                            br.record_success(time.monotonic() - started_at)
+                        await self.degradation.observe(error_rate=0.0, p95_s=time.monotonic() - started_at,
+                                                       all_breakers_open=False)
+                        real_model = resp.model or model
+                        c = cost_usd(real_model, resp.tokens_in - resp.cached_tokens, resp.tokens_out) + cost_usd(
+                            real_model, int(resp.cached_tokens * 0.1), 0
                         )
-                    except (LLMError, asyncio.TimeoutError) as e:
-                        br.record_failure()
-                        metrics.LLM_ERRORS.labels(model, type(e).__name__).inc()
-                        sp.status = "error"
-                        sp.set(error=str(e) or type(e).__name__)
-                        last_err = e
-                        if attempt < self.s.llm_max_retries:
-                            await asyncio.sleep(min(2.0, 0.2 * 2**attempt) * (0.5 + random.random()))
-                        continue
-                    br.record_success()
-                    real_model = resp.model or model
-                    c = cost_usd(real_model, resp.tokens_in - resp.cached_tokens, resp.tokens_out) + cost_usd(
-                        real_model, int(resp.cached_tokens * 0.1), 0
-                    )
-                    sp.set(
-                        tokens_in=resp.tokens_in, tokens_out=resp.tokens_out, cached_tokens=resp.cached_tokens,
-                        cost_usd=c, stop_reason=resp.stop_reason, fallback=model != primary,
-                        tool_calls=[{"name": t.name, "args": t.args} for t in resp.tool_calls],
-                    )
-                    metrics.LLM_TOKENS.labels(real_model, "in").inc(resp.tokens_in)
-                    metrics.LLM_TOKENS.labels(real_model, "out").inc(resp.tokens_out)
-                    return resp
+                        sp.set(
+                            tokens_in=resp.tokens_in, tokens_out=resp.tokens_out, cached_tokens=resp.cached_tokens,
+                            cost_usd=c, stop_reason=resp.stop_reason, fallback=model != primary,
+                            tool_calls=[{"name": t.name, "args": t.args} for t in resp.tool_calls],
+                        )
+                        metrics.LLM_TOKENS.labels(real_model, "in").inc(resp.tokens_in)
+                        metrics.LLM_TOKENS.labels(real_model, "out").inc(resp.tokens_out)
+                        if reservation and budget_user:
+                            await self.budget.commit(budget_user, reservation, resp.tokens_in + resp.tokens_out, c)
+                            reservation = None
+                        return resp
+                if model_error is not None and (owns_probe or br.state == "closed"):
+                    br.record_failure(time.monotonic() - started_at)
+            finally:
+                if owns_probe:
+                    br.release_probe()
         if self.s.degrade_to_offline and self.provider.name != "offline":
+            if reservation and budget_user:
+                await self.budget.commit(budget_user, reservation, 0, 0)
+                reservation = None
             # Every model is down or its breaker is open. A grounded, extractive answer from
             # the offline engine beats an error page; the trace and the UI mark the turn.
             with span(f"llm.{task}", kind="llm", model="offline", tier=tier, degraded=True, cause=str(last_err)[:200]):
@@ -122,4 +207,16 @@ class ModelRouter:
             if (tr := current_trace()) is not None:
                 tr.meta["degraded"] = True
             return resp
+        if reservation and budget_user:
+            await self.budget.commit(budget_user, reservation, 0, 0)
         raise LLMError(f"all models failed for task={task}: {last_err}")
+
+    async def _generate_bounded(self, model, system, messages, tools, tool_choice, max_tokens, task, hints, *, provider=None):
+        bulkhead = self._bulkheads.setdefault(model, Bulkhead(64))
+        outbound_messages = minimize_messages(messages, enabled=self.s.phi_minimization_enabled)
+        outbound_system = minimize_messages([{"content": system}], enabled=self.s.phi_minimization_enabled)[0]["content"]
+        async with bulkhead:
+            return await (provider or self.provider).generate(
+                model=model, system=outbound_system, messages=outbound_messages, tools=tools,
+                tool_choice=tool_choice, max_tokens=max_tokens, task=task, hints=hints,
+            )

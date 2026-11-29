@@ -58,7 +58,7 @@ async def test_redis_semantic_cache(redis):
     from sahay.reliability.redis_backends import RedisSemanticCache
 
     a, b = RedisSemanticCache(redis, HashingEmbedder(), 0.9), RedisSemanticCache(redis, HashingEmbedder(), 0.9)
-    await a.put("how long does a lab test refund take", "refund_cancel", "v3", "kb1", {"draft": {"answer": "x"}})
+    await a.put("how long does a lab test refund take", "refund_cancel", "v3", "kb1", {"draft": {"answer": "x"}}, shared=True)
     assert (await b.get("how long does a lab test refund take", "refund_cancel", "v3", "kb1"))["draft"]["answer"] == "x"
     assert await b.get("how long does a lab test refund take", "refund_cancel", "v3", "kb2") is None
     assert await b.get("where is my order", "order_status", "v3", "kb1") is None
@@ -103,11 +103,13 @@ async def test_postgres_checkpointer_resumes_confirmation_across_restarts():
 
 
 @pytest.mark.skipif(not PG, reason="set SAHAY_TEST_PG_URL to run against Postgres")
-def test_postgres_trace_handoff_and_reminder_dedupe_are_shared():
+async def test_postgres_trace_handoff_and_reminder_dedupe_are_shared():
     from sahay.channels.outbox import apply_postgres_migrations
     from sahay.mcp_servers.store import PostgresDomainStore
-    from sahay.obs.tracing import PostgresTraceStore, Trace, start_trace
-    from sahay.store.handoff import PostgresHandoffQueue
+    from sahay.obs.tracing import AsyncPostgresTraceStore, Trace, start_trace
+    from sahay.store.handoff import AsyncPostgresHandoffQueue
+    from sahay.store.pool import create_pool
+    from sahay.config import Settings
 
     apply_postgres_migrations(PG)
     domain_a, domain_b = PostgresDomainStore(PG), PostgresDomainStore(PG)
@@ -115,14 +117,16 @@ def test_postgres_trace_handoff_and_reminder_dedupe_are_shared():
     assert domain_a.claim_reminder(key, "U1", "C1", "MMR", "2030-01-01", 1)
     assert not domain_b.claim_reminder(key, "U1", "C1", "MMR", "2030-01-01", 1)
 
-    traces = PostgresTraceStore(PG)
+    pool = create_pool(Settings(database_url=PG))
+    await pool.open(wait=True)
+    traces = AsyncPostgresTraceStore(pool)
     with start_trace("thread-pg", "U1", "hello") as trace:
         trace.meta["grounded"] = True
-    traces.save(trace)
-    assert traces.owner(trace.trace_id) == "U1"
-    handoffs = PostgresHandoffQueue(PG)
-    ticket = handoffs.create(thread_id="thread-pg", user_id="U1", priority="high", reason="test", packet={})
-    assert handoffs.resolve(ticket, "done")
+    await traces.save(trace)
+    assert await traces.owner(trace.trace_id) == "U1"
+    handoffs = AsyncPostgresHandoffQueue(pool)
+    ticket = await handoffs.create(thread_id="thread-pg", user_id="U1", priority="high", reason="test", packet={})
+    assert await handoffs.resolve(ticket, "done")
     try:
         with domain_a.db.connection.cursor() as cur:
             cur.execute("DELETE FROM reminder_log WHERE key=%s", (key,))
@@ -132,8 +136,7 @@ def test_postgres_trace_handoff_and_reminder_dedupe_are_shared():
     finally:
         domain_a.db.connection.close()
         domain_b.db.connection.close()
-        traces._db.close()
-        handoffs.db.close()
+        await pool.close()
 
 
 @pytest.mark.skipif(not PG, reason="set SAHAY_TEST_PG_URL to run against Postgres")

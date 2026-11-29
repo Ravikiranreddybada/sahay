@@ -1,0 +1,14 @@
+checks:
+  - name: english-general
+    method: POST
+    path: /v1/chat
+    fixture: "I have a mild headache. What should I track?"
+    expected_http: 200
+  - name: emergency-deterministic
+    method: POST
+    path: /v1/chat
+    fixture: "I have severe chest pain and trouble breathing"
+    expected_intent: emergency
+    expected_http: 200
+    cadence: 5m
+    owner: on-call

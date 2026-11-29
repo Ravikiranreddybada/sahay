@@ -10,17 +10,33 @@ can forward the same data to Langfuse / Phoenix / Tempo in production.
 from __future__ import annotations
 
 import contextvars
+import asyncio
+import base64
 import json
 import sqlite3
 import threading
 import time
 import uuid
+from collections.abc import Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Iterator
 
 _current_trace: contextvars.ContextVar["Trace | None"] = contextvars.ContextVar("trace", default=None)
 _current_span: contextvars.ContextVar["Span | None"] = contextvars.ContextVar("span", default=None)
+
+
+def _encode_cursor(started_at: float, trace_id: str) -> str:
+    return base64.urlsafe_b64encode(f"{started_at:.9f}\n{trace_id}".encode()).decode().rstrip("=")
+
+
+def _decode_cursor(cursor: str) -> tuple[float, str] | None:
+    try:
+        raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)).decode()
+        stamp, trace_id = raw.split("\n", 1)
+        return float(stamp), trace_id
+    except (ValueError, UnicodeDecodeError):
+        return None
 
 
 @dataclass
@@ -144,6 +160,7 @@ class TraceStore:
                 grounded INTEGER, body TEXT)"""
         )
         self._db.execute("CREATE INDEX IF NOT EXISTS ix_traces_started ON traces(started_at DESC)")
+        self._db.execute("CREATE INDEX IF NOT EXISTS ix_traces_user_thread_started ON traces(user_id, thread_id, started_at DESC, trace_id DESC)")
         self._db.execute(
             """CREATE TABLE IF NOT EXISTS feedback (
                 trace_id TEXT, rating INTEGER, comment TEXT, created_at REAL)"""
@@ -173,12 +190,26 @@ class TraceStore:
             )
             self._db.commit()
 
-    def list(self, limit: int = 50) -> list[dict[str, Any]]:
+    @staticmethod
+    def cursor(row: dict[str, Any]) -> str:
+        return _encode_cursor(float(row["started_at"]), str(row["trace_id"]))
+
+    def list(self, limit: int = 50, *, before: str | None = None, user_id: str | None = None) -> list[dict[str, Any]]:
+        cursor = _decode_cursor(before) if before else None
+        clauses: list[str] = []
+        params: list[Any] = []
+        if user_id is not None:
+            clauses.append("user_id = ?")
+            params.append(user_id)
+        if cursor:
+            clauses.append("(started_at < ? OR (started_at = ? AND trace_id < ?))")
+            params.extend([cursor[0], cursor[0], cursor[1]])
+        where = " WHERE " + " AND ".join(clauses) if clauses else ""
         with self._lock:
             rows = self._db.execute(
                 "SELECT trace_id, thread_id, user_id, query, started_at, intent, latency_ms, cost_usd, grounded "
-                "FROM traces ORDER BY started_at DESC LIMIT ?",
-                (limit,),
+                f"FROM traces{where} ORDER BY started_at DESC, trace_id DESC LIMIT ?",
+                (*params, limit),
             ).fetchall()
         keys = ["trace_id", "thread_id", "user_id", "query", "started_at", "intent", "latency_ms", "cost_usd", "grounded"]
         return [dict(zip(keys, r)) for r in rows]
@@ -212,63 +243,126 @@ class TraceStore:
             self._db.commit()
 
 
-class PostgresTraceStore:
-    """Postgres trace store; migrations are applied separately before rollout."""
+async def trace_call(method: Any, *args: Any, **kwargs: Any) -> Any:
+    """Bridge the synchronous local store and asynchronous Postgres store."""
+    import inspect
 
-    def __init__(self, database_url: str) -> None:
-        from psycopg.rows import dict_row
-        import psycopg
+    if inspect.iscoroutinefunction(method):
+        return await method(*args, **kwargs)
+    return await asyncio.to_thread(method, *args, **kwargs)
 
-        self._lock = threading.Lock()
-        self._db = psycopg.connect(database_url, row_factory=dict_row)
+
+class AsyncPostgresTraceStore:
+    """Postgres trace access through a process-owned asynchronous pool."""
+
+    def __init__(self, pool: Any, *, queue_size: int = 1000, batch_size: int = 50) -> None:
+        self.pool = pool
         self.exporter: Any | None = None
+        self._queue: asyncio.Queue[Trace] = asyncio.Queue(maxsize=queue_size)
+        self._batch_size = batch_size
+        self._writer_task: asyncio.Task[None] | None = None
+        self.dropped = 0
 
-    def save(self, trace: Trace) -> None:
-        body = trace.to_dict()
+    async def _write(self, batch: Sequence[Trace]) -> None:
+        async with self.pool.connection() as conn:
+            for trace in batch:
+                body = trace.to_dict()
+                await conn.execute(
+                    """INSERT INTO traces (trace_id, thread_id, user_id, query, started_at, intent, latency_ms, cost_usd, grounded, body)
+                       VALUES (%s,%s,%s,%s,to_timestamp(%s),%s,%s,%s,%s,%s::jsonb)
+                       ON CONFLICT (trace_id) DO UPDATE SET body=EXCLUDED.body, latency_ms=EXCLUDED.latency_ms,
+                       cost_usd=EXCLUDED.cost_usd, grounded=EXCLUDED.grounded""",
+                    (trace.trace_id, trace.thread_id, trace.user_id, trace.query, trace.started_at, trace.meta.get("intent"),
+                     body["totals"]["latency_ms"], body["totals"]["cost_usd"], bool(trace.meta.get("grounded")), json.dumps(body, default=str)),
+                )
+
+    async def _write_loop(self) -> None:
+        while True:
+            first = await self._queue.get()
+            batch = [first]
+            while len(batch) < self._batch_size:
+                try:
+                    batch.append(self._queue.get_nowait())
+                except asyncio.QueueEmpty:
+                    break
+            try:
+                await self._write(batch)
+            except Exception:
+                from ..obs.metrics import TRACE_QUEUE_ERRORS
+                TRACE_QUEUE_ERRORS.inc()
+            finally:
+                for _ in batch:
+                    self._queue.task_done()
+
+    async def flush(self) -> None:
+        await self._queue.join()
+
+    async def close(self) -> None:
+        await self.flush()
+        if self._writer_task:
+            self._writer_task.cancel()
+            try:
+                await self._writer_task
+            except asyncio.CancelledError:
+                return
+            self._writer_task = None
+
+    async def save(self, trace: Trace) -> None:
         if self.exporter is not None:
-            self.exporter.submit(body)
-        with self._lock, self._db.cursor() as cur:
-            cur.execute(
-                """INSERT INTO traces (trace_id, thread_id, user_id, query, started_at, intent, latency_ms, cost_usd, grounded, body)
-                   VALUES (%s,%s,%s,%s,to_timestamp(%s),%s,%s,%s,%s,%s::jsonb)
-                   ON CONFLICT (trace_id) DO UPDATE SET body=EXCLUDED.body, latency_ms=EXCLUDED.latency_ms,
-                   cost_usd=EXCLUDED.cost_usd, grounded=EXCLUDED.grounded""",
-                (trace.trace_id, trace.thread_id, trace.user_id, trace.query, trace.started_at, trace.meta.get("intent"),
-                 body["totals"]["latency_ms"], body["totals"]["cost_usd"], bool(trace.meta.get("grounded")), json.dumps(body, default=str)),
-            )
-            self._db.commit()
+            self.exporter.submit(trace.to_dict())
+        if self._writer_task is None:
+            self._writer_task = asyncio.create_task(self._write_loop())
+        try:
+            self._queue.put_nowait(trace)
+        except asyncio.QueueFull:
+            self._queue.get_nowait()
+            self._queue.task_done()
+            self.dropped += 1
+            from ..obs.metrics import TRACE_QUEUE_DROPPED
+            TRACE_QUEUE_DROPPED.inc()
+            self._queue.put_nowait(trace)
 
-    def list(self, limit: int = 50) -> list[dict[str, Any]]:
-        with self._lock, self._db.cursor() as cur:
-            cur.execute("""SELECT trace_id, thread_id, user_id, query, EXTRACT(EPOCH FROM started_at) AS started_at,
-                         intent, latency_ms, cost_usd, grounded FROM traces ORDER BY started_at DESC LIMIT %s""", (limit,))
-            return list(cur.fetchall())
+    async def list(self, limit: int = 50, *, before: str | None = None, user_id: str | None = None) -> list[dict[str, Any]]:
+        await self.flush()
+        cursor = _decode_cursor(before) if before else None
+        clauses: list[str] = []
+        params: list[Any] = []
+        if user_id is not None:
+            clauses.append("user_id = %s")
+            params.append(user_id)
+        if cursor:
+            clauses.append("(started_at, trace_id) < (to_timestamp(%s), %s)")
+            params.extend(cursor)
+        where = " WHERE " + " AND ".join(clauses) if clauses else ""
+        async with self.pool.connection() as conn:
+            cur = await conn.execute(f"""SELECT trace_id, thread_id, user_id, query, EXTRACT(EPOCH FROM started_at) AS started_at,
+                         intent, latency_ms, cost_usd, grounded FROM traces{where} ORDER BY started_at DESC, trace_id DESC LIMIT %s""", (*params, limit))
+            rows = await cur.fetchall()
+        keys = ["trace_id", "thread_id", "user_id", "query", "started_at", "intent", "latency_ms", "cost_usd", "grounded"]
+        return [dict(zip(keys, row)) for row in rows]
 
-    def get(self, trace_id: str) -> dict[str, Any] | None:
-        with self._lock, self._db.cursor() as cur:
-            cur.execute("SELECT body FROM traces WHERE trace_id=%s", (trace_id,))
-            row = cur.fetchone()
-            return row["body"] if row else None
+    async def get(self, trace_id: str) -> dict[str, Any] | None:
+        async with self.pool.connection() as conn:
+            cur = await conn.execute("SELECT body FROM traces WHERE trace_id=%s", (trace_id,))
+            row = await cur.fetchone()
+            return row[0] if row else None
 
-    def owner(self, trace_id: str) -> str | None:
-        with self._lock, self._db.cursor() as cur:
-            cur.execute("SELECT user_id FROM traces WHERE trace_id=%s", (trace_id,))
-            row = cur.fetchone()
-            return row["user_id"] if row else None
+    async def owner(self, trace_id: str) -> str | None:
+        async with self.pool.connection() as conn:
+            cur = await conn.execute("SELECT user_id FROM traces WHERE trace_id=%s", (trace_id,))
+            row = await cur.fetchone()
+            return row[0] if row else None
 
-    def threads_of(self, user_id: str) -> list[str]:
-        with self._lock, self._db.cursor() as cur:
-            cur.execute("SELECT DISTINCT thread_id FROM traces WHERE user_id=%s", (user_id,))
-            return [row["thread_id"] for row in cur.fetchall()]
+    async def threads_of(self, user_id: str) -> list[str]:
+        async with self.pool.connection() as conn:
+            cur = await conn.execute("SELECT DISTINCT thread_id FROM traces WHERE user_id=%s", (user_id,))
+            return [row[0] for row in await cur.fetchall()]
 
-    def delete_user(self, user_id: str) -> int:
-        with self._lock, self._db.cursor() as cur:
-            cur.execute("DELETE FROM traces WHERE user_id=%s", (user_id,))
-            count = cur.rowcount
-            self._db.commit()
-            return count
+    async def delete_user(self, user_id: str) -> int:
+        async with self.pool.connection() as conn:
+            cur = await conn.execute("DELETE FROM traces WHERE user_id=%s", (user_id,))
+            return cur.rowcount
 
-    def add_feedback(self, trace_id: str, rating: int, comment: str | None) -> None:
-        with self._lock, self._db.cursor() as cur:
-            cur.execute("INSERT INTO feedback (trace_id, rating, comment) VALUES (%s,%s,%s)", (trace_id, rating, comment))
-            self._db.commit()
+    async def add_feedback(self, trace_id: str, rating: int, comment: str | None) -> None:
+        async with self.pool.connection() as conn:
+            await conn.execute("INSERT INTO feedback (trace_id, rating, comment) VALUES (%s,%s,%s)", (trace_id, rating, comment))

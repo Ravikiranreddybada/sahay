@@ -1,0 +1,23 @@
+default_model: claude-haiku-5-5
+# Approximate standard API prices as of 2026-11-28, USD per million tokens.
+# Sources: https://platform.claude.com/docs/en/about-claude/pricing
+#          https://ai.google.dev/gemini-api/docs/pricing
+defaults:
+  anthropic:
+    fast: claude-haiku-5-5
+    smart: claude-sonnet-5-5
+    fallback: claude-haiku-5-5
+  gemini:
+    fast: gemini-3.5-flash-lite
+    smart: gemini-3.5-flash-lite
+    fallback: gemini-3.5-flash-lite
+  local: Qwen/Qwen3-8B
+models:
+  claude-haiku-5-5: {input_usd_per_million: 0.10, output_usd_per_million: 0.50}
+  claude-sonnet-5-5: {input_usd_per_million: 2.00, output_usd_per_million: 10.00}
+  claude-opus-5-5: {input_usd_per_million: 5.00, output_usd_per_million: 25.00}
+  gemini-3.5-flash-lite: {input_usd_per_million: 0.30, output_usd_per_million: 2.50}
+  gemini-2.5-flash: {input_usd_per_million: 0.30, output_usd_per_million: 2.50}
+  gemini-2.5-pro: {input_usd_per_million: 1.25, output_usd_per_million: 10.00}
+  Qwen/Qwen3-8B: {input_usd_per_million: 0.00, output_usd_per_million: 0.00}
+  offline: {input_usd_per_million: 0.00, output_usd_per_million: 0.00}

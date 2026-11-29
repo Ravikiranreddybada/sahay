@@ -7,7 +7,8 @@ web/node_modules/
 web/.next/
 .env
 .DS_Store
-infra/terraform/.terraform/
+**/.terraform/
+web/test-results/
 *.tfstate*
 backend/.pytest_cache/
 web/tsconfig.tsbuildinfo

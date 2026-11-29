@@ -23,7 +23,7 @@ import httpx
 
 from ..config import Settings
 from ..safety.pii import redact
-from .outbox import Outbox
+from .outbox import Outbox, decrypt_outbox, protect_outbox
 
 GRAPH = "https://graph.facebook.com/v21.0"
 YES = {"yes", "y", "haan", "ha", "han", "confirm", "ok", "okay", "go ahead", "confirm_yes"}
@@ -93,7 +93,7 @@ class WhatsAppChannel:
             return [await self.send_text(msg.phone, user_id, "I can read text messages only for now. Please type your question.", kind="unsupported")]
         thread_id = f"wa-{msg.phone}"
         word = msg.text.lower().strip(" .!")
-        cfg = {"configurable": {"thread_id": f"{user_id}:{thread_id}"}}
+        cfg = {"configurable": {"thread_id": self.agent.thread_key(user_id, thread_id)}}
         if (word in YES or word in NO) and await self.agent._pending(cfg):
             res = await self.agent.run_turn(user_id=user_id, thread_id=thread_id, resume={"approved": word in YES})
         else:
@@ -125,6 +125,10 @@ class WhatsAppChannel:
         """
         if message["channel"] != "whatsapp":
             raise ValueError(f"WhatsApp channel cannot deliver {message['channel']!r}")
+        if message.get("payload", {}).get("_sealed_delivery"):
+            if not self.s.outbox_encryption_key:
+                raise RuntimeError("outbox decryption key is not configured")
+            message = decrypt_outbox(message, self.s.outbox_encryption_key)
         if not (self.s.whatsapp_access_token and self.s.whatsapp_phone_number_id):
             raise RuntimeError("WhatsApp credentials are not configured")
         url = f"{GRAPH}/{self.s.whatsapp_phone_number_id}/messages"
@@ -138,10 +142,13 @@ class WhatsAppChannel:
 
     async def _deliver(self, to: str, user_id: str | None, kind: str, body: str, payload: dict[str, Any]) -> str:
         logged = redact(body).text  # the outbox is a log: same PII rule as traces
+        recipient, safe_payload = to, payload
+        if self.s.outbox_encryption_key:
+            recipient, safe_payload = protect_outbox(to, payload, self.s.outbox_encryption_key)
         if not (self.s.whatsapp_access_token and self.s.whatsapp_phone_number_id):
-            return self.outbox.record(channel="whatsapp", recipient=to, user_id=user_id, kind=kind, body=logged, payload={}, status="simulated")
+            return self.outbox.record(channel="whatsapp", recipient=recipient, user_id=user_id, kind=kind, body=logged, payload=safe_payload, status="simulated")
         # Never call the provider from the API request process. The dedicated
         # worker leases this durable record, so deploys and request-process
         # crashes cannot silently drop an outbound clinical message.
-        return self.outbox.record(channel="whatsapp", recipient=to, user_id=user_id, kind=kind, body=logged,
-                                  payload=payload, status="pending")
+        return self.outbox.record(channel="whatsapp", recipient=recipient, user_id=user_id, kind=kind, body=logged,
+                                  payload=safe_payload, status="pending")

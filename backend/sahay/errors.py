@@ -1,0 +1,58 @@
+"""Typed application errors and their public HTTP mapping."""
+
+from __future__ import annotations
+
+import logging
+from typing import Type
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+log = logging.getLogger("sahay.api")
+
+
+class SahayError(Exception):
+    status_code = 500
+    public_message = "Service error."
+
+    def __init__(self, message: str | None = None) -> None:
+        super().__init__(message or self.public_message)
+        self.public_message = message or type(self).public_message
+
+
+class AuthError(SahayError):
+    status_code, public_message = 401, "Authentication required."
+
+
+class ConsentError(SahayError):
+    status_code, public_message = 403, "Consent is required."
+
+
+class BusyError(SahayError):
+    status_code, public_message = 409, "The service is busy."
+
+
+class BudgetError(SahayError):
+    status_code, public_message = 429, "Request budget exceeded."
+
+
+class UpstreamError(SahayError):
+    status_code, public_message = 502, "An upstream service is unavailable."
+
+
+class ValidationError(SahayError):
+    status_code, public_message = 422, "Request is invalid."
+
+
+async def _sahay_error(_request: Request, exc: SahayError) -> JSONResponse:
+    return JSONResponse({"detail": exc.public_message}, status_code=exc.status_code)
+
+
+async def _unknown_error(_request: Request, exc: Exception) -> JSONResponse:
+    log.error("unhandled request error: %s", type(exc).__name__)
+    return JSONResponse({"detail": "Internal server error."}, status_code=500)
+
+
+def install_error_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(SahayError, _sahay_error)
+    app.add_exception_handler(Exception, _unknown_error)

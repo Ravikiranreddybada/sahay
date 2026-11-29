@@ -22,7 +22,7 @@ import hashlib
 import hmac
 import json
 import os
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
@@ -40,6 +40,8 @@ def store() -> DomainStore | PostgresDomainStore:
     global _store
     if _store is None:
         settings = get_settings()
+        if settings.env != "dev" and not settings.database_url:
+            raise RuntimeError("SAHAY_DATABASE_URL is required for MCP outside dev")
         _store = PostgresDomainStore(settings.database_url) if settings.database_url else DomainStore(settings.domain_db)
     return _store
 
@@ -307,6 +309,28 @@ MED_NOTE = ("Interactions are those recorded in Sahay's curated medicine databas
             "here, not that a combination is safe. Never start, stop or change a medicine without the prescriber.")
 
 
+def parse_clinical_datetime(value: str | date | datetime) -> datetime:
+    """Parse stored clinical dates without relying on lexical string ordering."""
+    if isinstance(value, datetime):
+        parsed = value
+    elif isinstance(value, date):
+        parsed = datetime.combine(value, time.max)
+    else:
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError(f"invalid clinical date: {value!r}") from exc
+        if "T" not in value and " " not in value:
+            parsed = datetime.combine(parsed.date(), time.max)
+    return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
+
+
+def consent_is_active(expires_at: str | date | datetime, *, now: datetime | None = None) -> bool:
+    current = now or datetime.now(UTC)
+    current = current.replace(tzinfo=UTC) if current.tzinfo is None else current.astimezone(UTC)
+    return parse_clinical_datetime(expires_at) >= current
+
+
 def _member(user_id: str, member: str | None, scope: str) -> dict[str, Any]:
     """Resolve a member *inside this account* and enforce consent. The account holder is
     always allowed their own records; anyone else's need an unexpired consent with `scope`."""
@@ -320,6 +344,20 @@ def _member(user_id: str, member: str | None, scope: str) -> dict[str, Any]:
     if not hit:
         others = ", ".join(f"{r['name'].split()[0]} ({r['relation']})" for r in rows if r["relation"] != "self") or "none"
         raise ToolError(f"No family member '{member}' on your account. Members you care for: {others}.")
+    if len(hit) > 1:
+        permitted = []
+        for candidate in hit:
+            if candidate["relation"] == "self":
+                permitted.append(candidate)
+                continue
+            consents = store().q("SELECT * FROM consents WHERE member_id=? AND grantee_user_id=? AND revoked=0 ORDER BY expires_at DESC", (candidate["member_id"], user_id))
+            if consents and consent_is_active(consents[0]["expires_at"]) and scope in consents[0]["scopes"].split(","):
+                permitted.append(candidate)
+        if len(permitted) > 1:
+            options = ", ".join(f"{r['name'].split()[0]} ({r['relation']})" for r in permitted)
+            raise ToolError(f"Which family member do you mean? {options}.")
+        if permitted:
+            hit = permitted
     m = hit[0]
     if m["relation"] != "self":
         cs = store().q("SELECT * FROM consents WHERE member_id=? AND grantee_user_id=? AND revoked=0 ORDER BY expires_at DESC", (m["member_id"], user_id))
@@ -327,7 +365,7 @@ def _member(user_id: str, member: str | None, scope: str) -> dict[str, Any]:
         if not cs:
             raise ToolError(f"{first} has not given you consent to see their records. They can share access from their Sahay app.")
         c = cs[0]
-        if c["expires_at"] < date.today().isoformat():
+        if not consent_is_active(c["expires_at"]):
             raise ToolError(f"{first}'s consent for you to see their records expired on {c['expires_at']}. Ask {first} to renew it in the app.")
         if scope not in c["scopes"].split(","):
             raise ToolError(f"{first}'s consent does not cover {scope}.")
@@ -371,7 +409,7 @@ def list_care_members(user_id: str) -> dict[str, Any]:
         item: dict[str, Any] = {"member": r["name"].split()[0], "relation": r["relation"]}
         if r["relation"] != "self":
             cs = store().q("SELECT * FROM consents WHERE member_id=? AND grantee_user_id=? AND revoked=0 ORDER BY expires_at DESC", (r["member_id"], user_id))
-            item["consent"] = ("active" if cs[0]["expires_at"] >= today else "expired") if cs else "none"
+            item["consent"] = ("active" if consent_is_active(cs[0]["expires_at"]) else "expired") if cs else "none"
             if cs:
                 item["consent_scopes"], item["consent_expires"] = cs[0]["scopes"].split(","), cs[0]["expires_at"]
         out.append(item)
@@ -530,6 +568,9 @@ def main() -> None:
     ap.add_argument("--http", type=int, help="serve Streamable HTTP on this port (default: stdio)")
     ap.add_argument("--host", default="127.0.0.1", help="bind address (0.0.0.0 in containers)")
     a = ap.parse_args()
+    settings = get_settings()
+    if settings.env != "dev" and not settings.database_url:
+        raise RuntimeError("SAHAY_DATABASE_URL is required for MCP outside dev")
     srv = SERVERS[a.server]
     if a.http:
         import uvicorn

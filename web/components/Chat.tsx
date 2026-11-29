@@ -6,6 +6,9 @@ import { Stamp } from "./Stamp";
 import { Waterfall } from "./Waterfall";
 import { getJSON, postJSON, streamChat, streamConfirm, type Trace, type TurnResult } from "@/lib/api";
 import { persona } from "@/lib/personas";
+import { canConfirm } from "@/lib/confirm";
+import { scorecardSummary } from "@/lib/scorecard";
+import type { Messages } from "@/lib/i18n";
 
 const SUGGESTIONS: { group: string; items: { label: string; q: string }[] }[] = [
   { group: "Orders, claims, policy", items: [
@@ -75,13 +78,13 @@ function Verdict({ r, land }: { r: TurnResult; land: boolean }) {
   if (r.handoff_ticket) return <Stamp tone="ink" land={land} sub={r.handoff_ticket}>Handed to a human</Stamp>;
   if (r.abstained) return <Stamp tone="warn" land={land} sub="no source, no answer">Abstained</Stamp>;
   if (r.status === "answered" && r.grounded) {
-    const card = r.scorecard ? Object.values(r.scorecard) : null;
-    return <Stamp tone="verified" land={land} sub={card ? `${card.filter(Boolean).length}/${card.length} checks` : "grounded"}>Verified</Stamp>;
+    const card = r.scorecard ? scorecardSummary(r.scorecard) : null;
+    return <Stamp tone="verified" land={land} sub={card ? `${card.passed}/${card.total} checks` : "grounded"}>Verified</Stamp>;
   }
   return null;
 }
 
-export function Chat({ user, demo }: { user: string; demo: boolean }) {
+export function Chat({ user, demo, copy }: { user: string; demo: boolean; copy: Messages }) {
   const [thread, setThread] = useState("");
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
@@ -188,8 +191,8 @@ export function Chat({ user, demo }: { user: string; demo: boolean }) {
             </div>
           </>
         )}
-        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Ask about an order, report, claim, family medicines or journey…" maxLength={2000} aria-label="Message" />
-        <button className="btn primary" disabled={busy || !input.trim()}><Send size={16} />Send</button>
+        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={copy.chat.messagePlaceholder} maxLength={2000} aria-label={copy.chat.message} />
+        <button className="btn primary" disabled={busy || !input.trim()}><Send size={16} />{copy.chat.send}</button>
       </form>
   );
 
@@ -223,8 +226,8 @@ export function Chat({ user, demo }: { user: string; demo: boolean }) {
           {msgs.length === 0 && (
             <div className="blank">
               <span className="tag"><i />Grounded care assistant{demo && " · demo data"}</span>
-              <h2>What can we sort out<br /><em>for your family today?</em></h2>
-              <p>Every answer cites its source, emergencies go to a human, and nothing changes without your Yes.</p>
+              <h2>{copy.chat.welcome}<br /><em>{copy.chat.welcomeEmphasis}</em></h2>
+              <p>{copy.chat.intro}</p>
               <div className="flow" aria-hidden><span>Checks policy</span>→<span>Calls live tools</span>→<span>Verifies every answer</span></div>
               {composer}
               {demo && <><div className="cats" role="tablist" aria-label="Example topics">
@@ -257,16 +260,16 @@ export function Chat({ user, demo }: { user: string; demo: boolean }) {
                 <span className="entry-mark"><Logo size={24} title="Sahay" /></span>
                 <div className="entry-body">
                   {m.result.intent === "emergency" && (
-                    <div className="alarm-band" role="alert"><b>Emergency.</b> A human on the care team has been alerted.</div>
+                    <div className="alarm-band" role="alert"><b>{copy.chat.emergency}</b> {copy.chat.emergencyHuman}</div>
                   )}
                   <Answer text={m.result.answer ?? ""} onCite={() => { setFocus(m.result); setMarginOpen(true); }} />
-                  {m.result.status === "needs_confirmation" && m.result.pending_action && !m.resolved && (
+                  {canConfirm(m.result) && !m.resolved && (
                     <div className="sign">
-                      <span className="label">Confirmation needed</span>
+                      <span className="label">{copy.chat.confirmationNeeded}</span>
                       <p>{m.result.pending_action.summary}</p>
                       <div className="row">
-                        <button className="btn primary" disabled={busy} onClick={(e) => { e.stopPropagation(); decide(true); }}>Yes, go ahead</button>
-                        <button className="btn" disabled={busy} onClick={(e) => { e.stopPropagation(); decide(false); }}>No, don&apos;t</button>
+                        <button className="btn primary" disabled={busy} onClick={(e) => { e.stopPropagation(); decide(true); }}>{copy.chat.confirmYes}</button>
+                        <button className="btn" disabled={busy} onClick={(e) => { e.stopPropagation(); decide(false); }}>{copy.chat.confirmNo}</button>
                       </div>
                     </div>
                   )}

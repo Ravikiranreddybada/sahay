@@ -15,6 +15,26 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from ..store.migrate import apply_migrations as apply_postgres_migrations
+from ..safety.pii import redact
+
+
+def protect_outbox(recipient: str, payload: dict[str, Any], key: str) -> tuple[str, dict[str, str]]:
+    from cryptography.fernet import Fernet
+
+    token = Fernet(key.encode()).encrypt(json.dumps({"recipient": recipient, "payload": payload}).encode()).decode()
+    return "enc:" + token, {"_sealed_delivery": token}
+
+
+def decrypt_outbox(message: dict[str, Any], key: str) -> dict[str, Any]:
+    from cryptography.fernet import Fernet
+
+    token = message.get("payload", {}).get("_sealed_delivery")
+    if not isinstance(token, str):
+        return message
+    content = json.loads(Fernet(key.encode()).decrypt(token.encode()))
+    return {**message, "recipient": content["recipient"], "payload": content["payload"]}
+
 
 class Outbox:
     def __init__(self, path: str) -> None:
@@ -106,7 +126,7 @@ class Outbox:
             cur = self.db.execute(
                 """UPDATE outbox SET status='retry', error=?, next_attempt_at=?, lease_owner=NULL, lease_until=NULL
                    WHERE id=? AND lease_owner=?""",
-                (error[:300], now + delay, message_id, worker_id),
+                (redact(error[:300]).text, now + delay, message_id, worker_id),
             )
             self.db.commit()
         return cur.rowcount == 1
@@ -126,24 +146,6 @@ class Outbox:
                 (limit,)).fetchall()
         keys = ["id", "channel", "recipient", "user_id", "kind", "body", "status", "error", "created_at", "attempts", "next_attempt_at"]
         return [dict(zip(keys, r)) for r in rows]
-
-
-def apply_postgres_migrations(database_url: str) -> None:
-    """Apply immutable outbox migrations once, before API/worker deployment."""
-    try:
-        import psycopg
-    except ImportError as exc:  # pragma: no cover - depends on installation extras
-        raise RuntimeError("Postgres outbox requires the sahay production dependencies") from exc
-    migrations = sorted((Path(__file__).resolve().parents[2] / "migrations").glob("*.sql"))
-    with psycopg.connect(database_url) as conn:
-        with conn.cursor() as cur:
-            cur.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())")
-            for migration in migrations:
-                version = migration.stem
-                cur.execute("SELECT 1 FROM schema_migrations WHERE version=%s", (version,))
-                if cur.fetchone() is None:
-                    cur.execute(migration.read_text())
-                    cur.execute("INSERT INTO schema_migrations (version) VALUES (%s)", (version,))
 
 
 class PostgresOutbox:
@@ -221,7 +223,7 @@ class PostgresOutbox:
                      next_attempt_at=to_timestamp(%s) + make_interval(secs => LEAST(3600, power(2, LEAST(attempts, 12))::int)),
                      lease_owner=NULL, lease_until=NULL
                    WHERE id=%s AND lease_owner=%s""",
-                (error[:300], now, message_id, worker_id),
+                (redact(error[:300]).text, now, message_id, worker_id),
             )
             self.db.commit()
             return cur.rowcount == 1

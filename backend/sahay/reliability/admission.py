@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
+from typing import AsyncIterator, Callable
 
 from ..obs import metrics
 
@@ -33,7 +33,7 @@ class AdmissionController:
             return self._active
 
     @asynccontextmanager
-    async def slot(self) -> AsyncIterator[bool]:
+    async def slot(self, *, on_lease_lost: Callable[[], None] | None = None) -> AsyncIterator[bool]:
         admitted, _ = await self.acquire()
         try:
             yield admitted

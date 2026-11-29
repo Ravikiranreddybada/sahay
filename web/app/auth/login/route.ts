@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
       response_type: "code",
       client_id: process.env.OIDC_CLIENT_ID!,
       redirect_uri: redirectUri(),
-      scope: "openid profile email",
+      scope: process.env.OIDC_SCOPES ?? "openid profile email offline_access",
       state: transaction.state,
       nonce: transaction.nonce,
       code_challenge: challenge,

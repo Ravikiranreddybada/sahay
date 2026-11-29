@@ -37,6 +37,10 @@ def _verhoeff_ok(num: str) -> bool:
 
 
 PATTERNS: list[tuple[str, re.Pattern[str], object]] = [
+    ("NAME", re.compile(r"\b(?:patient(?:\s+name)?|member(?:\s+name)?|name)\s*[:=]\s*([A-Z][A-Za-z'-]+(?:\s+[A-Z][A-Za-z'-]+){0,2})", re.I), None),
+    ("ADDRESS", re.compile(r"\baddress\s*[:=]\s*(.{3,100}?)(?=\s*;|\s*,?\s*(?:DOB|date of birth|MRN)\b|$)", re.I), None),
+    ("DOB", re.compile(r"\b(?:DOB|date of birth)\s*[:=]?\s*\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b", re.I), None),
+    ("MRN", re.compile(r"\bMRN[- #:]?\w{4,20}\b", re.I), None),
     ("EMAIL", re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b"), None),
     ("AADHAAR", re.compile(r"\b[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}\b"), lambda m: _verhoeff_ok(re.sub(r"\D", "", m))),
     ("CARD", re.compile(r"\b(?:\d[ -]?){13,19}\b"), lambda m: _luhn_ok(re.sub(r"\D", "", m))),
@@ -69,3 +73,14 @@ def redact(text: str) -> Redaction:
         out.text = pat.sub(sub, out.text)
     out.found = counters
     return out
+
+
+def redact_packet(value):
+    """Redact nested handoff/error content while preserving its JSON-like structure."""
+    if isinstance(value, str):
+        return redact(value).text
+    if isinstance(value, dict):
+        return {key: redact_packet(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [redact_packet(item) for item in value]
+    return value

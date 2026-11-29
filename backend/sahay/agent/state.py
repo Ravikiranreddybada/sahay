@@ -28,6 +28,7 @@ class AgentState(TypedDict, total=False):
 
     # turn-level (reset each turn)
     query: str
+    deadline: float
     pii_found: dict[str, int]
     injection_score: float
     read_only: bool

@@ -1,0 +1,19 @@
+groups:
+  - name: sahay-slos
+    # Multi-window burn-rate alerts use 1h/5m and 6h/30m windows.
+    rules:
+      - alert: SahayAvailabilityBurnRateFast
+        expr: (1 - (sum(rate(sahay_requests_total{outcome="success"}[5m])) / clamp_min(sum(rate(sahay_requests_total[5m])), 1e-9))) > 0.0144 or (1 - (sum(rate(sahay_requests_total{outcome="success"}[1h])) / clamp_min(sum(rate(sahay_requests_total[1h])), 1e-9))) > 0.0144
+        for: 5m
+        labels: { severity: page }
+        annotations: { runbook: "docs/07-debugging/failure-mode-playbook.md#api-unavailable" }
+      - alert: SahayAvailabilityBurnRateSlow
+        expr: (1 - (sum(rate(sahay_requests_total{outcome="success"}[30m])) / clamp_min(sum(rate(sahay_requests_total[30m])), 1e-9))) > 0.006 or (1 - (sum(rate(sahay_requests_total{outcome="success"}[6h])) / clamp_min(sum(rate(sahay_requests_total[6h])), 1e-9))) > 0.006
+        for: 30m
+        labels: { severity: ticket }
+        annotations: { runbook: "docs/07-debugging/failure-mode-playbook.md#api-unavailable" }
+      - alert: SahayEmergencyLatencyBudgetBurn
+        expr: histogram_quantile(0.99, sum by (le) (rate(sahay_turn_latency_seconds_bucket{intent="emergency"}[5m]))) > 3
+        for: 5m
+        labels: { severity: page, path: emergency }
+        annotations: { runbook: "docs/07-debugging/failure-mode-playbook.md#emergency-response-slow" }

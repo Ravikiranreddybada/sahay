@@ -6,12 +6,14 @@ with side exits: emergency, handoff, smalltalk, cache hit.
 
 from __future__ import annotations
 
+from ..obs.tracing import trace_call
+
 import asyncio
 import functools
-import hashlib
 import json
 import logging
 import time
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, AsyncIterator, Awaitable, Callable
@@ -24,14 +26,18 @@ from langgraph.types import Command, interrupt
 from ..config import Settings
 from ..context.budget import assemble
 from ..llm.offline_llm import INTENT_PRIORITY, extract_entities, needs_live_data, plan_health, score_intents
-from ..llm.router import ModelRouter
+from ..llm.router import BudgetExceeded, ModelRouter
 from ..llm.structured import StructuredOutputError, structured
 from ..mcp_servers.hub import INTENT_TOOLS, MCPHub
 from ..obs import metrics
 from ..obs.tracing import TraceStore, current_trace, span, start_trace
 from ..rag.index import HybridIndex
 from ..reliability.cache import SemanticCache
+from ..reliability.deadline import set_deadline
+from ..reliability.bulkhead import should_shed
+from ..reliability.budget import set_budget_context
 from ..safety.injection import injection_score
+from ..safety.guardrail import Guardrail, SAFE_REFUSAL
 from ..safety.pii import redact
 from ..safety.triage import EMERGENCY_MESSAGES, triage
 from ..store.handoff import HandoffQueue
@@ -72,8 +78,7 @@ class Deps:
 
     @property
     def kb_version(self) -> str:
-        h = hashlib.sha256("".join(sorted(c.content_hash for c in self.index.chunks)).encode())
-        return h.hexdigest()[:12]
+        return self.index.kb_version
 
 
 def fast_path(intent: str, e: dict[str, str], query: str = "") -> list[tuple[str, dict[str, Any]]]:
@@ -105,6 +110,10 @@ def _history(state: AgentState, n: int = 4) -> str:
 
 def build_graph(deps: Deps, checkpointer: Any | None = None):
     s, router, hub, P = deps.settings, deps.router, deps.hub, deps.prompts
+    from ..llm.distilled_classifier import DistilledClassifier
+
+    classifier = (DistilledClassifier.load(s.distilled_classifier_path)
+                  if s.distilled_classifier_path and s.distilled_classifier_path.exists() else None)
 
     def node(name: str) -> Callable[[Callable[..., Awaitable[dict[str, Any]]]], Callable[..., Awaitable[dict[str, Any]]]]:
         def deco(fn):
@@ -133,6 +142,24 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         with span("guard.checks", kind="guard", pii=red.found, injection=inj, signals=signals, triage=tri.__dict__):
             pass
         extra: dict[str, Any] = {}
+        if not tri.emergency and s.guardrail_enabled:
+            flagged = await Guardrail(s.guardrail_endpoint, timeout_s=s.guardrail_timeout_s,
+                                      fail_closed=s.guardrail_fail_closed).flagged(red.text)
+            if flagged:
+                return {
+                    **TURN_RESET,
+                    "query": red.text,
+                    "pii_found": state.get("pii_found", {}) or red.found,
+                    "injection_score": inj,
+                    "read_only": True,
+                    "triage": tri.__dict__,
+                    "intent": "safety_refusal",
+                    "confidence": 1.0,
+                    "draft": {"answer": SAFE_REFUSAL, "citations": [], "abstained": True,
+                              "follow_up": "Connect me to a care specialist"},
+                    "verify": {"ok": True, "problems": [], "deterministic": True},
+                    "route": "guardrail_refusal",
+                }
         if not state.get("profile") and not tri.emergency:
             # Personalisation (city for doctor search, children's names, plan) comes from the
             # member profile, fetched once per thread through the same scoped MCP gateway.
@@ -155,7 +182,7 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
     async def emergency(state: AgentState) -> dict[str, Any]:
         cat = state["triage"].get("category") or "default"
         msg = EMERGENCY_MESSAGES.get(cat, EMERGENCY_MESSAGES["default"])
-        ticket = deps.handoffs.create(
+        ticket = await trace_call(deps.handoffs.create,
             thread_id=state["thread_id"], user_id=state["user_id"], priority="P1", reason=f"emergency:{cat}",
             packet={"message": state["query"], "matched": state["triage"].get("matched"), "history": state.get("messages", [])[-6:]},
         )
@@ -174,16 +201,27 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         carried = dict(state.get("entities") or {})
         hints = {"query": query, "history_text": _history(state), "previous_intent": state.get("previous_intent"), "carried_entities": carried}
         msgs = [{"role": "user", "content": f"CONVERSATION SO FAR:\n{_history(state) or '(none)'}\n\nKNOWN ENTITIES: {json.dumps(carried)}\n\nLATEST MESSAGE:\n{query}"}]
-        try:
-            res = await structured(router, IntentResult, tier="fast", system=P["system"] + "\n\n" + P["classify"], messages=msgs, task="classify", hints=hints)
-            intent, conf, ents, sq = res.intent, res.confidence, res.entities.model_dump(exclude_none=True), res.search_query
-            live = res.needs_live_data
-        except StructuredOutputError:
-            # deterministic fallback: never fail a turn because the classifier misbehaved
-            scores = score_intents(query)
-            intent = sorted(scores, key=lambda i: (-scores[i], INTENT_PRIORITY.index(i)))[0] if scores else "policy_faq"
-            conf, ents, sq = 0.4, extract_entities(query), query
+        prediction = classifier.predict(query) if classifier else None
+        if prediction and prediction[1] >= s.distilled_classifier_threshold:
+            intent, conf = prediction
+            ents, sq = extract_entities(query), query
             live = needs_live_data(query, ents)
+        else:
+            try:
+                res = await structured(router, IntentResult, tier="fast", system=P["system"] + "\n\n" + P["classify"], messages=msgs, task="classify", hints=hints)
+                intent, conf, ents, sq = res.intent, res.confidence, res.entities.model_dump(exclude_none=True), res.search_query
+                live = res.needs_live_data
+            except BudgetExceeded:
+                scores = score_intents(query)
+                intent = sorted(scores, key=lambda i: (-scores[i], INTENT_PRIORITY.index(i)))[0] if scores else "policy_faq"
+                conf, ents, sq = 0.4, extract_entities(query), query
+                live = needs_live_data(query, ents)
+            except StructuredOutputError:
+                # deterministic fallback: never fail a turn because the classifier misbehaved
+                scores = score_intents(query)
+                intent = sorted(scores, key=lambda i: (-scores[i], INTENT_PRIORITY.index(i)))[0] if scores else "policy_faq"
+                conf, ents, sq = 0.4, extract_entities(query), query
+                live = needs_live_data(query, ents)
         entities = {**carried, **{k: v for k, v in ents.items() if v}}
         if intent == "human_agent":
             route = "handoff"
@@ -225,12 +263,15 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
             f"MEMBER PROFILE: {json.dumps(state.get('profile') or {})}\n"
             f"RESULTS SO FAR THIS TURN: {json.dumps(done, default=str)[:3000]}"
         )
-        resp = await router.generate(
-            tier="smart", system=P["system"] + "\n\n" + P["plan"], messages=[{"role": "user", "content": content}],
-            task="plan_tools", tools=allowed, max_tokens=400,
-            hints={"intent": intent, "entities": state.get("entities", {}), "called_tools": [r["tool"] for r in results], "query": state["query"],
-                   "profile": state.get("profile") or {}},
-        )
+        try:
+            resp = await router.generate(
+                tier="smart", system=P["system"] + "\n\n" + P["plan"], messages=[{"role": "user", "content": content}],
+                task="plan_tools", tools=allowed, max_tokens=400,
+                hints={"intent": intent, "entities": state.get("entities", {}), "called_tools": [r["tool"] for r in results], "query": state["query"],
+                       "profile": state.get("profile") or {}},
+            )
+        except BudgetExceeded:
+            return {"route": "retrieve"}
         if not resp.tool_calls:
             return {"route": "retrieve"}
         tc = resp.tool_calls[0]
@@ -265,12 +306,18 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
     @node("retrieve")
     async def retrieve(state: AgentState) -> dict[str, Any]:
         intent = state["intent"]
+        search_query = state["search_query"]
+        if s.query_normalizer_enabled:
+            from ..rag.normalize import QueryNormalizer
+
+            search_query = await QueryNormalizer(s.query_normalizer_endpoint).normalize(search_query)
         if not state.get("tool_results") and not state.get("read_only"):
-            hit = await deps.cache.get(state["search_query"], intent, s.prompt_version, deps.kb_version)
+            hit = await deps.cache.get(search_query, intent, s.prompt_version, deps.kb_version)
             if hit:
                 return {"draft": hit["draft"], "evidence": hit["evidence"], "cache_hit": True,
                         "verify": {"ok": True, "problems": [], "cached": True}, "route": "finalize"}
-        hits = deps.index.search(state["search_query"], top_k=s.retrieval_top_k, candidates=s.retrieval_candidates, intent=intent)
+        hits = await asyncio.to_thread(deps.index.search, search_query, top_k=s.retrieval_top_k,
+                                       candidates=s.retrieval_candidates, intent=intent)
         evidence = [{**h.chunk.to_evidence(), "score": h.score} for h in hits if h.score >= s.min_retrieval_score]
         pinned_ids = PINNED_CHUNKS.get(intent, [])
         if pinned_ids:
@@ -312,6 +359,9 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
                 hints={"query": state["query"], "intent": state["intent"], "read_only": state.get("read_only", False), "evidence": [e for e in evidence if e["id"] in included], "tool_results": tools_used},
             )
             draft = out.model_dump()
+        except BudgetExceeded:
+            draft = {"answer": "I’ve reached today’s AI assistance limit for this account. Please try again tomorrow or contact care support.",
+                     "citations": [], "abstained": True, "follow_up": None}
         except StructuredOutputError:
             draft = {"answer": ABSTAIN_TEXT, "citations": [], "abstained": True, "follow_up": None}
         return {"draft": draft, "context_text": ctx.text, "grounding_text": ctx.grounding, "context_refs": ctx.included,
@@ -342,7 +392,7 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
     # ------------------------------------------------------------------ handoff / smalltalk
     @node("handoff")
     async def handoff(state: AgentState) -> dict[str, Any]:
-        ticket = deps.handoffs.create(
+        ticket = await trace_call(deps.handoffs.create,
             thread_id=state["thread_id"], user_id=state["user_id"], priority="P2", reason="user_requested",
             packet={"last_message": state["query"], "previous_intent": state.get("previous_intent"), "entities": state.get("entities", {}),
                     "summary": state.get("summary"), "history": state.get("messages", [])[-8:]},
@@ -354,8 +404,12 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
 
     @node("smalltalk")
     async def smalltalk(state: AgentState) -> dict[str, Any]:
-        resp = await router.generate(tier="fast", system=P["system"], messages=[{"role": "user", "content": state["query"]}], task="chat", max_tokens=150)
-        return {"draft": {"answer": resp.text.strip(), "citations": [], "abstained": False, "follow_up": None},
+        try:
+            resp = await router.generate(tier="fast", system=P["system"], messages=[{"role": "user", "content": state["query"]}], task="chat", max_tokens=150)
+            answer = resp.text.strip()
+        except BudgetExceeded:
+            answer = "I’ve reached today’s AI assistance limit for this account. Please try again tomorrow or contact care support."
+        return {"draft": {"answer": answer, "citations": [], "abstained": False, "follow_up": None},
                 "verify": {"ok": True, "problems": [], "deterministic": True}, "route": "finalize"}
 
     # ------------------------------------------------------------------ finalize
@@ -376,7 +430,7 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
                 and not draft.get("abstained") and not state.get("read_only") and not degraded
                 and intent not in {"emergency", "chitchat", "human_agent", "medical_advice"}):
             await deps.cache.put(state["search_query"], intent, s.prompt_version, deps.kb_version,
-                           {"draft": draft, "evidence": state.get("evidence", [])})
+                           {"draft": draft, "evidence": state.get("evidence", [])}, shared=True)
         final = {
             "answer": text, "citations": sorted(cited), "intent": intent, "confidence": state.get("confidence"),
             "abstained": bool(draft.get("abstained")), "follow_up": draft.get("follow_up"), "grounded": grounded,
@@ -405,7 +459,8 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         g.add_node(name, fn)
     by_route = lambda st: st["route"]  # noqa: E731
     g.add_edge(START, "guard_in")
-    g.add_conditional_edges("guard_in", by_route, {"emergency": "emergency", "classify": "classify"})
+    g.add_conditional_edges("guard_in", by_route, {"emergency": "emergency", "classify": "classify",
+                                                    "guardrail_refusal": "finalize"})
     g.add_conditional_edges("classify", by_route, {"handoff": "handoff", "smalltalk": "smalltalk", "plan_tools": "plan_tools", "retrieve": "retrieve"})
     g.add_conditional_edges("plan_tools", by_route, {"plan_tools": "plan_tools", "confirm": "confirm", "retrieve": "retrieve"})
     g.add_edge("confirm", "retrieve")
@@ -447,6 +502,8 @@ class Agent:
         self._locks: dict[str, asyncio.Lock] = {}
         self.redis: Any | None = None
         self.admission: Any | None = None
+        self.active_turns = 0
+        self._shadow_tasks: set[asyncio.Task[Any]] = set()
 
     def _lock(self, key: str) -> Any:
         if self.redis is not None:
@@ -462,56 +519,194 @@ class Agent:
                 return intr.value
         return None
 
+    @staticmethod
+    def thread_key(user_id: str, thread_id: str) -> str:
+        """Build the user-scoped checkpoint key used by every turn operation."""
+        if ":" not in user_id:
+            return f"{user_id}:{thread_id}"
+        import base64
+
+        return f"~{base64.urlsafe_b64encode(user_id.encode()).decode().rstrip('=')}:{thread_id}"
+
+    async def has_pending(self, user_id: str, thread_id: str) -> bool:
+        """Report whether this user's thread is paused for confirmation."""
+        config = {"configurable": {"thread_id": self.thread_key(user_id, thread_id)}}
+        return await self._pending(config) is not None
+
+    @asynccontextmanager
+    async def _turn_lock(self, key: str) -> AsyncIterator[tuple[bool, asyncio.Event, list[asyncio.Task[Any]]]]:
+        lock = self._lock(key)
+        lost = asyncio.Event()
+        active: list[asyncio.Task[Any]] = []
+        if self.redis is None:
+            async with lock:
+                yield True, lost, active
+            return
+
+        from redis.exceptions import LockError, LockNotOwnedError
+
+        try:
+            acquired = await lock.acquire()
+        except LockError:
+            acquired = False
+        if not acquired:
+            yield False, lost, active
+            return
+
+        async def renew() -> None:
+            while True:
+                await asyncio.sleep(lock.timeout / 3)
+                try:
+                    await lock.extend(lock.timeout, replace_ttl=True)
+                except Exception as exc:
+                    log.warning("Turn lock renewal failed: %s", type(exc).__name__)
+                    lost.set()
+                    if active:
+                        active[0].cancel()
+                    return
+
+        renewal = asyncio.create_task(renew())
+        try:
+            yield True, lost, active
+        finally:
+            renewal.cancel()
+            with suppress(asyncio.CancelledError):
+                await renewal
+            try:
+                await lock.release()
+            except LockNotOwnedError:
+                metrics.ADMISSION.labels("lock_not_owned").inc()
+            except Exception:
+                log.exception("Turn lock release failed")
+
     async def stream_turn(self, *, user_id: str, thread_id: str, message: str | None = None,
                           resume: dict[str, Any] | None = None) -> AsyncIterator[dict[str, Any]]:
-        admission = self.admission
-        if admission is None:  # direct unit construction; factory always installs one.
-            from ..reliability.admission import AdmissionController
-
-            admission = self.admission = AdmissionController(self.deps.settings.max_inflight_turns)
-        async with admission.slot() as admitted:
-            if not admitted:
-                metrics.ADMISSION.labels("rejected").inc()
-                yield {"type": "final", "result": {"status": "busy", "answer": "Sahay is handling many requests. Please retry in a moment.",
+        async with self._turn_lock(self.thread_key(user_id, thread_id)) as (locked, lost, active):
+            if not locked:
+                yield {"type": "final", "result": {"status": "busy", "answer": "Sahay is handling this conversation. Please retry in a moment.",
                                                         "intent": "system_busy", "citations": [], "grounded": True, "degraded": True}}
                 return
-            metrics.ADMISSION.labels("admitted").inc()
-            async with self._lock(f"{user_id}:{thread_id}"):
-                metrics.IN_FLIGHT.inc()
+            if message and not resume:
+                ratio = getattr(self, "active_turns", 0) / max(1, self.deps.settings.max_inflight_turns)
+                quick_intent = triage(redact(message[:2000]).text)
+                if not quick_intent.emergency:
+                    scores = score_intents(redact(message[:2000]).text)
+                    likely = max(scores, key=scores.get) if scores else "policy_faq"
+                    if should_shed(likely, pressure=ratio):
+                        yield {"type": "final", "result": {
+                            "status": "answered", "pending_action": None,
+                            "answer": "I’m handling a high volume of requests. Please try again shortly.",
+                            "intent": likely, "citations": [], "grounded": True, "degraded": True,
+                        }}
+                        return
+            admission = self.admission
+            if admission is None:  # direct unit construction; factory always installs one.
+                from ..reliability.admission import AdmissionController
+
+                admission = self.admission = AdmissionController(self.deps.settings.max_inflight_turns)
+            def admission_lost() -> None:
+                lost.set()
+                if active:
+                    active[0].cancel()
+
+            from ..reliability.redis_backends import RedisAdmissionController
+
+            slot = (admission.slot(on_lease_lost=admission_lost)
+                    if isinstance(admission, RedisAdmissionController) else admission.slot())
+            async with slot as admitted:
+                if not admitted:
+                    metrics.ADMISSION.labels("rejected").inc()
+                    yield {"type": "final", "result": {"status": "busy", "answer": "Sahay is handling many requests. Please retry in a moment.",
+                                                            "intent": "system_busy", "citations": [], "grounded": True, "degraded": True}}
+                    return
+                if lost.is_set():
+                    yield {"type": "final", "result": {"status": "busy", "answer": "The conversation was interrupted. Please retry in a moment.",
+                                                            "intent": "system_busy", "citations": [], "grounded": True, "degraded": True}}
+                    return
+                metrics.ADMISSION.labels("admitted").inc()
+                metrics.set_inflight(metrics.IN_FLIGHT._value.get() + 1)
+                self.active_turns = getattr(self, "active_turns", 0) + 1
+                stream = self._stream_turn(user_id=user_id, thread_id=thread_id, message=message, resume=resume)
+                events: asyncio.Queue[tuple[str, Any]] = asyncio.Queue(maxsize=1)
+
+                async def produce() -> None:
+                    try:
+                        async for event in stream:
+                            await events.put(("event", event))
+                    except asyncio.CancelledError:
+                        if not lost.is_set():
+                            raise
+                        with suppress(asyncio.QueueFull):
+                            events.put_nowait(("done", None))
+                    except Exception as exc:
+                        await events.put(("error", exc))
+                    else:
+                        await events.put(("done", None))
+
+                producer = asyncio.create_task(produce())
+                active.append(producer)
                 try:
-                    async for ev in self._stream_turn(user_id=user_id, thread_id=thread_id, message=message, resume=resume):
-                        yield ev
+                    while True:
+                        kind, value = await events.get()
+                        if lost.is_set():
+                            break
+                        if kind == "done":
+                            break
+                        if kind == "error":
+                            raise value
+                        yield value
+                    if lost.is_set():
+                        yield {"type": "final", "result": {"status": "busy", "answer": "The conversation was interrupted. Please retry in a moment.",
+                                                                "intent": "system_busy", "citations": [], "grounded": True, "degraded": True}}
                 finally:
-                    metrics.IN_FLIGHT.dec()
+                    producer.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await producer
+                    active.clear()
+                    metrics.set_inflight(max(0, metrics.IN_FLIGHT._value.get() - 1))
+                    self.active_turns = max(0, getattr(self, "active_turns", 0) - 1)
 
     async def _stream_turn(self, *, user_id: str, thread_id: str, message: str | None,
                            resume: dict[str, Any] | None) -> AsyncIterator[dict[str, Any]]:
-        config = {"configurable": {"thread_id": f"{user_id}:{thread_id}"}}
+        config = {"configurable": {"thread_id": self.thread_key(user_id, thread_id)}}
         if message is not None and await self._pending(config):
             # user typed a new message instead of answering the confirm card -> treat as decline
             async for _ in self.graph.astream(Command(resume={"approved": False}), config, stream_mode="updates"):
                 pass
         safe_input = redact((message or "")[:2000])
-        payload: Any = Command(resume=resume) if resume is not None else {"query": safe_input.text, "pii_found": safe_input.found, "user_id": user_id, "thread_id": thread_id}
+        emergency_turn = triage(safe_input.text).emergency
+        set_budget_context(user_id, emergency=emergency_turn)
+        timeout_s = self.deps.settings.edge_timeout_s if emergency_turn else self.deps.settings.turn_timeout_s
+        deadline = asyncio.get_running_loop().time() + timeout_s
+        set_deadline(deadline)
+        payload: Any = Command(resume=resume) if resume is not None else {"query": safe_input.text, "pii_found": safe_input.found, "user_id": user_id, "thread_id": thread_id, "deadline": deadline}
         # the trace stores the *redacted* message: raw Aadhaar/phone numbers never reach logs (INC-014)
         label = redact(message).text if message is not None else f"[confirm approved={bool(resume and resume.get('approved'))}]"
         with start_trace(thread_id, user_id, label) as trace:
             t0 = time.perf_counter()
             interrupted: dict[str, Any] | None = None
             try:
-                async for upd in self.graph.astream(payload, config, stream_mode="updates"):
-                    for node_name, val in upd.items():
-                        if node_name == "__interrupt__":
-                            interrupted = val[0].value if val else {}
-                            continue
-                        yield {"type": "node", "node": node_name, "route": (val or {}).get("route") if isinstance(val, dict) else None}
+                async with self.deps.cache.single_flight(safe_input.text):
+                    async with asyncio.timeout(timeout_s):
+                        async for upd in self.graph.astream(payload, config, stream_mode="updates"):
+                            for node_name, val in upd.items():
+                                if node_name == "__interrupt__":
+                                    interrupted = val[0].value if val else {}
+                                    continue
+                                yield {"type": "node", "node": node_name, "route": (val or {}).get("route") if isinstance(val, dict) else None}
             except Exception as exc:  # noqa: BLE001 - last line of defence: never a 500 / broken stream
+                if isinstance(exc, TimeoutError):
+                    result = {"status": "answered", "answer": "I need a little more time to check that. Please try again in a moment.",
+                              "intent": "system_busy", "citations": [], "grounded": True, "degraded": True, "pending_action": None}
+                    result.update(thread_id=thread_id, trace_id=trace.trace_id, totals=trace.totals(), mode=self.deps.router.mode)
+                    yield {"type": "final", "result": result}
+                    return
                 log.exception("turn failed thread=%s", thread_id)
                 result = await self._failed_turn(config, user_id, thread_id, message, exc)
                 result.update(thread_id=thread_id, trace_id=trace.trace_id, totals=trace.totals(), mode=self.deps.router.mode)
                 trace.meta.update(intent=result["intent"], grounded=True, error=type(exc).__name__)
                 metrics.REQUESTS.labels("?", "failed").inc()
-                self.deps.traces.save(trace)
+                await trace_call(self.deps.traces.save, trace)
                 yield {"type": "final", "result": result}
                 return
             st = await self.graph.aget_state(config)
@@ -526,16 +721,58 @@ class Agent:
                 metrics.REQUESTS.labels(final.get("intent", "?"), status).inc()
                 metrics.LATENCY.labels(final.get("intent", "?")).observe(time.perf_counter() - t0)
             result.update(thread_id=thread_id, trace_id=trace.trace_id, totals=trace.totals(), mode=self.deps.router.mode)
-            self.deps.traces.save(trace)
+            await trace_call(self.deps.traces.save, trace)
+            if interrupted is None and result.get("intent") != "emergency":
+                self._start_shadow(trace, result.get("answer", ""))
             yield {"type": "final", "result": result}
+
+    def _start_shadow(self, trace: Any, current_answer: str) -> None:
+        from .shadow import run_shadow, should_sample
+
+        settings = self.deps.settings
+        if not settings.shadow_candidate_model or not should_sample(trace.trace_id, settings.shadow_sample_rate):
+            return
+
+        async def candidate(query: str) -> str:
+            from ..reliability.deadline import set_deadline
+
+            set_deadline(None)
+            response = await self.deps.router.generate(
+                tier="smart", system=self.deps.prompts.get("system", ""),
+                messages=[{"role": "user", "content": query}], task="shadow",
+                model_override=settings.shadow_candidate_model,
+            )
+            return response.text
+
+        async def persist(result: dict[str, Any]) -> None:
+            trace.meta["shadow"] = {"candidate_model": settings.shadow_candidate_model, **result}
+            await trace_call(self.deps.traces.save, trace)
+
+        task = asyncio.create_task(run_shadow(current_answer, trace.query, candidate, persist))
+        self._shadow_tasks.add(task)
+        def completed(done: asyncio.Task[Any]) -> None:
+            self._shadow_tasks.discard(done)
+            if not done.cancelled() and done.exception() is not None:
+                log.error("shadow evaluation persistence failed: %s", type(done.exception()).__name__)
+        task.add_done_callback(completed)
 
     async def _failed_turn(self, config: dict[str, Any], user_id: str, thread_id: str, message: str | None,
                            exc: Exception) -> dict[str, Any]:
         """A node raised. Hand off to a human with the context packet, keep the thread usable."""
-        ticket = self.deps.handoffs.create(
-            thread_id=thread_id, user_id=user_id, priority="P2", reason=f"system_error:{type(exc).__name__}",
-            packet={"last_message": redact(message).text if message else None, "error": str(exc)[:300]},
-        )
+        try:
+            ticket = await trace_call(self.deps.handoffs.create,
+                thread_id=thread_id, user_id=user_id, priority="P2", reason=f"system_error:{type(exc).__name__}",
+                packet={"last_message": redact(message).text if message else None, "error": str(exc)[:300]},
+            )
+        except Exception as handoff_error:
+            log.error("turn failed (%s); handoff failed (%s)", type(exc).__name__, type(handoff_error).__name__)
+            metrics.ESCALATIONS.labels("handoff_failed").inc()
+            emergency = triage(redact(message).text if message else "")
+            answer = (EMERGENCY_MESSAGES.get(emergency.category or "default", EMERGENCY_MESSAGES["default"])
+                      if emergency.emergency else "We could not finish this. Please try again or call support.")
+            return {"status": "failed", "pending_action": None, "answer": answer, "intent": "system_error",
+                    "citations": [], "grounded": True, "abstained": True, "handoff_ticket": None, "degraded": True,
+                    "tools": [], "evidence": [], "verifier_problems": [], "follow_up": None}
         try:  # a crash mid-graph leaves the checkpoint at the failed node; the next turn starts fresh
             await self.graph.aupdate_state(config, {"route": "end"}, as_node="finalize")
         except Exception:  # noqa: BLE001
@@ -553,6 +790,6 @@ class Agent:
         return result
 
     async def thread(self, user_id: str, thread_id: str) -> dict[str, Any]:
-        st = await self.graph.aget_state({"configurable": {"thread_id": f"{user_id}:{thread_id}"}})
+        st = await self.graph.aget_state({"configurable": {"thread_id": self.thread_key(user_id, thread_id)}})
         v = st.values or {}
         return {"thread_id": thread_id, "messages": v.get("messages", []), "entities": v.get("entities", {}), "summary": v.get("summary")}

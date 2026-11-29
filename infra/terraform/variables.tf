@@ -1,3 +1,12 @@
+variable "environment" {
+  type        = string
+  description = "Short environment identifier used to isolate deployed resource names."
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{0,6}[a-z0-9]$", var.environment))
+    error_message = "environment must be 2 to 8 lowercase letters, digits, or hyphens, beginning with a letter."
+  }
+}
+
 variable "region" {
   type    = string
   default = "ap-south-1"
@@ -80,7 +89,30 @@ variable "alert_sns_topic_arn" {
   description = "Optional SNS topic for production alarms. Alarms still record state when unset."
 }
 
+variable "llm_provider" {
+  type        = string
+  default     = "anthropic"
+  description = "Explicit LLM provider for production workloads."
+
+  validation {
+    condition     = contains(["anthropic", "gemini", "offline"], var.llm_provider)
+    error_message = "Choose an explicit supported LLM provider."
+  }
+}
+
 variable "mcp_servers" {
   type    = list(string)
-  default = ["orders", "care_services", "claims", "care_journeys"]
+  default = ["orders", "care_services", "claims", "care_journeys", "health_records"]
+}
+
+variable "local_llm_image" {
+  type        = string
+  default     = "vllm/vllm-openai:v0.8.5"
+  description = "Pinned vLLM OpenAI-compatible container image for the optional GPU lane."
+}
+
+variable "local_llm_model" {
+  type        = string
+  default     = "Qwen/Qwen3-8B"
+  description = "Candidate model served by the optional L4 inference lane."
 }
