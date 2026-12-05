@@ -1,19 +1,28 @@
 # Terraform (AWS, ap-south-1)
 
 Production topology in `docs/04-system-design/deployment-aws.md`: VPC (3 AZ), ECS Fargate
-(api + 5 MCP services), public + internal ALB, Aurora PostgreSQL 16, ElastiCache Redis 7, SQS (+DLQ), S3 trace lake,
-Secrets Manager, target-tracking autoscaling on CPU utilization.
+(api + 5 MCP services), public + internal ALB, Aurora PostgreSQL 16 with an
+RDS Proxy, ElastiCache Redis 7, encrypted artifact/audit buckets, Secrets
+Manager, target-tracking autoscaling on CPU utilization.
 
 The public ALB terminates TLS, redirects HTTP to HTTPS, has an ECS IP target
 group checked via `/readyz`, and is protected with AWS managed WAF rules. The
-internal ALB routes `/<mcp-server>/...` to its respective MCP task target group.
+internal ALB routes by `X-Sahay-Service` to its respective MCP target group.
+Supplying `internal_acm_certificate_arn` enables TLS from hub tasks to that
+ALB. Each MCP service has a distinct secret; the optional approved rotation
+Lambda rotates it every 30 days with a previous-token rollout overlap.
 The ECS deployment circuit breaker rolls back failed rolling deployments.
 The `sahay-whatsapp-worker` ECS service runs the backend's
 `python -m sahay.channels.run_worker` entrypoint independently of API tasks.
 It relies on the backend's shared Postgres inbound/outbox adapters, so run the explicit
 `python -m sahay.channels.migrate_outbox` migration against the production DB
-before deploying it. SQS queues are provisioned for future ingestion and jobs,
-but this current worker polls the Postgres outbox rather than SQS.
+before deploying it. No unused trace S3 bucket or trace SQS queue is
+provisioned; the worker polls the Postgres outbox. The same
+process also runs reminders, retention and erasure retries (see
+`docs/04-system-design/reliability-and-degradation.md`). The API tasks get
+`SAHAY_TRUSTED_PROXY_CIDRS` set to the public subnets so the client address can be
+read from the load balancer's `X-Forwarded-For`. Known gap: the worker task
+definition sets no LLM provider or API key, so it would answer with the offline engine.
 
 Before applying, create and validate an ACM certificate in `ap-south-1`, put
 secret values in Secrets Manager, and use immutable ECR image digests. DNS is
@@ -53,6 +62,28 @@ terraform plan \
 
 To manage the public DNS alias as well, also pass
 `-var public_domain_name=api.example.com -var route53_zone_id=Z...`.
+
+## Staging apply
+
+Copy `staging.tfvars.example`, replace its placeholders with environment values,
+then run the following single apply:
+
+```bash
+terraform init -backend-config="bucket=<state-bucket>" -backend-config="key=staging/terraform.tfstate" -backend-config="region=ap-south-1" -backend-config="dynamodb_table=<lock-table>"
+terraform apply -var-file=staging.tfvars
+```
+
+This creates paid AWS resources and remains an explicit operator action.
+
+## Data-layer operations
+
+The `pgbouncer` Compose profile provides a local transaction pooler; production
+uses the TLS-required RDS Proxy. Set `pgbouncer_enabled=true` only after the
+database secret points to that proxy endpoint. Retention is app-controlled and
+disabled unless its feature flag is enabled. Before partitioning retained tables
+by month or changing retention, use the approved migration and policy. Run
+`explain-data-path.sql` manually against a production-like copy and record only
+non-sensitive planner evidence.
 
 ## Release order
 

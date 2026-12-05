@@ -28,6 +28,10 @@ python -m sahay.mcp_servers.servers orders --http 8101
 | Tracing | span per call with args, result, latency, status; Prometheus counter by server/tool/status |
 | Indirect injection | Results wrapped in `<data source=…>` and instruction-like lines scrubbed before the model sees them |
 
+The `health_records` server (family records) records every family-record read, allowed or denied, in
+`access_audit`, and its medicine tools return `interaction_coverage` (`unknown` is never "no interaction").
+Tools are synchronous; on Postgres the domain store hands each query to the event loop that owns the async pool.
+
 ## Prod topology 🧭
 Each server is its own ECS service behind an internal ALB, `stateless_http=True` so any replica serves
 any request. The hub points to them with `SAHAY_MCP_<NAME>_URL`. Bulkheads: separate connection pools

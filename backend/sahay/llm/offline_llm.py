@@ -199,6 +199,7 @@ class OfflineLLM:
         max_tokens: int = 1024,
         task: str = "chat",
         hints: dict[str, Any] | None = None,
+        temperature: float | None = None,  # deterministic engine: no sampling to pin
     ) -> LLMResponse:
         hints = hints or {}
         prompt_text = system + json.dumps(messages, default=str)
@@ -442,17 +443,21 @@ def _r_meds(r: dict[str, Any]) -> str:
         out += f" Sahay's medicine database records a {i['severity']} interaction between {i['products'][0]} and {i['products'][1]}: {i['effect']}."
     if r.get("duplicates") or r.get("interactions"):
         out += " Please show this to the prescriber; don't stop or change any medicine on your own."
+    if r.get("coverage_note"):
+        out += " " + r["coverage_note"]
     return out
 
 
 def _r_check(r: dict[str, Any]) -> str:
     if r.get("result") == "unknown_medicine":
-        return r["note"]
+        return f"{r['note']} {r.get('coverage_note', '')}".strip()
     head = f"I checked {r['medicine']} ({' + '.join(r.get('molecules', []))}) against {"your" if r.get("relation") == "self" else _whose(r)} current medicines in Sahay's medicine database."
     parts = [f"It contains {d['molecule']}, which is already in {d['already_in']}: taking both doubles that molecule." for d in r.get("duplicates_with", [])]
     parts += [f"A {i['severity']} interaction is recorded between {i['between'][0]} and {i['between'][1]} ({i['with_product']}): {i['effect']}." for i in r.get("interactions", [])]
     if not parts:
         parts = ["No interaction or duplicate is recorded in our database. That is not a safety verdict for this person."]
+    if r.get("coverage_note"):
+        parts.append(r["coverage_note"])
     return head + " " + " ".join(parts) + " Please confirm with the prescriber or pharmacist before taking it."
 
 
@@ -477,7 +482,8 @@ def _r_brief(r: dict[str, Any]) -> str:
     a = r.get("appointment")
     head = f"Visit brief: {a['doctor']} ({a['specialty']}) on {a['time']}." if a else "Visit brief (no upcoming appointment on record)."
     qs = " ".join(f"({n}) {q}" for n, q in enumerate(r.get("questions", [])[:4], 1))
-    return f"{head} Questions worth asking: {qs}" if qs else f"{head} Nothing in the records needs flagging."
+    out = f"{head} Questions worth asking: {qs}" if qs else f"{head} Nothing in the records needs flagging."
+    return f"{out} {r['coverage_note']}" if r.get("coverage_note") else out
 
 
 def _r_members(r: dict[str, Any]) -> str:

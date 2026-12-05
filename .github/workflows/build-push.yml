@@ -1,0 +1,98 @@
+name: build-push
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+      api_service:
+        required: true
+        type: string
+      mcp_service:
+        required: true
+        type: string
+      cluster:
+        required: true
+        type: string
+      meta_url:
+        required: true
+        type: string
+    secrets:
+      AWS_ROLE_ARN:
+        required: true
+      OPS_BEARER_TOKEN:
+        required: true
+  workflow_dispatch:
+    inputs:
+      environment: { required: true, type: string, default: staging }
+      cluster: { required: true, type: string }
+      api_service: { required: true, type: string }
+      mcp_service: { required: true, type: string }
+      meta_url: { required: true, type: string }
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  build-scan-sign-deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || github.event.inputs.environment }}
+    env:
+      AWS_REGION: ap-south-1
+      IMAGE_TAG: ${{ github.sha }}
+      CLUSTER: ${{ inputs.cluster || github.event.inputs.cluster }}
+      API_SERVICE: ${{ inputs.api_service || github.event.inputs.api_service }}
+      MCP_SERVICE: ${{ inputs.mcp_service || github.event.inputs.mcp_service }}
+      META_URL: ${{ inputs.meta_url || github.event.inputs.meta_url }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: aws-actions/configure-aws-credentials@0a8f1f7a3b3db62f55da8e0bf098b4a40f7d44cd
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - id: ecr
+        run: echo "registry=$(aws sts get-caller-identity --query Account --output text).dkr.ecr.$AWS_REGION.amazonaws.com" >> "$GITHUB_OUTPUT"
+      - uses: aws-actions/amazon-ecr-login@0d20c3a234825c2e2029e8d9f2c8f9a8d5c9e1ad
+      - name: Build one immutable API image
+        run: |
+          docker build --build-arg BUILD_SHA="$IMAGE_TAG" -t "${{ steps.ecr.outputs.registry }}/sahay-${{ inputs.environment || github.event.inputs.environment }}-api:$IMAGE_TAG" backend
+          docker tag "${{ steps.ecr.outputs.registry }}/sahay-${{ inputs.environment || github.event.inputs.environment }}-api:$IMAGE_TAG" "${{ steps.ecr.outputs.registry }}/sahay-${{ inputs.environment || github.event.inputs.environment }}-mcp:$IMAGE_TAG"
+      - name: Scan image
+        uses: aquasecurity/trivy-action@b6643c5e6f3c7f60a31c11a86a5eac94c97b0213
+        with:
+          image-ref: ${{ steps.ecr.outputs.registry }}/sahay-${{ inputs.environment || github.event.inputs.environment }}-api:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+      - name: Push and sign by immutable SHA
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/sahay-${{ inputs.environment || github.event.inputs.environment }}-api:${{ github.sha }}
+          MCP_IMAGE: ${{ steps.ecr.outputs.registry }}/sahay-${{ inputs.environment || github.event.inputs.environment }}-mcp:${{ github.sha }}
+        run: |
+          docker push "$IMAGE"
+          docker push "$MCP_IMAGE"
+          curl -fsSL https://raw.githubusercontent.com/sigstore/cosign/main/install.sh | sh -s -- -b "$RUNNER_TEMP"
+          "$RUNNER_TEMP/cosign" sign --yes "$IMAGE"
+          "$RUNNER_TEMP/cosign" sign --yes "$MCP_IMAGE"
+      - name: Roll ECS services forward
+        env:
+          API_IMAGE: ${{ steps.ecr.outputs.registry }}/sahay-${{ inputs.environment || github.event.inputs.environment }}-api:${{ github.sha }}
+          MCP_IMAGE: ${{ steps.ecr.outputs.registry }}/sahay-${{ inputs.environment || github.event.inputs.environment }}-mcp:${{ github.sha }}
+        run: |
+          deploy_service() {
+            service="$1" image="$2"
+            task_def=$(aws ecs describe-services --cluster "$CLUSTER" --services "$service" --query 'services[0].taskDefinition' --output text)
+            aws ecs describe-task-definition --task-definition "$task_def" --query taskDefinition > task.json
+            jq --arg image "$image" '.containerDefinitions[0].image = $image | del(.taskDefinitionArn,.revision,.status,.requiresAttributes,.compatibilities,.registeredAt,.registeredBy)' task.json > registration.json
+            next=$(aws ecs register-task-definition --cli-input-json file://registration.json --query 'taskDefinition.taskDefinitionArn' --output text)
+            aws ecs update-service --cluster "$CLUSTER" --service "$service" --task-definition "$next"
+          }
+          deploy_service "$API_SERVICE" "$API_IMAGE"
+          deploy_service "$MCP_SERVICE" "$MCP_IMAGE"
+          aws ecs wait services-stable --cluster "$CLUSTER" --services "$API_SERVICE" "$MCP_SERVICE"
+      - name: Require deployed build SHA
+        env: { OPS_BEARER_TOKEN: ${{ secrets.OPS_BEARER_TOKEN }} }
+        run: |
+          actual=$(curl --fail --silent --show-error -H "Authorization: Bearer $OPS_BEARER_TOKEN" "$META_URL/v1/meta" | jq -r .build_sha)
+          test "$actual" = "$IMAGE_TAG"

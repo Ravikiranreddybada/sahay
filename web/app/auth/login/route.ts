@@ -22,6 +22,12 @@ export async function GET(request: NextRequest) {
     // Provider-specific assurance policy can request step-up authentication;
     // the callback still enforces the API's signed `amr` claim for ops roles.
     if (process.env.OIDC_ACR_VALUES) params.set("acr_values", process.env.OIDC_ACR_VALUES);
+    // Erasure needs proof of a recent sign-in: ask the provider to authenticate again, which
+    // also makes it report `auth_time`.
+    if (request.nextUrl.searchParams.get("reauth") === "1") {
+      params.set("prompt", "login");
+      params.set("max_age", "0");
+    }
     authorize.search = params.toString();
     const response = NextResponse.redirect(authorize);
     response.headers.set("Cache-Control", "no-store");

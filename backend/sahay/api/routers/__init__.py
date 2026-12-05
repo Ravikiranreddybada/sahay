@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from . import auth, channels, chat, health_records, meta, ops, rights
+from . import auth, channels, chat, consents, health_records, meta, ops, rights
 from .. import _handlers
 
 ROUTERS: tuple[APIRouter, ...] = (
@@ -13,13 +13,14 @@ ROUTERS: tuple[APIRouter, ...] = (
     channels.router,
     rights.router,
     meta.router,
+    consents.router,
 )
 
 
 def _router_for(path: str) -> APIRouter:
     if path.startswith("/v1/auth") or path == "/v1/me":
         return auth.router
-    if path.startswith(("/v1/chat", "/v1/threads", "/v1/feedback")):
+    if path.startswith(("/v1/chat", "/v1/threads", "/v1/feedback", "/v1/media")):
         return chat.router
     if path.startswith("/v1/health/"):
         return health_records.router

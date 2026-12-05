@@ -137,6 +137,8 @@ class MCPHub:
             url = os.environ.get(f"SAHAY_MCP_{name.upper()}_URL")
             target: Any = server
             if url:
+                # The current value is always preferred; services accept the
+                # previous value during the configured rotation overlap.
                 token = os.environ.get(f"SAHAY_MCP_{name.upper()}_TOKEN") or os.environ.get("SAHAY_MCP_TOKEN")
                 from ..obs.logging import _context
 

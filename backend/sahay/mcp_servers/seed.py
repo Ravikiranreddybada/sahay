@@ -129,6 +129,12 @@ def seed(store) -> None:
         c.executemany("INSERT INTO medications VALUES (?,?,?,?,?,?,?,?)", meds)
         c.executemany("INSERT INTO lab_results VALUES (?,?,?,?,?,?,?,?)", labs_hist)
         c.executemany("INSERT INTO appointments VALUES (?,?,?,?,?,?)", appts)
+        # Demo accounts have already proved their WhatsApp numbers; family members have a
+        # phone on record so a consent code can be sent to them (synthetic numbers).
+        now = datetime.now().isoformat()
+        c.executemany("INSERT INTO whatsapp_links VALUES (?,?,?)", [(u[4], u[0], now) for u in users])
+        c.executemany("INSERT INTO member_contacts VALUES (?,?,?,?)",
+                      [("M-2001", "919800000011", "demo-seed", now), ("M-3001", "919800000013", "demo-seed", now)])
         # Fatima already opted in to WhatsApp reminders for Zoya (who has overdue doses)
         c.execute("INSERT INTO reminders VALUES (?,?,?,?,1,?)", ("REM-SEED01", "U1003", "C502", "whatsapp", today.isoformat()))
         c.executemany("INSERT OR REPLACE INTO meta VALUES (?,?)", [("schema", SCHEMA_VERSION), ("seed_date", today.isoformat())])

@@ -26,6 +26,10 @@ from .base import LLM, LLMError, LLMResponse, Tier, ToolSpec, cost_usd
 from .offline_llm import OfflineLLM
 
 
+# Call kinds that must be repeatable: routing, planning, and repairing invalid output.
+DETERMINISTIC_TASKS = {"classify", "plan_tools"}
+
+
 class BudgetExceeded(Exception):
     """The user has reached the configured daily LLM allowance."""
 
@@ -83,6 +87,11 @@ class ModelRouter:
     def _fallback_model(self) -> str:
         return self.s.gemini_model_fallback if self.provider.name == "gemini" else self.s.model_fallback
 
+    def temperature_for(self, task: str, *, repair: bool = False) -> float:
+        if repair or task in DETERMINISTIC_TASKS:
+            return self.s.llm_temperature_deterministic
+        return self.s.llm_temperature_answer
+
     async def generate(
         self,
         *,
@@ -95,13 +104,16 @@ class ModelRouter:
         max_tokens: int = 1024,
         hints: dict[str, Any] | None = None,
         model_override: str | None = None,
+        repair: bool = False,
     ) -> LLMResponse:
+        temperature = self.temperature_for(task, repair=repair)
         primary = model_override or self._model_for(tier)
         fallback = self._fallback_model()
         if await self.degradation.get_level() >= 4:
             with span(f"llm.{task}", kind="llm", model="offline", tier=tier, degraded=True, degradation_level=4):
                 return await self._offline.generate(model="offline", system=system, messages=messages, tools=tools,
-                                                   tool_choice=tool_choice, max_tokens=max_tokens, task=task, hints=hints)
+                                                   tool_choice=tool_choice, max_tokens=max_tokens, task=task, hints=hints,
+                                                   temperature=temperature)
         chain = [(primary, self.provider)] if primary == fallback else [(primary, self.provider), (fallback, self.provider)]
         if self.local_provider:
             chain.insert(0, (self.s.local_llm_model, self.local_provider))
@@ -140,11 +152,13 @@ class ModelRouter:
                         last_err = TimeoutError("insufficient turn deadline for another model attempt")
                         model_error = last_err
                         break
-                    with span(f"llm.{task}", kind="llm", model=model, tier=tier, attempt=attempt) as sp:
+                    applied = getattr(lane_provider, "applies_temperature", True)
+                    with span(f"llm.{task}", kind="llm", model=model, tier=tier, attempt=attempt,
+                              temperature=temperature if applied else None) as sp:
                         try:
                             resp = await asyncio.wait_for(
                                 self._generate_bounded(model, system, messages, tools, tool_choice, max_tokens, task, hints,
-                                                       provider=lane_provider),
+                                                       provider=lane_provider, temperature=temperature),
                                 timeout=timeout,
                             )
                         except Exception as e:
@@ -202,7 +216,8 @@ class ModelRouter:
             # the offline engine beats an error page; the trace and the UI mark the turn.
             with span(f"llm.{task}", kind="llm", model="offline", tier=tier, degraded=True, cause=str(last_err)[:200]):
                 resp = await self._offline.generate(model="offline", system=system, messages=messages, tools=tools,
-                                                    tool_choice=tool_choice, max_tokens=max_tokens, task=task, hints=hints)
+                                                    tool_choice=tool_choice, max_tokens=max_tokens, task=task, hints=hints,
+                                                    temperature=temperature)
             metrics.LLM_ERRORS.labels(primary, "degraded_offline").inc()
             if (tr := current_trace()) is not None:
                 tr.meta["degraded"] = True
@@ -211,12 +226,13 @@ class ModelRouter:
             await self.budget.commit(budget_user, reservation, 0, 0)
         raise LLMError(f"all models failed for task={task}: {last_err}")
 
-    async def _generate_bounded(self, model, system, messages, tools, tool_choice, max_tokens, task, hints, *, provider=None):
+    async def _generate_bounded(self, model, system, messages, tools, tool_choice, max_tokens, task, hints, *,
+                                provider=None, temperature=None):
         bulkhead = self._bulkheads.setdefault(model, Bulkhead(64))
         outbound_messages = minimize_messages(messages, enabled=self.s.phi_minimization_enabled)
         outbound_system = minimize_messages([{"content": system}], enabled=self.s.phi_minimization_enabled)[0]["content"]
         async with bulkhead:
             return await (provider or self.provider).generate(
                 model=model, system=outbound_system, messages=outbound_messages, tools=tools,
-                tool_choice=tool_choice, max_tokens=max_tokens, task=task, hints=hints,
+                tool_choice=tool_choice, max_tokens=max_tokens, task=task, hints=hints, temperature=temperature,
             )

@@ -13,6 +13,8 @@ TRACE_QUEUE_DROPPED = Counter("sahay_trace_queue_dropped_total", "Oldest trace r
 TRACE_QUEUE_ERRORS = Counter("sahay_trace_queue_write_errors_total", "Trace batches that failed to persist")
 USER_BUDGET_ALERTS = Counter("sahay_user_budget_alerts_total", "Per-user LLM budget 80 percent thresholds reached")
 GLOBAL_IN_FLIGHT = Gauge("sahay_global_inflight_turns", "Last observed globally admitted turns")
+OUTBOX_DEAD = Counter("sahay_outbox_dead_total", "Outbox messages that exhausted their delivery attempts")
+WORKER_LOOP_ERRORS = Counter("sahay_worker_loop_errors_total", "Background worker iterations that raised", ["loop"])
 ADMISSION = Counter("sahay_admission_total", "Turn admission decisions", ["result"])
 LATENCY = Histogram(
     "sahay_turn_latency_seconds", "End-to-end turn latency", ["intent"],

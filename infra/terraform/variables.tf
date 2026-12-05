@@ -89,6 +89,39 @@ variable "alert_sns_topic_arn" {
   description = "Optional SNS topic for production alarms. Alarms still record state when unset."
 }
 
+variable "paging_subscription_endpoint" {
+  type        = string
+  default     = null
+  nullable    = true
+  description = "Optional HTTPS or email endpoint subscribed to the managed paging SNS topic."
+}
+
+variable "internal_acm_certificate_arn" {
+  type        = string
+  default     = null
+  nullable    = true
+  description = "ACM certificate for TLS from API tasks to the internal MCP ALB. Required outside dev."
+}
+
+variable "mcp_token_rotation_lambda_arn" {
+  type        = string
+  default     = null
+  nullable    = true
+  description = "Optional approved rotation Lambda ARN for MCP service secrets. Leave unset until supplied."
+}
+
+variable "enable_second_region" {
+  type        = bool
+  default     = false
+  description = "Reserved DR switch. False accepts single-region app downtime and creates no second-region resources."
+}
+
+variable "pgbouncer_enabled" {
+  type        = bool
+  default     = false
+  description = "Use the RDS Proxy endpoint as the database connection pooler."
+}
+
 variable "llm_provider" {
   type        = string
   default     = "anthropic"

@@ -31,6 +31,8 @@ from mcp.types import ToolAnnotations
 
 from ..config import get_settings
 from ..health import catalog, labs
+from ..store import access_audit
+from ..store.consent_grants import record_revocation_sync
 from .store import DomainStore, PostgresDomainStore
 
 _store: DomainStore | PostgresDomainStore | None = None
@@ -91,16 +93,12 @@ def cancel_order(user_id: str, order_id: str, reason: str, idempotency_key: str)
         raise ToolError(f"Order {order_id} is already cancelled.")
     # compare-and-set: the order may be dispatched between the read above and this write
     # (two tabs, a warehouse event). The UPDATE only wins if the status is still cancellable.
-    with s._lock:
-        cur = s.db.execute(
-            "UPDATE orders SET status='cancelled' WHERE order_id=? AND user_id=? AND status=?",
-            (r["order_id"], user_id, r["status"]),
-        )
-        s.db.commit()
-    if cur.rowcount == 0:
+    changed = s.x("UPDATE orders SET status='cancelled' WHERE order_id=? AND user_id=? AND status=?",
+                  (r["order_id"], user_id, r["status"]))
+    if changed == 0:
         raise ToolError(f"Order {order_id} changed while cancelling. Please check its latest status.")
     result = {"order_id": r["order_id"], "status": "cancelled", "refund_amount": r["amount"], "refund_days": "5-7", "reason": reason}
-    s.idem_put(idempotency_key, result)
+    s.idem_put(idempotency_key, result, user_id)
     return result
 
 
@@ -158,15 +156,13 @@ def book_consultation(user_id: str, slot_id: str, idempotency_key: str) -> dict[
     if r["booked_by"]:
         raise ToolError(f"Slot {slot_id} was just taken. Please pick another slot.")
     # optimistic concurrency: the UPDATE only wins if the slot is still free
-    with s._lock:
-        cur = s.db.execute("UPDATE slots SET booked_by=? WHERE slot_id=? AND booked_by IS NULL", (user_id, r["slot_id"]))
-        s.db.commit()
-    if cur.rowcount == 0:
+    changed = s.x("UPDATE slots SET booked_by=? WHERE slot_id=? AND booked_by IS NULL", (user_id, r["slot_id"]))
+    if changed == 0:
         raise ToolError(f"Slot {slot_id} was just taken. Please pick another slot.")
     booking_id = "BKG-" + str(int(hashlib.sha1(idempotency_key.encode()).hexdigest(), 16) % 900000 + 100000)
     s.create_consult(booking_id, user_id, r["slot_id"])
     result = {"booking_id": booking_id, "doctor": r["doctor"], "time": r["time"], "fee": r["fee"], "mode": r["mode"]}
-    s.idem_put(idempotency_key, result)
+    s.idem_put(idempotency_key, result, user_id)
     return result
 
 
@@ -288,7 +284,7 @@ def set_vaccination_reminder(user_id: str, idempotency_key: str, child_name: str
     rid = "REM-" + hashlib.sha1(f"{user_id}|{k['child_id']}".encode()).hexdigest()[:6].upper()
     s.upsert_reminder(rid, user_id, k["child_id"], channel)
     result = {"reminder_id": rid, "child_name": k["name"], "channel": channel, "schedule": "7 days and 1 day before each due dose", "status": "active"}
-    s.idem_put(idempotency_key, result)
+    s.idem_put(idempotency_key, result, user_id)
     return result
 
 
@@ -331,6 +327,11 @@ def consent_is_active(expires_at: str | date | datetime, *, now: datetime | None
     return parse_clinical_datetime(expires_at) >= current
 
 
+def _audit(user_id: str, member_id: str | None, scope: str, outcome: str, reason: str | None) -> None:
+    access_audit.record(store(), actor=user_id, subject=member_id, action="read", scope=scope, outcome=outcome,
+                        reason=reason)
+
+
 def _member(user_id: str, member: str | None, scope: str) -> dict[str, Any]:
     """Resolve a member *inside this account* and enforce consent. The account holder is
     always allowed their own records; anyone else's need an unexpired consent with `scope`."""
@@ -342,6 +343,8 @@ def _member(user_id: str, member: str | None, scope: str) -> dict[str, Any]:
     else:
         hit = [r for r in rows if want in {r["relation"], r["member_id"].lower(), r["name"].lower(), r["name"].split()[0].lower()}]
     if not hit:
+        if want and want != "self":
+            _audit(user_id, None, scope, "denied", "unknown_member")
         others = ", ".join(f"{r['name'].split()[0]} ({r['relation']})" for r in rows if r["relation"] != "self") or "none"
         raise ToolError(f"No family member '{member}' on your account. Members you care for: {others}.")
     if len(hit) > 1:
@@ -354,6 +357,7 @@ def _member(user_id: str, member: str | None, scope: str) -> dict[str, Any]:
             if consents and consent_is_active(consents[0]["expires_at"]) and scope in consents[0]["scopes"].split(","):
                 permitted.append(candidate)
         if len(permitted) > 1:
+            _audit(user_id, None, scope, "denied", "ambiguous_member")
             options = ", ".join(f"{r['name'].split()[0]} ({r['relation']})" for r in permitted)
             raise ToolError(f"Which family member do you mean? {options}.")
         if permitted:
@@ -363,12 +367,17 @@ def _member(user_id: str, member: str | None, scope: str) -> dict[str, Any]:
         cs = store().q("SELECT * FROM consents WHERE member_id=? AND grantee_user_id=? AND revoked=0 ORDER BY expires_at DESC", (m["member_id"], user_id))
         first = m["name"].split()[0]
         if not cs:
+            _audit(user_id, m["member_id"], scope, "denied", "no_consent")
             raise ToolError(f"{first} has not given you consent to see their records. They can share access from their Sahay app.")
         c = cs[0]
         if not consent_is_active(c["expires_at"]):
+            _audit(user_id, m["member_id"], scope, "denied", "consent_expired")
             raise ToolError(f"{first}'s consent for you to see their records expired on {c['expires_at']}. Ask {first} to renew it in the app.")
         if scope not in c["scopes"].split(","):
+            _audit(user_id, m["member_id"], scope, "denied", "scope_not_granted")
             raise ToolError(f"{first}'s consent does not cover {scope}.")
+        # Written before any record is returned: if the audit cannot be stored, the read fails.
+        _audit(user_id, m["member_id"], scope, "allowed", None)
     return m
 
 
@@ -380,10 +389,30 @@ def _med_rows(member_id: str) -> list[dict[str, Any]]:
     return store().q("SELECT * FROM medications WHERE member_id=? ORDER BY started_on", (member_id,))
 
 
+def _coverage(status: str, unchecked: list[str]) -> dict[str, Any]:
+    out: dict[str, Any] = {"interaction_coverage": status}
+    if status == catalog.UNKNOWN or unchecked:
+        out["coverage_note"] = catalog.UNKNOWN_ADVICE
+    if unchecked:
+        out["unchecked_medicines"] = unchecked
+    return out
+
+
+def _list_coverage(active: list[dict[str, Any]]) -> dict[str, Any]:
+    pairs = catalog.molecule_pairs([m for a in active for m in a["molecules"]])
+    unchecked = [a["name"] for a in active if not a["resolved"]]
+    status, _ = catalog.assess_pairs(pairs, unresolved=bool(unchecked))
+    out = _coverage(status, unchecked)
+    # A recorded interaction does not mean the other pairs were checked.
+    if status == catalog.KNOWN_INTERACTION and any(catalog.pair_coverage(a, b).status == catalog.UNKNOWN for a, b in pairs):
+        out["coverage_note"] = catalog.UNKNOWN_ADVICE
+    return out
+
+
 def _analyse(meds: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     active = []
     for r in meds:
-        res = catalog.resolve(r["name"])
+        res = catalog.resolve_medicine(r["name"])
         active.append({"name": res.brand or r["name"], "molecules": res.molecules, "strength": res.strength, "instructions": r["instructions"],
                        "prescriber": r["prescriber"], "specialty": r["specialty"], "started_on": r["started_on"], "resolved": res.resolved})
     by_mol: dict[str, list[dict[str, Any]]] = {}
@@ -424,7 +453,7 @@ def get_medication_list(user_id: str, member: str | None = None) -> dict[str, An
     rows = _med_rows(m["member_id"])
     active, dups, inter = _analyse([r for r in rows if r["status"] == "active"])
     return {**_who(m), "medications": active, "stopped": [r["name"] for r in rows if r["status"] == "stopped"],
-            "duplicates": dups, "interactions": inter, "note": MED_NOTE}
+            "duplicates": dups, "interactions": inter, **_list_coverage(active), "note": MED_NOTE}
 
 
 @health.tool(annotations=READ)
@@ -432,9 +461,9 @@ def check_medication_safety(user_id: str, medicine: str, member: str | None = No
     """Check one medicine (brand or molecule, e.g. 'Brufen' or 'Combiflam') against the current medicine list:
     same molecule already taken, and interactions recorded in the database. Reports facts; never says 'safe'."""
     m = _member(user_id, member, "medications")
-    res = catalog.resolve(medicine)
+    res = catalog.resolve_medicine(medicine)
     if not res.resolved:
-        return {**_who(m), "medicine": medicine, "result": "unknown_medicine",
+        return {**_who(m), "medicine": medicine, "result": "unknown_medicine", **_coverage(catalog.UNKNOWN, [medicine]),
                 "note": f"{medicine} is not in Sahay's medicine database, so it cannot be checked here. Please ask the pharmacist or prescriber."}
     active, _, _ = _analyse([r for r in _med_rows(m["member_id"]) if r["status"] == "active"])
     held: dict[str, str] = {}
@@ -446,17 +475,32 @@ def check_medication_safety(user_id: str, medicine: str, member: str | None = No
         since = (date.today() - timedelta(days=30)).isoformat()
         for o in store().q("SELECT order_id, items FROM orders WHERE user_id=? AND placed_at>=? AND status!='cancelled'", (user_id, since)):
             for item in json.loads(o["items"]):
-                for mol in catalog.resolve(item).molecules:
+                for mol in catalog.resolve_medicine(item).molecules:
                     held.setdefault(mol, f"{item.split(' x')[0]} (order {o['order_id']})")
     dup = [{"molecule": mol, "already_in": held[mol]} for mol in res.molecules if mol in held]
     inter = []
+    checked: list[catalog.PairCoverage] = []
     for mol in res.molecules:
         for other, prod in held.items():
-            i = catalog.INTERACTIONS.get(tuple(sorted((mol, other))))  # type: ignore[arg-type]
-            if i:
+            if other == mol:
+                continue  # the same molecule is a duplicate, reported above
+            pair = catalog.pair_coverage(mol, other)
+            checked.append(pair)
+            if i := pair.interaction:
                 inter.append({"between": [mol, other], "with_product": prod, "severity": i.severity, "effect": i.effect, "source": i.source})
+    unchecked = [a["name"] for a in active if not a["resolved"]]
+    if inter:
+        coverage = catalog.KNOWN_INTERACTION
+    elif checked and not unchecked and all(p.status == catalog.KNOWN_NONE for p in checked):
+        coverage = catalog.KNOWN_NONE
+    else:
+        coverage = catalog.UNKNOWN
+    extra = _coverage(coverage, unchecked)
+    if inter and any(p.status == catalog.UNKNOWN for p in checked):
+        extra["coverage_note"] = catalog.UNKNOWN_ADVICE
     return {**_who(m), "medicine": res.brand or medicine, "molecules": res.molecules,
-            "result": "flags_found" if dup or inter else "none_recorded", "duplicates_with": dup, "interactions": inter, "note": MED_NOTE}
+            "result": "flags_found" if dup or inter else "none_recorded", "duplicates_with": dup, "interactions": inter,
+            **extra, "note": MED_NOTE}
 
 
 @health.tool(annotations=READ)
@@ -499,7 +543,8 @@ def get_visit_brief(user_id: str, member: str | None = None) -> dict[str, Any]:
         why = "is above the reference range" if t["latest_flag"] == "high" else "is below the reference range" if t["latest_flag"] == "low" else "has risen on every report while staying in range"
         qs.append(f"{t['analyte']} {why} ({t.get('change') or str(t['points'][-1]['value']) + ' ' + t['unit']}). What should we watch?")
     return {**_who(m), "appointment": appt[0] if appt else None, "medications": [f"{a['name']} - {a['instructions']}" for a in active],
-            "duplicates": dups, "interactions": inter, "labs_to_discuss": attention, "questions": qs[:6], "note": MED_NOTE}
+            "duplicates": dups, "interactions": inter, **_list_coverage(active), "labs_to_discuss": attention,
+            "questions": qs[:6], "note": MED_NOTE}
 
 
 @health.tool(annotations=WRITE)
@@ -513,9 +558,9 @@ def revoke_care_access(user_id: str, member: str, idempotency_key: str) -> dict[
     hit = [r for r in rows if want in {r["relation"], r["name"].lower(), r["name"].split()[0].lower()}]
     if not hit:
         raise ToolError(f"No family member '{member}' on your account.")
-    s.x("UPDATE consents SET revoked=1 WHERE member_id=? AND grantee_user_id=?", (hit[0]["member_id"], user_id))
+    record_revocation_sync(s, member_id=hit[0]["member_id"], grantee=user_id, channel="chat_tool", actor=user_id)
     result = {"member": hit[0]["name"].split()[0], "status": "access_revoked", "effective": date.today().isoformat()}
-    s.idem_put(idempotency_key, result)
+    s.idem_put(idempotency_key, result, user_id)
     return result
 
 
@@ -528,14 +573,15 @@ class BearerAuth:
     different `user_id` (INC-011). Service-to-service auth closes that: only callers holding
     SAHAY_MCP_TOKEN (the hub) get through. Pure ASGI, so SSE streaming is untouched."""
 
-    def __init__(self, app: Any, token: str) -> None:
-        self.app, self.token = app, token.encode()
+    def __init__(self, app: Any, token: str, previous_token: str | None = None) -> None:
+        self.app = app
+        self.tokens = tuple(t.encode() for t in (token, previous_token) if t)
 
     async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
         if scope["type"] == "http":
             headers = dict(scope.get("headers") or [])
             got = headers.get(b"authorization", b"")
-            if not hmac.compare_digest(got, b"Bearer " + self.token):
+            if not any(hmac.compare_digest(got, b"Bearer " + token) for token in self.tokens):
                 body = b'{"error":"unauthorized"}'
                 await send({"type": "http.response.start", "status": 401, "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
                 await send({"type": "http.response.body", "body": body})
@@ -579,7 +625,7 @@ def main() -> None:
         app: Any = srv.streamable_http_app(stateless_http=True, host=a.host)
         token = os.environ.get("SAHAY_MCP_TOKEN")
         if token:
-            app = BearerAuth(app, token)
+            app = BearerAuth(app, token, settings.mcp_token_previous)
         elif a.host not in {"127.0.0.1", "localhost"}:
             raise SystemExit("Refusing to serve on a non-local address without SAHAY_MCP_TOKEN (user_id is caller-supplied).")
         app = HealthEndpoint(app)

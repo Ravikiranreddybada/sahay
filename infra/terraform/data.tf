@@ -31,6 +31,46 @@ resource "aws_rds_cluster_instance" "pg" {
   performance_insights_retention_period = 7
 }
 
+resource "aws_iam_role" "rds_proxy" {
+  name               = "sahay-${var.environment}-rds-proxy"
+  assume_role_policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Principal = { Service = "rds.amazonaws.com" }, Action = "sts:AssumeRole" }] })
+}
+
+resource "aws_iam_role_policy" "rds_proxy_secret" {
+  name   = "read-rds-managed-secret"
+  role   = aws_iam_role.rds_proxy.id
+  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["secretsmanager:GetSecretValue"], Resource = [aws_rds_cluster.pg.master_user_secret[0].secret_arn] }] })
+}
+
+resource "aws_db_proxy" "pg" {
+  name                   = "sahay-${var.environment}-pg"
+  engine_family          = "POSTGRESQL"
+  require_tls            = true
+  role_arn               = aws_iam_role.rds_proxy.arn
+  vpc_subnet_ids         = module.vpc.private_subnets
+  vpc_security_group_ids = [aws_security_group.data.id]
+  auth {
+    auth_scheme = "SECRETS"
+    secret_arn  = aws_rds_cluster.pg.master_user_secret[0].secret_arn
+    iam_auth    = "DISABLED"
+  }
+}
+
+resource "aws_db_proxy_default_target_group" "pg" {
+  db_proxy_name = aws_db_proxy.pg.name
+  connection_pool_config {
+    max_connections_percent      = 80
+    max_idle_connections_percent = 50
+    connection_borrow_timeout    = 30
+  }
+}
+
+resource "aws_db_proxy_target" "pg" {
+  db_proxy_name         = aws_db_proxy.pg.name
+  target_group_name     = aws_db_proxy_default_target_group.pg.name
+  db_cluster_identifier = aws_rds_cluster.pg.id
+}
+
 resource "aws_elasticache_subnet_group" "redis" {
   name       = "sahay-${var.environment}-redis"
   subnet_ids = module.vpc.private_subnets

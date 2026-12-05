@@ -38,6 +38,7 @@ class Principal:
     role: str
     jti: str | None = None
     exp: float | None = None
+    auth_time: float | None = None  # when the person last proved who they are
 
 
 def _b64(b: bytes) -> str:
@@ -48,10 +49,16 @@ def _unb64(s: str) -> bytes:
     return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
 
 
+def _number(value: object) -> float | None:
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
 def issue(secret: str, sub: str, role: str, ttl_s: int) -> str:
     if role not in ROLES:
         raise ValueError(role)
-    body = _b64(json.dumps({"sub": sub, "role": role, "exp": int(time.time()) + ttl_s}, separators=(",", ":")).encode())
+    now = int(time.time())
+    claims = {"sub": sub, "role": role, "exp": now + ttl_s, "auth_time": now}
+    body = _b64(json.dumps(claims, separators=(",", ":")).encode())
     sig = _b64(hmac.new(secret.encode(), body.encode(), hashlib.sha256).digest())
     return f"{body}.{sig}"
 
@@ -67,7 +74,7 @@ def verify(secret: str, token: str) -> Principal:
             raise ValueError("expired")
         if claims["role"] not in ROLES:
             raise ValueError("bad role")
-        return Principal(sub=str(claims["sub"]), role=claims["role"])
+        return Principal(sub=str(claims["sub"]), role=claims["role"], auth_time=_number(claims.get("auth_time")))
     except (ValueError, KeyError, json.JSONDecodeError) as e:
         raise HTTPException(401, "Invalid session.", headers={"WWW-Authenticate": "Bearer"}) from e
 
@@ -101,7 +108,9 @@ def verify_oidc(settings: Settings, token: str) -> Principal:
             accepted = {value.strip() for value in settings.oidc_ops_mfa_values.split(",") if value.strip()}
             if not amr.intersection(accepted):
                 raise ValueError("ops MFA assertion missing")
-        return Principal(sub=str(claims["sub"]), role=role, jti=str(claims["jti"]), exp=float(claims["exp"]))
+        # `iat` is renewed by refresh tokens, so only `auth_time` shows a real sign-in.
+        return Principal(sub=str(claims["sub"]), role=role, jti=str(claims["jti"]), exp=float(claims["exp"]),
+                         auth_time=_number(claims.get("auth_time")))
     except Exception as e:  # PyJWT has several exception types; none should leak to callers.
         raise HTTPException(401, "Invalid identity token.", headers={"WWW-Authenticate": "Bearer"}) from e
 
@@ -171,6 +180,14 @@ async def member(req: Request) -> Principal:
     await check_jti_not_revoked(getattr(req.app.state, "redis", None), p.jti)
     if p.role != "member":
         raise HTTPException(403, "A member session is required for chat.")
+    return p
+
+
+async def recent_member(req: Request) -> Principal:
+    """A member who signed in within `reauth_max_age_s`: required before irreversible actions."""
+    p = await member(req)
+    if p.auth_time is None or time.time() - p.auth_time > _settings(req).reauth_max_age_s:
+        raise HTTPException(403, "Please sign in again to confirm it is you.", headers={"X-Reauth-Required": "1"})
     return p
 
 

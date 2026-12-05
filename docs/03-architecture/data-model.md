@@ -25,11 +25,25 @@ erDiagram
 ## Agent-side stores
 | Store | Key | Content | Retention |
 |---|---|---|---|
-| Checkpoints | `thread_id` + checkpoint id | Graph state (redacted messages, entities, summary) | 30 days |
-| Traces | `trace_id` | Spans with attributes (tokens, cost, hits, tool args) | 7 days hot, 90 days cold (S3) |
-| Feedback | `trace_id` | thumbs up/down + comment | 1 year (eval mining) |
-| Handoffs | `ticket_id` | Context packet, priority, status | Per CS policy |
+| Checkpoints | `thread_id` + checkpoint id | Graph state (redacted messages, entities, summary) | Until erased (no time expiry built) |
+| Traces | `trace_id` | Spans with attributes (tokens, cost, hits, tool args) | 30 days |
+| Feedback | `trace_id` | thumbs up/down + comment | With its trace, 90 days at most |
+| Handoffs | `ticket_id` | Context packet, priority, status | 30 days once resolved |
 | Semantic cache | (intent, prompt_version, kb_version) + vector | Non-personal answers | TTL 1 h |
+
+Day counts apply only while the `retention` flag is on (see [storage and data](../04-system-design/storage-and-data.md#retention-summary)).
+
+### Privacy and channel tables (migrations 013–020; same names in dev SQLite)
+| Table | Holds |
+|---|---|
+| `access_audit` | Family-record access and consent events; append-only (triggers) |
+| `member_contacts` | A family member's ops-verified phone |
+| `consent_requests`, `consent_receipts` | Pending codes (hashed) and the proof of each grant or revocation |
+| `disclaimer_acceptances` | Which notice version a member accepted |
+| `whatsapp_links`, `whatsapp_link_codes`, `whatsapp_confirm_nonces` | Verified numbers, pending link codes, confirmation codes (hashed) |
+| `idempotency_owners`, `erasure_requests` | Which member an idempotency result belongs to; erasure stores waiting for retry |
+
+The outbox gained `dedupe_key` and the `dead` status (migration 017).
 
 ## Seed users (dev)
 | User | Persona | Demo flows |

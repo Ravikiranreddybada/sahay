@@ -38,9 +38,60 @@ services:
     ports: ["5432:5432"]
     volumes: ["pg:/var/lib/postgresql/data"]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U sahay"], interval: 3s, retries: 20 }
+  pgbouncer:
+    image: edoburu/pgbouncer:1.23.1-p0
+    profiles: ["pgbouncer"]
+    environment:
+      DATABASE_URL: postgresql://sahay:sahay@postgres:5432/sahay
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: 200
+      DEFAULT_POOL_SIZE: 40
+    depends_on: { postgres: { condition: service_healthy } }
+    ports: ["6432:5432"]
   redis:
     image: redis:7-alpine
     ports: ["6379:6379"]
+  model-embed:
+    build: ./backend
+    command: ["uvicorn", "model_servers.app:app", "--host", "0.0.0.0", "--port", "8201"]
+    environment: { SAHAY_MODEL_SERVER: embed, SAHAY_TEI_MODEL: BAAI/bge-m3 }
+    profiles: ["models"]
+    ports: ["8201:8201"]
+  model-llm:
+    image: vllm/vllm-openai:latest
+    command: ["--model", "Qwen/Qwen3-8B-AWQ", "--served-model-name", "Qwen/Qwen3-8B", "--gpu-memory-utilization", "0.45"]
+    profiles: ["models"]
+    ports: ["8207:8000"]
+  model-rerank:
+    build: ./backend
+    command: ["uvicorn", "model_servers.app:app", "--host", "0.0.0.0", "--port", "8202"]
+    environment: { SAHAY_MODEL_SERVER: rerank, SAHAY_RERANKER_MODEL: BAAI/bge-reranker-v2-m3 }
+    profiles: ["models"]
+    ports: ["8202:8202"]
+  model-guardrail:
+    build: ./backend
+    command: ["uvicorn", "model_servers.app:app", "--host", "0.0.0.0", "--port", "8203"]
+    environment: { SAHAY_MODEL_SERVER: guardrail }
+    profiles: ["models"]
+    ports: ["8203:8203"]
+  model-normalizer:
+    build: ./backend
+    command: ["uvicorn", "model_servers.app:app", "--host", "0.0.0.0", "--port", "8204"]
+    environment: { SAHAY_MODEL_SERVER: normalize, SAHAY_NORMALIZER_MODEL: ai4bharat/indictrans2-indic-en-1B }
+    profiles: ["models"]
+    ports: ["8204:8204"]
+  model-stt:
+    build: ./backend
+    command: ["uvicorn", "model_servers.app:app", "--host", "0.0.0.0", "--port", "8205"]
+    environment: { SAHAY_MODEL_SERVER: stt }
+    profiles: ["models"]
+    ports: ["8205:8205"]
+  model-tts:
+    build: ./backend
+    command: ["uvicorn", "model_servers.app:app", "--host", "0.0.0.0", "--port", "8206"]
+    environment: { SAHAY_MODEL_SERVER: tts }
+    profiles: ["models"]
+    ports: ["8206:8206"]
 volumes:
   pg: {}
   api-var: {}

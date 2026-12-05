@@ -12,7 +12,12 @@ const PHONES = [
   { phone: "919800000003", who: "Fatima (U1003)" },
   { phone: "911111111111", who: "Unlinked number" },
 ];
-const QUICK = ["Where is my order ORD-1042?", "Cancel order ORD-1043", "YES", "NO", "remind me about Aarav's vaccines on whatsapp", "seene mein dard ho raha hai"];
+const QUICK = ["Where is my order ORD-1042?", "Cancel order ORD-1043", "NO", "remind me about Aarav's vaccines on whatsapp", "seene mein dard ho raha hai"];
+/** A write is confirmed only with the fresh code printed in that prompt. */
+const confirmReply = (body: string) => {
+  const code = body.match(/YES (\d{6})/)?.[1];
+  return code ? `YES ${code}` : "YES";
+};
 const time = (s: number) => new Date(s * 1000).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
 
 export function Channels() {
@@ -89,7 +94,7 @@ export function Channels() {
                 <span className="wa-time mono">{time(o.at)}</span>
                 {o.kind === "confirm" && (
                   <div className="row">
-                    <button className="btn primary" disabled={busy} onClick={() => send("YES")}>Yes, go ahead</button>
+                    <button className="btn primary" disabled={busy} onClick={() => send(confirmReply(o.body))}>Yes, go ahead</button>
                     <button className="btn" disabled={busy} onClick={() => send("NO")}>No</button>
                   </div>
                 )}

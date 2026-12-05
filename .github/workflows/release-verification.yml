@@ -75,9 +75,10 @@ jobs:
           curl --fail --silent --show-error --retry 3 --retry-all-errors "$STAGING_URL/healthz"
           curl --fail --silent --show-error --retry 3 --retry-all-errors "$STAGING_URL/readyz"
           test -n "$STAGING_OPS_BEARER_TOKEN"
-          curl --fail --silent --show-error --retry 3 --retry-all-errors \
+          meta=$(curl --fail --silent --show-error --retry 3 --retry-all-errors \
             -H "Authorization: Bearer $STAGING_OPS_BEARER_TOKEN" \
-            "$STAGING_URL/v1/meta" >/dev/null
+            "$STAGING_URL/v1/meta")
+          test "$(printf '%s' "$meta" | jq -r .build_sha)" = "${{ needs.validate-release.outputs.release_commit }}"
 
   production-approval:
     name: protected production approval

@@ -12,7 +12,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 from typing import Any, AsyncIterator
 
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
@@ -29,8 +29,15 @@ from ..obs.otel import to_otlp
 from ..obs.logging import configure_logging, request_context, set_context, user_hash
 from ..obs.sse import SSEReplayBuffer
 from ..obs.tracing import trace_call
+from ..obs.cost import conversation_cost
 from ..reliability.ratelimit import TokenBucket
 from ..safety.injection import rules_catalog
+from ..store.checkpoint import setup_checkpointer
+from ..store.erasure import Context as ErasureContext
+from ..store.erasure import erase_user, export_user, retry_pending
+from ..store.retention import run_if_enabled
+from ..store.sql import store_call
+from .client_ip import client_ip, proxy_networks, public_rate_limit, webhook_rate_limit
 
 log = logging.getLogger("sahay.api")
 configure_logging()
@@ -66,6 +73,16 @@ class SimulateIn(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
 
 
+class SynthesizeIn(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    language: str = Field(default="en", max_length=20)
+    format: str = Field(default="wav", pattern="^(wav|mp3|ogg)$")
+
+
+class DocumentConfirmIn(BaseModel):
+    document_id: str = Field(min_length=12, max_length=64, pattern=r"^[a-f0-9]+$")
+
+
 def check_settings(s: Settings) -> None:
     if s.env != "dev":
         if s.auth_secret == Settings.model_fields["auth_secret"].default or len(s.auth_secret) < 32:
@@ -88,6 +105,10 @@ def check_settings(s: Settings) -> None:
             raise RuntimeError("SAHAY_WHATSAPP_VERIFY_TOKEN must be set outside dev")
         if not s.outbox_encryption_key:
             raise RuntimeError("SAHAY_OUTBOX_ENCRYPTION_KEY is required outside dev")
+        if s.otp_provider == "fake":
+            raise RuntimeError("SAHAY_OTP_PROVIDER=fake is only permitted in dev")
+        if not s.whatsapp_link_required:
+            raise RuntimeError("SAHAY_WHATSAPP_LINK_REQUIRED must stay true outside dev")
 
 
 @asynccontextmanager
@@ -96,6 +117,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     check_settings(s)
     app.state.settings = s
     app.state.draining = False
+    proxy_networks(s.trusted_proxy_cidrs)  # a malformed range stops startup
     async with AsyncExitStack() as stack:
         # Durable conversation state: Postgres in prod (any replica can resume any thread,
         # including a paused confirmation), SQLite on a laptop.
@@ -108,7 +130,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
             cp = await stack.enter_async_context(AsyncPostgresSaver.from_conn_string(s.database_url))
-            await _migrate_once(s.database_url, cp)
+            await setup_checkpointer(s.database_url, cp)
         else:
             from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
@@ -130,9 +152,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             from ..reliability.redis_backends import RedisTokenBucket
 
             app.state.limiter = RedisTokenBucket(redis, s.rate_limit_per_min, expected_replicas=s.expected_replicas)
+            app.state.ip_limiter = RedisTokenBucket(redis, s.ip_rate_limit_per_min, prefix="sahay:rl:ip:",
+                                                    expected_replicas=s.expected_replicas)
+            app.state.webhook_limiter = RedisTokenBucket(redis, s.webhook_ip_rate_limit_per_min, prefix="sahay:rl:wh:",
+                                                         expected_replicas=s.expected_replicas)
         else:
             app.state.limiter = TokenBucket(s.rate_limit_per_min)
+            app.state.ip_limiter = TokenBucket(s.ip_rate_limit_per_min)
+            app.state.webhook_limiter = TokenBucket(s.webhook_ip_rate_limit_per_min)
         sweeper = asyncio.create_task(_reminder_loop(app, s.reminder_interval_s)) if s.env == "dev" and s.reminder_interval_s > 0 else None
+        # Outside dev the worker process owns retention and erasure retries.
+        maintenance = asyncio.create_task(_maintenance_loop(app)) if s.env == "dev" else None
         try:
             yield
         finally:
@@ -143,6 +173,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 await close_traces()
             if sweeper:
                 sweeper.cancel()
+            if maintenance:
+                maintenance.cancel()
 
 
 async def _wait_for_drain(agent: Any, timeout_s: float) -> bool:
@@ -160,20 +192,6 @@ def _ensure_accepting(req: Request) -> None:
         raise HTTPException(503, "Service is shutting down. Please retry shortly.", headers={"Retry-After": "5"})
 
 
-async def _migrate_once(url: str, cp: Any) -> None:
-    """Every worker of every replica starts at once. Two concurrent `setup()` calls race on
-    CREATE TABLE and one worker dies with UniqueViolation (found on the first real
-    `docker compose up`). A Postgres advisory lock lets exactly one run the migrations."""
-    import psycopg
-
-    async with await psycopg.AsyncConnection.connect(url, autocommit=True) as conn:
-        await conn.execute("SELECT pg_advisory_lock(727274)")
-        try:
-            await cp.setup()
-        finally:
-            await conn.execute("SELECT pg_advisory_unlock(727274)")
-
-
 async def _reminder_loop(app: FastAPI, every_s: int) -> None:
     while True:
         await asyncio.sleep(every_s)
@@ -181,6 +199,21 @@ async def _reminder_loop(app: FastAPI, every_s: int) -> None:
             await app.state.channels.reminders.sweep()
         except Exception:  # noqa: BLE001 - a failed sweep retries next interval; the log key makes it safe
             log.exception("reminder sweep failed")
+
+
+async def _maintenance_loop(app: FastAPI, every_s: int = 60) -> None:
+    loop = asyncio.get_running_loop()
+    next_retention = 0.0
+    while True:
+        await asyncio.sleep(every_s)
+        agent = app.state.agent
+        try:
+            await retry_pending(agent)
+            if loop.time() >= next_retention:
+                await run_if_enabled(agent.deps.sql, app.state.settings, agent.flags)
+                next_retention = loop.time() + app.state.settings.retention_interval_s
+        except Exception as exc:  # noqa: BLE001 - tried again on the next pass
+            log.error("maintenance failed: %s", type(exc).__name__)
 
 
 class RequestSizeLimitMiddleware:
@@ -250,6 +283,7 @@ app.add_middleware(
     allow_origins=cors_origins_for(get_settings()),
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["Authorization", "Content-Type", "X-Ops-Key", "Last-Event-ID"],
+    expose_headers=["X-Next-Cursor", "X-Reauth-Required"],
 )
 app.add_middleware(RequestSizeLimitMiddleware)
 
@@ -268,6 +302,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=cors_origins_for(selected),
         allow_methods=["GET", "POST", "DELETE"],
         allow_headers=["Authorization", "Content-Type", "X-Ops-Key", "Last-Event-ID"],
+        expose_headers=["X-Next-Cursor", "X-Reauth-Required"],
     )
     built.add_middleware(RequestSizeLimitMiddleware)
     return built
@@ -302,7 +337,7 @@ async def dev_login(body: LoginIn, req: Request) -> dict[str, Any]:
     s: Settings = req.app.state.settings
     if not s.dev_login:
         raise HTTPException(404, "Not found")
-    await _limit(req, f"login:{req.client.host if req.client else '?'}")
+    await _limit(req, f"login:{client_ip(req)}")
     if body.persona == "ops":
         return {"token": auth.issue(s.auth_secret, "ops-demo", "ops", s.token_ttl_s), "role": "ops", "sub": "ops-demo"}
     if body.persona not in DEMO_PERSONAS:
@@ -311,7 +346,7 @@ async def dev_login(body: LoginIn, req: Request) -> dict[str, Any]:
 
 
 if Settings().env == "dev":
-    app.add_api_route("/v1/auth/dev-login", dev_login, methods=["POST"])
+    app.add_api_route("/v1/auth/dev-login", dev_login, methods=["POST"], dependencies=[Depends(public_rate_limit)])
 
 
 @app.post("/v1/auth/logout")
@@ -328,7 +363,7 @@ async def logout(req: Request) -> dict[str, bool]:
 
 @app.get("/v1/me")
 async def me(p: Principal = Depends(auth.member)) -> dict[str, Any]:
-    rows = servers.store().q("SELECT name, city, plan FROM users WHERE user_id=?", (p.sub,))
+    rows = await asyncio.to_thread(servers.store().q, "SELECT name, city, plan FROM users WHERE user_id=?", (p.sub,))
     return {"user_id": p.sub, **(rows[0] if rows else {})}
 
 
@@ -403,7 +438,60 @@ async def feedback(body: FeedbackIn, req: Request, p: Principal = Depends(auth.m
     if await trace_call(traces.owner, body.trace_id) != p.sub:
         raise HTTPException(404, "trace not found")
     await trace_call(traces.add_feedback, body.trace_id, body.rating, body.comment)
+    _agent(req).event_exporter.emit({"type": "feedback", "user_id": p.sub, "rating": body.rating})
     return {"status": "ok"}
+
+
+@app.post("/v1/media/transcriptions")
+async def transcribe_media(req: Request, file: UploadFile = File(...), language: str | None = Form(None),
+                          p: Principal = Depends(auth.member)) -> dict[str, str]:
+    """Transcribe an authenticated upload without retaining the raw recording."""
+    _ensure_accepting(req)
+    data = await file.read(req.app.state.settings.media_max_bytes + 1)
+    if len(data) > req.app.state.settings.media_max_bytes:
+        raise HTTPException(413, "Audio upload too large.")
+    if not data:
+        raise HTTPException(400, "Audio upload is empty.")
+    from ..llm.stt_adapter import STTAdapter
+    s = req.app.state.settings
+    try:
+        transcript = await STTAdapter(s.stt_endpoint, fallback_endpoint=s.stt_fallback_endpoint).transcribe(
+            data, filename=file.filename or "audio.webm", language=language
+        )
+    except RuntimeError as exc:
+        raise HTTPException(503, "Speech transcription is unavailable.") from exc
+    return {"text": transcript.text, "language": transcript.language}
+
+
+@app.post("/v1/media/synthesize")
+async def synthesize_media(body: SynthesizeIn, req: Request, p: Principal = Depends(auth.member)) -> Response:
+    _ensure_accepting(req)
+    from ..llm.tts_adapter import TTSAdapter
+    s = req.app.state.settings
+    try:
+        audio = await TTSAdapter(s.tts_endpoint, fallback_endpoint=s.tts_fallback_endpoint).synthesize(
+            body.text, language=body.language, output_format=body.format
+        )
+    except RuntimeError as exc:
+        raise HTTPException(503, "Speech synthesis is unavailable.") from exc
+    return Response(audio.data, media_type=audio.content_type, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/v1/health/documents/draft")
+async def document_draft(req: Request, file: UploadFile = File(...), p: Principal = Depends(auth.member)) -> dict[str, Any]:
+    data = await file.read(req.app.state.settings.document_max_bytes + 1)
+    try:
+        return await asyncio.to_thread(_agent(req).document_intake.draft, p.sub, file.filename or "document.pdf", file.content_type, data)
+    except ValueError as exc:
+        raise HTTPException(400 if len(data) <= req.app.state.settings.document_max_bytes else 413, str(exc)) from exc
+
+
+@app.post("/v1/health/documents/confirm")
+async def document_confirm(body: DocumentConfirmIn, req: Request, p: Principal = Depends(auth.member)) -> dict[str, Any]:
+    try:
+        return await asyncio.to_thread(_agent(req).document_intake.confirm, p.sub, body.document_id)
+    except KeyError as exc:
+        raise HTTPException(404, "Document draft not found") from exc
 
 
 # ------------------------------------------------------------------------------- health records (member)
@@ -431,48 +519,57 @@ async def health_overview(req: Request, member: str | None = HEALTH_MEMBER, p: P
 @app.get("/v1/me/data")
 async def my_data(req: Request, p: Principal = Depends(auth.member)) -> dict[str, Any]:
     """Right of access (DPDP Act 2023 s.11): everything Sahay holds about this member, one JSON."""
-    st, agent = servers.store(), _agent(req)
-    q = lambda sql: st.q(sql, (p.sub,))  # noqa: E731
+    agent = _agent(req)
+    export = await export_user(ErasureContext(p.sub, agent))
+    stores = export["stores"]
+    records = stores.get("account_records", {})
+    profile = (records.get("profile") or [None])[0]
     return {
         "user_id": p.sub,
-        "profile": (q("SELECT name, city, plan, language FROM users WHERE user_id=?") or [None])[0],
-        "family_members": q("SELECT member_id, name, relation FROM members WHERE account_user_id=? AND relation!='self'"),
-        "consents_held": q("SELECT consent_id, member_id, scopes, granted_at, expires_at, revoked FROM consents WHERE grantee_user_id=?"),
-        "medications": q("SELECT name, instructions, prescriber, started_on, status FROM medications WHERE member_id=?"),
-        "lab_results": q("SELECT analyte, value, unit, lab, collected_on FROM lab_results WHERE member_id=?"),
-        "orders": q("SELECT order_id, items, status, amount, placed_at FROM orders WHERE user_id=?"),
-        "claims": q("SELECT claim_id, hospital, status, claimed, approved FROM claims WHERE user_id=?"),
-        "lab_bookings": q("SELECT booking_id, test, status FROM lab_bookings WHERE user_id=?"),
-        "reminders": q("SELECT reminder_id, child_id, channel, active FROM reminders WHERE user_id=?"),
-        "conversation_threads": await trace_call(agent.deps.traces.threads_of, p.sub),
+        "profile": {k: profile[k] for k in ("name", "city", "plan", "language")} if profile else None,
+        **{k: records.get(k, []) for k in ("family_members", "consents_held", "medications", "lab_results", "orders",
+                                           "claims", "lab_bookings", "reminders")},
+        "conversation_threads": [t["thread_id"] for t in stores.get("conversation_checkpoints", [])],
+        "complete": export["complete"],
+        "failed_stores": export["failed_stores"],
+        "stores": stores,
         "note": "Records you hold for family members are listed as consents; their own data belongs to them.",
     }
 
 
 @app.delete("/v1/me/history")
-async def erase_my_history(req: Request, p: Principal = Depends(auth.member)) -> dict[str, Any]:
-    """Right to erasure (DPDP Act 2023 s.12) for conversation data: checkpoints, traces, feedback.
+async def erase_my_history(req: Request, p: Principal = Depends(auth.recent_member)) -> dict[str, Any]:
+    """Right to erasure (DPDP Act 2023 s.12) for conversation data, across every registered store.
     Orders, claims and medical records stay (legal retention), and emergency tickets stay with ops."""
     agent = _agent(req)
-    threads = await trace_call(agent.deps.traces.threads_of, p.sub)
-    erased = 0
-    for t in threads:
-        try:
-            await agent.graph.checkpointer.adelete_thread(agent.thread_key(p.sub, t))
-            erased += 1
-        except Exception:  # noqa: BLE001 - one bad thread must not block the rest
-            log.exception("checkpoint delete failed")
+    outcome = await erase_user(ErasureContext(p.sub, agent), attempts=agent.deps.settings.erasure_attempts)
+    counts = {row["store"]: row["count"] for row in outcome["stores"]}
     return {
-        "threads_erased": erased,
-        "traces_erased": await trace_call(agent.deps.traces.delete_user, p.sub),
+        "threads_erased": counts.get("conversation_checkpoints", 0),
+        "traces_erased": counts.get("traces_and_feedback", 0),
+        **outcome,
         "backup_erasure_window_days": agent.deps.settings.backup_retention_days,
     }
 
 
 # ------------------------------------------------------------------------------- ops
+def _page_size(limit: int) -> int:
+    return max(1, min(limit, 200))
+
+
+def _next_page(response: Response, cursor: str | None) -> None:
+    """The list stays a plain array; the cursor for the next page travels in a header."""
+    if cursor:
+        response.headers["X-Next-Cursor"] = cursor
+
+
 @app.get("/v1/traces", dependencies=[Depends(auth.ops)])
-async def list_traces(req: Request, limit: int = 50, before: str | None = None, user_id: str | None = None) -> list[dict[str, Any]]:
-    return await trace_call(_agent(req).deps.traces.list, min(limit, 200), before=before, user_id=user_id)
+async def list_traces(req: Request, response: Response, limit: int = 50, before: str | None = None,
+                      user_id: str | None = None) -> list[dict[str, Any]]:
+    traces, size = _agent(req).deps.traces, _page_size(limit)
+    rows = await trace_call(traces.list, size, before=before, user_id=user_id)
+    _next_page(response, traces.cursor(rows[-1]) if len(rows) == size else None)
+    return rows
 
 
 @app.get("/v1/traces/{trace_id}")
@@ -495,14 +592,22 @@ async def get_trace_otlp(trace_id: str, req: Request) -> dict[str, Any]:
     return to_otlp(t, service_version=app.version, provider="sahay.offline" if mode == "offline" else mode)
 
 
+@app.get("/v1/traces/{trace_id}/cost")
+async def get_trace_cost(trace_id: str, req: Request) -> dict[str, Any]:
+    return conversation_cost(await get_trace(trace_id, req))
+
+
 @app.get("/v1/safety/rules", dependencies=[Depends(auth.ops)])
 async def safety_rules() -> dict[str, Any]:
     return rules_catalog()
 
 
 @app.get("/v1/handoffs", dependencies=[Depends(auth.ops)])
-async def handoffs(req: Request) -> list[dict[str, Any]]:
-    return await trace_call(_agent(req).deps.handoffs.list)
+async def handoffs(req: Request, response: Response, limit: int = 50,
+                   before: str | None = None) -> list[dict[str, Any]]:
+    rows, cursor = await store_call(_agent(req).deps.handoffs.page, _page_size(limit), before=before)
+    _next_page(response, cursor)
+    return rows
 
 
 @app.post("/v1/handoffs/{ticket_id}/resolve", dependencies=[Depends(auth.ops)])
@@ -543,7 +648,7 @@ async def evals_latest(set: str = Query("golden", pattern="^(golden|heldout)$"))
 
 
 # ------------------------------------------------------------------------------- channels
-@app.get("/v1/channels/whatsapp/webhook")
+@app.get("/v1/channels/whatsapp/webhook", dependencies=[Depends(public_rate_limit)])
 async def wa_verify(req: Request) -> Response:
     """Meta's one-time subscription handshake."""
     q = req.query_params
@@ -554,7 +659,7 @@ async def wa_verify(req: Request) -> Response:
     raise HTTPException(403, "verification failed")
 
 
-@app.post("/v1/channels/whatsapp/webhook")
+@app.post("/v1/channels/whatsapp/webhook", dependencies=[Depends(webhook_rate_limit)])
 async def wa_webhook(req: Request, background: BackgroundTasks) -> dict[str, str]:
     s: Settings = req.app.state.settings
     raw = await req.body()
@@ -586,20 +691,36 @@ async def wa_webhook(req: Request, background: BackgroundTasks) -> dict[str, str
 @app.post("/v1/channels/whatsapp/simulate", dependencies=[Depends(auth.ops)])
 async def wa_simulate(body: SimulateIn, req: Request) -> dict[str, Any]:
     """Run one inbound WhatsApp message through the real channel code, synchronously."""
+    if req.app.state.settings.env != "dev":
+        # Outside dev this would let an operator speak as any member and confirm their writes.
+        raise HTTPException(404, "Not found")
     ch = req.app.state.channels
     ids = await ch.whatsapp.handle(wa.Inbound(msg_id=f"sim-{uuid.uuid4().hex[:10]}", phone=body.phone, text=body.text))
-    outbox = {o["id"]: o for o in ch.outbox.list(100)}
+    outbox = {o["id"]: o for o in await store_call(ch.outbox.list, 100)}
     return {"replies": [outbox[i] for i in ids if i in outbox]}
 
 
 @app.get("/v1/channels/outbox", dependencies=[Depends(auth.ops)])
-async def outbox(req: Request, limit: int = 50) -> list[dict[str, Any]]:
-    return req.app.state.channels.outbox.list(min(limit, 200))
+async def outbox(req: Request, response: Response, limit: int = 50,
+                 before: str | None = None) -> list[dict[str, Any]]:
+    rows, cursor = await store_call(req.app.state.channels.outbox.page, _page_size(limit), before=before)
+    _next_page(response, cursor)
+    return rows
+
+
+@app.get("/v1/channels/outbox/dead", dependencies=[Depends(auth.ops)])
+async def outbox_dead(req: Request, response: Response, limit: int = 50,
+                      before: str | None = None) -> list[dict[str, Any]]:
+    """Messages that exhausted their delivery attempts and will not be sent."""
+    rows, cursor = await store_call(req.app.state.channels.outbox.page, _page_size(limit), before=before, status="dead")
+    _next_page(response, cursor)
+    return rows
 
 
 @app.get("/v1/reminders/due", dependencies=[Depends(auth.ops)])
 async def reminders_due(req: Request) -> list[dict[str, Any]]:
-    return [{k: v for k, v in r.items() if k != "phone"} for r in req.app.state.channels.reminders.due()]
+    due = await asyncio.to_thread(req.app.state.channels.reminders.due)
+    return [{k: v for k, v in r.items() if k != "phone"} for r in due]
 
 
 @app.post("/v1/reminders/run", dependencies=[Depends(auth.ops)])
@@ -618,7 +739,8 @@ async def meta(req: Request) -> dict[str, Any]:
             "breakers": {k: v.state for k, v in d.router.breakers.items()},
             "storage": {"checkpoints": "postgres" if d.settings.database_url else "sqlite",
                         "cache": "redis" if d.settings.redis_url else "memory"},
-            "dev_login": d.settings.dev_login}
+            "dev_login": d.settings.dev_login,
+            "build_sha": __import__("os").environ.get("SAHAY_BUILD_SHA", "unknown")}
 
 
 @app.get("/healthz")
@@ -638,9 +760,9 @@ async def _readiness(req: Request) -> tuple[bool, dict[str, bool]]:
             checks["redis"] = False
     if req.app.state.settings.database_url:
         try:
-            import psycopg
-            async with await psycopg.AsyncConnection.connect(req.app.state.settings.database_url, connect_timeout=2) as conn:
-                await conn.execute("SELECT 1")
+            async with asyncio.timeout(2):
+                async with req.app.state.db_pool.connection(timeout=2) as conn:
+                    await conn.execute("SELECT 1")
             checks["postgres"] = True
         except Exception:  # noqa: BLE001
             checks["postgres"] = False

@@ -1,0 +1,35 @@
+# Free demo deployment: Vercel, Render, Neon
+
+For a public demo with synthetic data only. It is not production: demo login is open to anyone
+with the link. Never enter real health information. For production see [deployment-aws.md](deployment-aws.md).
+
+| Part | Host | Config |
+|---|---|---|
+| Web (`web/`) | Vercel, project `sahay-web` | environment variables below |
+| API (`backend/`) | Render, free web service | [`render.yaml`](../../render.yaml) |
+| Database | Neon Postgres | one connection string |
+
+No GPU or model server is needed. Without an LLM key the offline engine answers.
+Redis is not used; run a single API instance.
+
+## Steps
+1. Push the code to the GitHub branch the hosts deploy from. The repository is public.
+2. **Neon:** create a project. Copy the **direct** connection string (host without `-pooler`),
+   keeping `?sslmode=require`. The app uses session advisory locks, which a pooled connection breaks.
+3. **Render:** New > Blueprint, pick the repository. Enter `SAHAY_DATABASE_URL`; optionally
+   `GEMINI_API_KEY` or `ANTHROPIC_API_KEY`. At start the service applies migrations, seeds the
+   demo personas into an empty database, then serves. Check `https://<service>.onrender.com/readyz`.
+4. **Vercel:** in `sahay-web`, set Root Directory to `web`, and set
+   `BACKEND_URL=https://<service>.onrender.com` and `NEXT_PUBLIC_DEMO_AUTH=true`. Redeploy.
+
+## Limits
+- Free instances sleep when idle, so the first request can be slow. Check current plan limits.
+- Demo dates are fixed on the day the database is seeded. Reset the Neon database to refresh them.
+- All browser traffic reaches the API through the web proxy, so unauthenticated rate limits are shared.
+- A free LLM tier may use prompts to improve the provider's models. Check its terms.
+
+## What was checked (2026-12-05, locally)
+The API image was built and run with a 512 MB limit against an empty `pgvector/pgvector:pg16`
+database: migrations and seed ran, `/readyz` returned ok, and vaccination, appointment, order,
+lab search and emergency messages answered without errors (about 111 MB used, offline engine).
+Nothing was run on Vercel, Render or Neon. Write confirmation was not exercised.

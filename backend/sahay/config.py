@@ -49,8 +49,16 @@ class Settings(BaseSettings):
     turn_timeout_s: float = 45.0
     edge_timeout_s: float = 60.0
     tool_timeout_s: float = 5.0
+    # MCP service credentials are rotated in Secrets Manager.  A retiring value
+    # remains accepted briefly so independently deployed hub and service tasks
+    # can roll without an authentication outage.
+    mcp_token_previous: str | None = None
+    mcp_token_rotation_grace_s: int = Field(3600, ge=0)
     shutdown_drain_s: float = 40.0
     llm_max_retries: int = 2
+    # Sampling is pinned per call kind: routing, planning and repair must be repeatable.
+    llm_temperature_deterministic: float = Field(0.0, ge=0.0, le=1.0)
+    llm_temperature_answer: float = Field(0.2, ge=0.0, le=1.0)
     # L3 of the degradation ladder (docs/04-system-design): when every model fails, the
     # deterministic offline engine answers instead of the turn crashing with a 500.
     degrade_to_offline: bool = True
@@ -67,6 +75,12 @@ class Settings(BaseSettings):
     local_llm_model: str = Field(default_factory=_local_model_default)
     distilled_classifier_path: Path | None = None
     distilled_classifier_threshold: float = 0.95
+    stt_endpoint: str | None = None
+    stt_fallback_endpoint: str | None = None
+    tts_endpoint: str | None = None
+    tts_fallback_endpoint: str | None = None
+    media_max_bytes: int = Field(12_000_000, ge=1)
+    document_max_bytes: int = Field(12_000_000, ge=1)
     query_normalizer_endpoint: str | None = None
     query_normalizer_enabled: bool = False
     shadow_sample_rate: float = 0.0
@@ -112,6 +126,9 @@ class Settings(BaseSettings):
     redis_socket_timeout_s: float = 0.25
     redis_socket_connect_timeout_s: float = 0.5
     database_url: str | None = None
+    # Experimental and incomplete: PostgresHybridIndex does not yet match the HybridIndex interface
+    # (async search, no chunks), so enabling it breaks chat. Off = each process indexes in memory.
+    shared_index_enabled: bool = False
     # Divide the database connection budget across expected replicas.
     db_max_connections: int = 40
     db_expected_replicas: int = 2
@@ -141,6 +158,53 @@ class Settings(BaseSettings):
     whatsapp_phone_number_id: str | None = None
     outbox_encryption_key: str | None = None
     reminder_interval_s: int = 3600  # background vaccine-reminder sweep; 0 disables
+    outbox_lease_s: float = Field(30.0, gt=0)
+    outbox_max_attempts: int = Field(8, ge=1)  # after this many tries a message is `dead`
+    worker_metrics_port: int = 0  # Prometheus port for the worker process; 0 disables
+    # A WhatsApp number acts for an account only after it sends back a one-time code (H-5).
+    whatsapp_link_required: bool = True
+    whatsapp_link_code_ttl_s: int = 600
+    whatsapp_nonce_ttl_s: int = 300  # a write confirmed over WhatsApp needs a code this fresh
+    whatsapp_reminder_template_id: str | None = None
+    event_export_enabled: bool = False
+    event_export_path: Path | None = None
+
+    # Privacy. Retention runs only while the `retention` feature flag is on (sahay/flags.py).
+    # Day counts are engineering defaults from human-decisions.md H-3, not legal requirements.
+    retention_traces_days: int = Field(30, ge=1)
+    retention_feedback_days: int = Field(90, ge=1)
+    retention_handoffs_days: int = Field(30, ge=1)
+    retention_outbox_days: int = Field(30, ge=1)
+    retention_inbound_seen_days: int = Field(7, ge=1)
+    retention_inbound_jobs_days: int = Field(7, ge=1)
+    retention_idempotency_days: int = Field(7, ge=1)
+    retention_reminder_log_days: int = Field(90, ge=1)
+    retention_access_audit_days: int = Field(365, ge=1)
+    retention_batch_size: int = Field(500, ge=1, le=10_000)
+    retention_max_batches: int = Field(200, ge=1)  # per table per run
+    retention_interval_s: int = Field(3600, ge=60)
+    reauth_max_age_s: int = Field(600, ge=30)  # erasure needs a sign-in this recent
+    erasure_attempts: int = Field(3, ge=1)  # immediate tries per store before queueing a retry
+    audit_pseudonym_key: str | None = None  # unset = derived from auth_secret
+    # Family consent: "auto" = local fake sender in dev, nothing elsewhere. "fake" is dev only.
+    otp_provider: str = "auto"  # auto | fake | none
+    consent_otp_ttl_s: int = 600
+    consent_otp_max_attempts: int = Field(5, ge=1)
+    # Shown before first chat while the `disclaimer_gate` flag is on. Draft wording: not approved.
+    disclaimer_text: str = (
+        "Sahay is an information assistant. It does not diagnose, prescribe or replace a doctor. "
+        "In an emergency call 108 or go to the nearest hospital."
+    )
+
+    # Network edge. X-Forwarded-For is believed only when the direct peer is in this
+    # comma-separated CIDR list.
+    trusted_proxy_cidrs: str = ""
+    ip_rate_limit_per_min: int = Field(60, ge=1)  # unauthenticated routes, per client address
+    webhook_ip_rate_limit_per_min: int = Field(1200, ge=1)  # Meta sends bursts from few addresses
+
+    # Pluggable medicine data ("module:attribute" of a factory); unset = the curated demo tables.
+    drug_catalog_provider: str | None = None
+    interaction_source: str | None = None
 
     # Observability: OTLP/HTTP collector base URL (e.g. http://tempo:4318). Unset = no export.
     otlp_endpoint: str | None = None

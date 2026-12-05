@@ -13,6 +13,14 @@ from ..safety.pii import redact_packet
 import uuid
 from typing import Any
 
+from .cursor import decode_cursor, encode_cursor
+
+_KEYS = ["ticket_id", "thread_id", "user_id", "priority", "reason", "packet", "status", "created_at"]
+# Open tickets first, then by priority, then newest. The ticket id breaks ties.
+_AFTER = ("((status='open') < {p} OR ((status='open') = {p} AND (priority > {p} OR (priority = {p} AND "
+          "(created_at, ticket_id) < ({at}, {p})))))")
+_ORDER = "ORDER BY (status='open') DESC, priority ASC, created_at DESC, ticket_id DESC LIMIT {p}"
+
 
 class HandoffQueue:
     def __init__(self, path: str) -> None:
@@ -41,15 +49,24 @@ class HandoffQueue:
             self.db.commit()
         return cur.rowcount == 1
 
-    def list(self, limit: int = 50) -> list[dict[str, Any]]:
+    def page(self, limit: int = 50, *, before: str | None = None) -> tuple[list[dict[str, Any]], str | None]:
+        where, args = "", []
+        if before:
+            is_open, priority, at, ticket = decode_cursor(before, 4)
+            where = " WHERE " + _AFTER.format(p="?", at="?")
+            args = [is_open, is_open, priority, priority, at, ticket]
         with self._lock:
             rows = self.db.execute(
-                "SELECT ticket_id, thread_id, user_id, priority, reason, packet, status, created_at "
-                "FROM handoffs ORDER BY status='open' DESC, priority ASC, created_at DESC LIMIT ?",
-                (limit,),
+                f"SELECT {', '.join(_KEYS)} FROM handoffs{where} {_ORDER.format(p='?')}", (*args, limit),
             ).fetchall()
-        keys = ["ticket_id", "thread_id", "user_id", "priority", "reason", "packet", "status", "created_at"]
-        return [{**dict(zip(keys, r)), "packet": json.loads(r[5])} for r in rows]
+        items = [{**dict(zip(_KEYS, r)), "packet": json.loads(r[5])} for r in rows]
+        if not items or len(items) < limit:
+            return items, None
+        last = items[-1]
+        return items, encode_cursor(int(last["status"] == "open"), last["priority"], last["created_at"], last["ticket_id"])
+
+    def list(self, limit: int = 50, *, before: str | None = None) -> list[dict[str, Any]]:
+        return self.page(limit, before=before)[0]
 
 
 
@@ -71,11 +88,23 @@ class AsyncPostgresHandoffQueue:
                                      WHERE ticket_id=%s AND status='open'""", (note or "", ticket_id))
             return cur.rowcount == 1
 
-    async def list(self, limit: int = 50) -> list[dict[str, Any]]:
+    async def page(self, limit: int = 50, *, before: str | None = None) -> tuple[list[dict[str, Any]], str | None]:
+        where, args = "", []
+        if before:
+            is_open, priority, at, ticket = decode_cursor(before, 4)
+            where = " WHERE " + _AFTER.format(p="%s", at="%s::timestamptz")
+            args = [bool(is_open), bool(is_open), priority, priority, at, ticket]
         async with self.pool.connection() as conn:
-            cur = await conn.execute("""SELECT ticket_id, thread_id, user_id, priority, reason, packet, status,
-                                     EXTRACT(EPOCH FROM created_at) AS created_at FROM handoffs
-                                     ORDER BY (status='open') DESC, priority ASC, created_at DESC LIMIT %s""", (limit,))
+            cur = await conn.execute(
+                f"""SELECT ticket_id, thread_id, user_id, priority, reason, packet, status,
+                       EXTRACT(EPOCH FROM created_at)::float8, created_at::text
+                    FROM handoffs{where} {_ORDER.format(p='%s')}""", (*args, limit))
             rows = await cur.fetchall()
-        keys = ["ticket_id", "thread_id", "user_id", "priority", "reason", "packet", "status", "created_at"]
-        return [dict(zip(keys, row)) for row in rows]
+        items = [dict(zip(_KEYS, row[:8])) for row in rows]
+        if not items or len(items) < limit:
+            return items, None
+        last = items[-1]
+        return items, encode_cursor(int(last["status"] == "open"), last["priority"], rows[-1][8], last["ticket_id"])
+
+    async def list(self, limit: int = 50, *, before: str | None = None) -> list[dict[str, Any]]:
+        return (await self.page(limit, before=before))[0]

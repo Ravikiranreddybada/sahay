@@ -27,6 +27,7 @@
     "send": "Send",
     "confirmationNeeded": "Confirmation needed",
     "confirmYes": "Yes, go ahead",
+    "acceptNotice": "I accept",
     "confirmNo": "No, don’t",
     "emergency": "Emergency.",
     "emergencyHuman": "A human on the care team has been alerted."

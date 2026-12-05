@@ -1,6 +1,45 @@
 {
   "components": {
     "schemas": {
+      "Body_document_draft_v1_health_documents_draft_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_document_draft_v1_health_documents_draft_post",
+        "type": "object"
+      },
+      "Body_transcribe_media_v1_media_transcriptions_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_transcribe_media_v1_media_transcriptions_post",
+        "type": "object"
+      },
       "ChatIn": {
         "properties": {
           "message": {
@@ -29,6 +68,20 @@
         "title": "ChatIn",
         "type": "object"
       },
+      "CodeIn": {
+        "properties": {
+          "code": {
+            "pattern": "^\\d{6}$",
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "CodeIn",
+        "type": "object"
+      },
       "ConfirmIn": {
         "properties": {
           "approved": {
@@ -47,6 +100,81 @@
           "approved"
         ],
         "title": "ConfirmIn",
+        "type": "object"
+      },
+      "ConsentRequestIn": {
+        "properties": {
+          "duration_days": {
+            "default": 180,
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Duration Days",
+            "type": "integer"
+          },
+          "member_id": {
+            "pattern": "^[A-Za-z0-9-]{1,64}$",
+            "title": "Member Id",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Scopes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "member_id",
+          "scopes"
+        ],
+        "title": "ConsentRequestIn",
+        "type": "object"
+      },
+      "ContactIn": {
+        "properties": {
+          "phone": {
+            "pattern": "^\\d{10,15}$",
+            "title": "Phone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "phone"
+        ],
+        "title": "ContactIn",
+        "type": "object"
+      },
+      "DisclaimerIn": {
+        "properties": {
+          "version": {
+            "maxLength": 64,
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "DisclaimerIn",
+        "type": "object"
+      },
+      "DocumentConfirmIn": {
+        "properties": {
+          "document_id": {
+            "maxLength": 64,
+            "minLength": 12,
+            "pattern": "^[a-f0-9]+$",
+            "title": "Document Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "document_id"
+        ],
+        "title": "DocumentConfirmIn",
         "type": "object"
       },
       "FeedbackIn": {
@@ -109,6 +237,20 @@
         "title": "LoginIn",
         "type": "object"
       },
+      "ReceiptIn": {
+        "properties": {
+          "receipt_id": {
+            "pattern": "^[A-Za-z0-9-]{1,64}$",
+            "title": "Receipt Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "receipt_id"
+        ],
+        "title": "ReceiptIn",
+        "type": "object"
+      },
       "ResolveIn": {
         "properties": {
           "note": {
@@ -146,6 +288,33 @@
           "text"
         ],
         "title": "SimulateIn",
+        "type": "object"
+      },
+      "SynthesizeIn": {
+        "properties": {
+          "format": {
+            "default": "wav",
+            "pattern": "^(wav|mp3|ogg)$",
+            "title": "Format",
+            "type": "string"
+          },
+          "language": {
+            "default": "en",
+            "maxLength": 20,
+            "title": "Language",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "SynthesizeIn",
         "type": "object"
       },
       "ValidationError": {
@@ -341,6 +510,22 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
           }
         ],
         "responses": {
@@ -371,6 +556,68 @@
           }
         },
         "summary": "Outbox"
+      }
+    },
+    "/v1/channels/outbox/dead": {
+      "get": {
+        "description": "Messages that exhausted their delivery attempts and will not be sent.",
+        "operationId": "outbox_dead_v1_channels_outbox_dead_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Outbox Dead V1 Channels Outbox Dead Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Outbox Dead"
       }
     },
     "/v1/channels/whatsapp/simulate": {
@@ -603,6 +850,249 @@
         "summary": "Chat Stream"
       }
     },
+    "/v1/consent-revocations": {
+      "post": {
+        "operationId": "request_member_revocation_v1_consent_revocations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Request Member Revocation V1 Consent Revocations Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Request Member Revocation"
+      }
+    },
+    "/v1/consent-revocations/{request_id}/verify": {
+      "post": {
+        "operationId": "verify_member_revocation_v1_consent_revocations__request_id__verify_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Verify Member Revocation V1 Consent Revocations  Request Id  Verify Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Verify Member Revocation"
+      }
+    },
+    "/v1/consents": {
+      "get": {
+        "operationId": "list_consents_v1_consents_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Consents V1 Consents Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Consents"
+      }
+    },
+    "/v1/consents/requests": {
+      "post": {
+        "operationId": "request_consent_v1_consents_requests_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentRequestIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Request Consent V1 Consents Requests Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Request Consent"
+      }
+    },
+    "/v1/consents/requests/{request_id}/verify": {
+      "post": {
+        "operationId": "verify_consent_v1_consents_requests__request_id__verify_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Verify Consent V1 Consents Requests  Request Id  Verify Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Verify Consent"
+      }
+    },
+    "/v1/consents/{consent_id}/revoke": {
+      "post": {
+        "operationId": "revoke_consent_v1_consents__consent_id__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "consent_id",
+            "required": true,
+            "schema": {
+              "title": "Consent Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Revoke Consent V1 Consents  Consent Id  Revoke Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Consent"
+      }
+    },
     "/v1/evals/latest": {
       "get": {
         "operationId": "evals_latest_v1_evals_latest_get",
@@ -691,6 +1181,34 @@
     "/v1/handoffs": {
       "get": {
         "operationId": "handoffs_v1_handoffs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -706,6 +1224,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Handoffs"
@@ -760,6 +1288,86 @@
           }
         },
         "summary": "Resolve Handoff"
+      }
+    },
+    "/v1/health/documents/confirm": {
+      "post": {
+        "operationId": "document_confirm_v1_health_documents_confirm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentConfirmIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Document Confirm V1 Health Documents Confirm Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Document Confirm"
+      }
+    },
+    "/v1/health/documents/draft": {
+      "post": {
+        "operationId": "document_draft_v1_health_documents_draft_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_document_draft_v1_health_documents_draft_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Document Draft V1 Health Documents Draft Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Document Draft"
       }
     },
     "/v1/health/members": {
@@ -914,9 +1522,69 @@
         "summary": "My Data"
       }
     },
+    "/v1/me/disclaimer": {
+      "get": {
+        "operationId": "disclaimer_status_v1_me_disclaimer_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Disclaimer Status V1 Me Disclaimer Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Disclaimer Status"
+      },
+      "post": {
+        "operationId": "accept_disclaimer_v1_me_disclaimer_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisclaimerIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Accept Disclaimer V1 Me Disclaimer Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Accept Disclaimer"
+      }
+    },
     "/v1/me/history": {
       "delete": {
-        "description": "Right to erasure (DPDP Act 2023 s.12) for conversation data: checkpoints, traces, feedback.\nOrders, claims and medical records stay (legal retention), and emergency tickets stay with ops.",
+        "description": "Right to erasure (DPDP Act 2023 s.12) for conversation data, across every registered store.\nOrders, claims and medical records stay (legal retention), and emergency tickets stay with ops.",
         "operationId": "erase_my_history_v1_me_history_delete",
         "responses": {
           "200": {
@@ -933,6 +1601,145 @@
           }
         },
         "summary": "Erase My History"
+      }
+    },
+    "/v1/me/whatsapp": {
+      "delete": {
+        "operationId": "whatsapp_unlink_v1_me_whatsapp_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "title": "Response Whatsapp Unlink V1 Me Whatsapp Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Whatsapp Unlink"
+      },
+      "get": {
+        "operationId": "whatsapp_links_v1_me_whatsapp_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Whatsapp Links V1 Me Whatsapp Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Whatsapp Links"
+      }
+    },
+    "/v1/me/whatsapp/link-code": {
+      "post": {
+        "operationId": "whatsapp_link_code_v1_me_whatsapp_link_code_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Whatsapp Link Code V1 Me Whatsapp Link Code Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Whatsapp Link Code"
+      }
+    },
+    "/v1/media/synthesize": {
+      "post": {
+        "operationId": "synthesize_media_v1_media_synthesize_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SynthesizeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Synthesize Media"
+      }
+    },
+    "/v1/media/transcriptions": {
+      "post": {
+        "description": "Transcribe an authenticated upload without retaining the raw recording.",
+        "operationId": "transcribe_media_v1_media_transcriptions_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_transcribe_media_v1_media_transcriptions_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Transcribe Media V1 Media Transcriptions Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Transcribe Media"
       }
     },
     "/v1/meta": {
@@ -953,6 +1760,59 @@
           }
         },
         "summary": "Meta"
+      }
+    },
+    "/v1/ops/members/{member_id}/contact": {
+      "post": {
+        "operationId": "register_member_contact_v1_ops_members__member_id__contact_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "member_id",
+            "required": true,
+            "schema": {
+              "title": "Member Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Register Member Contact V1 Ops Members  Member Id  Contact Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Register Member Contact"
       }
     },
     "/v1/reminders/due": {
@@ -1175,6 +2035,47 @@
           }
         },
         "summary": "Get Trace"
+      }
+    },
+    "/v1/traces/{trace_id}/cost": {
+      "get": {
+        "operationId": "get_trace_cost_v1_traces__trace_id__cost_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trace_id",
+            "required": true,
+            "schema": {
+              "title": "Trace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Trace Cost V1 Traces  Trace Id  Cost Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Trace Cost"
       }
     },
     "/v1/traces/{trace_id}/otlp": {

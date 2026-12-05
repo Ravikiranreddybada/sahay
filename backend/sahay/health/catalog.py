@@ -11,13 +11,25 @@ rxcheck ("the database decides whether an interaction exists; the LLM only expla
 
 The interaction rows are a small curated demo set of well-documented pairs, each with its
 source. It is NOT a clinical reference. An empty result means "none recorded here", never
-"safe": the tool output and the verifier both enforce that wording.
+"safe": coverage is reported as `unknown`, and the tool output and the verifier both enforce
+that wording. A licensed source plugs in through `InteractionSource` and
+`DrugCatalogProvider`.
 """
 
 from __future__ import annotations
 
+import asyncio
+import importlib
+import logging
 import re
 from dataclasses import dataclass
+from functools import lru_cache
+from typing import Any, Protocol
+
+from ..config import get_settings
+from .drug_catalog import DrugCatalogRecord, DrugCatalogService, DrugIngredient
+
+log = logging.getLogger("sahay.catalog")
 
 # brand (lower-case key) -> (display name, molecules, strength)
 BRANDS: dict[str, tuple[str, list[str], str]] = {
@@ -126,14 +138,118 @@ def find_mentions(text: str) -> list[str]:
     return [t for _, t in sorted(found)]
 
 
-def interactions_between(molecules: list[str]) -> list[Interaction]:
+# ------------------------------------------------------------------ interaction coverage
+# Three states, never two: a pair is recorded as interacting, reviewed and recorded as not
+# interacting, or simply not covered. "Not covered" is `unknown` and is never shown as safe.
+KNOWN_INTERACTION = "known_interaction"
+KNOWN_NONE = "known_none"
+UNKNOWN = "unknown"
+UNKNOWN_ADVICE = "Interaction coverage is unknown for some of these medicines. Please ask your pharmacist or doctor."
+
+
+@dataclass(frozen=True)
+class PairCoverage:
+    status: str  # KNOWN_INTERACTION | KNOWN_NONE | UNKNOWN
+    interaction: Interaction | None = None
+
+
+class InteractionSource(Protocol):
+    """Where interaction facts come from. `a` and `b` are molecule names in sorted order."""
+
+    source_id: str
+
+    def lookup(self, a: str, b: str) -> PairCoverage: ...
+
+
+class CuratedInteractionSource:
+    """The demo table above. It lists interactions only - nobody reviewed any pair as free of
+    one - so every pair outside the table is `unknown`."""
+
+    source_id = "sahay-curated-demo"
+
+    def lookup(self, a: str, b: str) -> PairCoverage:
+        found = INTERACTIONS.get((a, b))
+        return PairCoverage(KNOWN_INTERACTION, found) if found else PairCoverage(UNKNOWN)
+
+
+def _load(spec: str) -> Any:
+    module, _, name = spec.partition(":")
+    return getattr(importlib.import_module(module), name)()
+
+
+@lru_cache(maxsize=1)
+def interaction_source() -> InteractionSource:
+    spec = get_settings().interaction_source
+    return _load(spec) if spec else CuratedInteractionSource()
+
+
+def pair_coverage(a: str, b: str) -> PairCoverage:
+    x, y = sorted((a, b))
+    try:
+        return interaction_source().lookup(x, y)
+    except Exception as exc:  # noqa: BLE001 - a failing source means we do not know
+        log.error("interaction source failed: %s", type(exc).__name__)
+        return PairCoverage(UNKNOWN)
+
+
+def assess_pairs(pairs: list[tuple[str, str]], *, unresolved: bool = False) -> tuple[str, list[Interaction]]:
+    """Coverage for a set of molecule pairs. `known_none` needs at least one pair, every
+    pair reviewed, and every medicine identified."""
+    results = [pair_coverage(a, b) for a, b in pairs]
+    found = [r.interaction for r in results if r.interaction is not None]
+    if found:
+        return KNOWN_INTERACTION, found
+    if results and not unresolved and all(r.status == KNOWN_NONE for r in results):
+        return KNOWN_NONE, []
+    return UNKNOWN, []
+
+
+def molecule_pairs(molecules: list[str]) -> list[tuple[str, str]]:
     ms = sorted(set(molecules))
-    out = []
-    for i, a in enumerate(ms):
-        for b in ms[i + 1:]:
-            if (a, b) in INTERACTIONS:
-                out.append(INTERACTIONS[(a, b)])
-    return out
+    return [(a, b) for i, a in enumerate(ms) for b in ms[i + 1:]]
+
+
+def interactions_between(molecules: list[str]) -> list[Interaction]:
+    return assess_pairs(molecule_pairs(molecules))[1]
+
+
+# ------------------------------------------------------------------ drug catalog interface
+class CuratedDrugCatalog:
+    """The demo brand table behind the provider interface in `drug_catalog.py`."""
+
+    async def lookup_brand(self, brand: str) -> DrugCatalogRecord | None:
+        found = resolve(brand)
+        if not found.resolved or found.brand is None:
+            return None
+        return DrugCatalogRecord(
+            provider_id="sahay-curated-demo", brand=found.brand,
+            ingredients=tuple(DrugIngredient(molecule, found.strength) for molecule in found.molecules),
+            source_version="demo", license_id="unlicensed-demo-data")
+
+
+@lru_cache(maxsize=1)
+def drug_catalog() -> DrugCatalogService:
+    spec = get_settings().drug_catalog_provider
+    return DrugCatalogService(_load(spec) if spec else CuratedDrugCatalog())
+
+
+def resolve_medicine(name: str) -> Resolved:
+    """`resolve`, then the configured catalog provider for brands the demo table lacks.
+
+    For synchronous callers on worker threads (the MCP tools).
+    """
+    found = resolve(name)
+    if found.resolved:
+        return found
+    try:
+        record = asyncio.run(drug_catalog().lookup(name))
+    except Exception as exc:  # noqa: BLE001 - unresolved is the safe answer
+        log.error("drug catalog lookup failed: %s", type(exc).__name__)
+        return found
+    if record is None or not record.ingredients:
+        return found
+    strength = " / ".join(i.strength for i in record.ingredients if i.strength) or None
+    return Resolved(name, record.brand, [i.molecule.strip().lower() for i in record.ingredients], strength, True)
 
 
 RELATIONS: dict[str, str] = {

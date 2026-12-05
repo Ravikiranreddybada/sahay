@@ -11,28 +11,34 @@ ops UI. Properties that matter:
 * one message per child per due day ("DTaP 2, IPV 2 and Rotavirus 2 are due"), not three.
 * overdue doses get one nudge pointing to a pediatrician catch-up plan; the assistant
   never decides a catch-up schedule itself (SOP: Missed or delayed doses).
+* non-blocking: the domain-store reads and claims run off the event loop.
 """
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 from collections import defaultdict
 from datetime import date
 from typing import Any
 
 from ..mcp_servers.store import DomainStore, PostgresDomainStore
-from .outbox import Outbox
+from ..store.sql import store_call
+from .outbox import Outbox, PostgresOutbox
 
 OFFSETS = (1, 7)  # most urgent first
 OVERDUE = -1
 
 
 def _key(child_id: str, vaccine: str, due: str, offset: int) -> str:
-    return hashlib.sha256(f"{child_id}|{vaccine}|{due}|{offset}".encode()).hexdigest()[:32]
+    # A vaccine dose is the reminder identity; a due-date change deliberately creates
+    # a new delivery.  The durable outbox owns retry count in its `attempts` column.
+    return hashlib.sha256(f"{child_id}:{vaccine}|{due}".encode()).hexdigest()[:32]
 
 
 class ReminderService:
-    def __init__(self, store: DomainStore | PostgresDomainStore, outbox: Outbox, channel: Any | None = None) -> None:
+    def __init__(self, store: DomainStore | PostgresDomainStore, outbox: Outbox | PostgresOutbox,
+                 channel: Any | None = None) -> None:
         self.store, self.outbox, self.channel = store, outbox, channel
 
     def _claim(self, key: str, user_id: str, child_id: str, vaccine: str, due: str, offset: int) -> bool:
@@ -65,8 +71,12 @@ class ReminderService:
     async def sweep(self, today: date | None = None) -> dict[str, Any]:
         today = today or date.today()
         groups: dict[tuple[str, str, str], list[dict[str, Any]]] = defaultdict(list)
-        for r in self.due(today):
-            if self._claim(r["key"], r["user_id"], r["child_id"], r["vaccine"], r["due_date"], r["offset"]):
+        for r in await asyncio.to_thread(self.due, today):
+            # leave unsendable doses unclaimed, so they go out once a template is configured
+            if r["channel"] == "whatsapp" and self.channel is not None and not self.channel.can_send_reminders():
+                continue
+            if await asyncio.to_thread(self._claim, r["key"], r["user_id"], r["child_id"], r["vaccine"], r["due_date"],
+                                       r["offset"]):
                 groups[(r["user_id"], r["child_id"], r["due_date"])].append(r)
         sent: list[str] = []
         for (_user, _child, due), doses in groups.items():
@@ -81,9 +91,11 @@ class ReminderService:
                 body = (f"Reminder: {first['child']}'s {names} {'is' if len(doses) == 1 else 'are'} due {when} ({due}). "
                         f"Keep the vaccination card ready. Reply 'book vaccination' to schedule a home or clinic visit.")
                 kind = f"reminder_{first['offset']}d"
+            key = f"reminder:{first['key']}"
             if first["channel"] == "whatsapp" and self.channel is not None:
-                sent.append(await self.channel.send_text(first["phone"], first["user_id"], body, kind=kind))
+                sent.append(await self.channel.send_reminder(first["phone"], first["user_id"], body, kind=kind, dedupe_key=key))
             else:
-                sent.append(self.outbox.record(channel=first["channel"], recipient=first["phone"], user_id=first["user_id"],
-                                               kind=kind, body=body, payload={}, status="simulated"))
+                sent.append(await store_call(self.outbox.record, channel=first["channel"], recipient=first["phone"],
+                                             user_id=first["user_id"], kind=kind, body=body, payload={},
+                                             status="simulated", dedupe_key=key))
         return {"date": today.isoformat(), "messages": len(sent), "doses": sum(len(v) for v in groups.values()), "outbox_ids": sent}

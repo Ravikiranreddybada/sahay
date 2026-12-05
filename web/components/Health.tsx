@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { Download, Erase } from "./Icons";
 import { Stamp } from "./Stamp";
-import { delJSON, getJSON } from "@/lib/api";
+import { delJSON, getJSON, postForm, postJSON, ReauthRequiredError } from "@/lib/api";
 import { persona } from "@/lib/personas";
 
 type Member = { member: string; relation: string; consent?: "active" | "expired" | "none"; consent_scopes?: string[]; consent_expires?: string };
@@ -12,8 +12,11 @@ type Inter = { between: string[]; products: string[]; severity: "major" | "moder
 type Point = { date: string; value: number; unit: string; lab: string; flag: string; reported_as?: string; conversion?: string };
 type Trend = { analyte: string; unit: string; points: Point[]; reference_range: string | null; direction?: string; change?: string; steady_rise?: boolean; latest_flag: string | null; labs: string[] };
 type Err = { error: string };
+type IntakeDraft = { id: string; filename: string; text: string; status: "draft" | "confirmed"; notice?: string };
+type Coverage = "known_interaction" | "known_none" | "unknown";
+type Erasure = { threads_erased: number; traces_erased: number; complete: boolean; retry_queued: boolean; stores: { store: string; status: "erased" | "retained" | "failed" }[] };
 type Overview = {
-  medications: ({ member: string; medications: Med[]; stopped: string[]; duplicates: Dup[]; interactions: Inter[]; note: string } | Err);
+  medications: ({ member: string; medications: Med[]; stopped: string[]; duplicates: Dup[]; interactions: Inter[]; note: string; interaction_coverage: Coverage; coverage_note?: string; unchecked_medicines?: string[] } | Err);
   labs: ({ trends: Trend[]; note?: string } | Err);
   brief: ({ appointment: { doctor: string; specialty: string; time: string; mode: string } | null; questions: string[] } | Err);
 };
@@ -29,12 +32,15 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
   const [err, setErr] = useState<string | null>(null);
   const [rights, setRights] = useState<string | null>(null);
   const [confirmErase, setConfirmErase] = useState(false);
+  const [reauth, setReauth] = useState(false);
+  const [intake, setIntake] = useState<IntakeDraft | null>(null);
 
   useEffect(() => {
     setMember("self");
     setRights(null);
     setErr(null);
     setConfirmErase(false);
+    setReauth(false);
     getJSON<{ members: Member[] }>("v1/health/members", user).then((r) => setMembers(r.members)).catch((e) => setErr(String(e.message)));
   }, [user]);
   useEffect(() => {
@@ -54,9 +60,32 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
     setRights("Downloaded everything Sahay holds about you (right of access).");
   }
   async function erase() {
-    const r = await delJSON<{ threads_erased: number; traces_erased: number }>("v1/me/history", user);
-    setConfirmErase(false);
-    setRights(`Erased ${r.threads_erased} conversation thread(s) and ${r.traces_erased} trace(s). Orders, claims and medical records stay (legal retention).`);
+    setErr(null);
+    setReauth(false);
+    try {
+      const r = await delJSON<Erasure>("v1/me/history", user);
+      setRights(`Erased ${r.threads_erased} conversation thread(s) and ${r.traces_erased} trace(s). Orders, claims and medical records stay (legal retention).`);
+      if (!r.complete) {
+        const failed = r.stores.filter((s) => s.status === "failed").map((s) => s.store.replace(/_/g, " ")).join(", ");
+        setErr(`Not everything was erased: ${failed}. ${r.retry_queued ? "It will be retried automatically." : "Please try again."}`);
+      }
+    } catch (e) {
+      if (e instanceof ReauthRequiredError) setReauth(true);
+      else setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setConfirmErase(false);
+    }
+  }
+  async function uploadDocument(file: File | undefined) {
+    if (!file) return;
+    setErr(null); setIntake(null);
+    try { const form = new FormData(); form.set("file", file); setIntake(await postForm<IntakeDraft>("v1/health/documents/draft", form, user)); }
+    catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+  }
+  async function confirmDocument() {
+    if (!intake) return;
+    try { setIntake(await postJSON<IntakeDraft>("v1/health/documents/confirm", { document_id: intake.id }, user)); }
+    catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
   }
 
   const meds = data && !isErr(data.medications) ? data.medications : null;
@@ -117,7 +146,14 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
         </dl>
 
         {rights && <p className="notice" role="status">{rights}</p>}
+        {reauth && <p className="notice" role="alert">Please <a href="/auth/login?reauth=1">sign in again</a> to confirm it is you, then erase your history.</p>}
         {err && <div className="err" role="alert">{err}</div>}
+        <section className="block">
+          <h3 className="section-head">Add a prescription or lab PDF</h3>
+          <p className="muted small">The extraction is encrypted and shown as a draft first. It is not saved until you confirm.</p>
+          <input aria-label="Upload prescription or lab PDF" type="file" accept="application/pdf" onChange={(e) => uploadDocument(e.target.files?.[0])} />
+          {intake && <div className="notice"><p><b>{intake.filename}</b> · {intake.status}</p><pre className="small">{intake.text}</pre>{intake.status === "draft" ? <button className="btn" onClick={confirmDocument}>Save this reviewed document</button> : <p>Saved after your confirmation.</p>}</div>}
+        </section>
         {!data && !err && <p className="muted loading">Opening records…</p>}
         {blocked && (
           <section className="closed" role="alert">
@@ -165,6 +201,13 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
           <section className="block">
             <h3 className="section-head">Flags from the medicine database</h3>
             {!meds.duplicates.length && !meds.interactions.length && <p className="muted">None recorded. That is not a safety verdict.</p>}
+            {meds.coverage_note && (
+              <p className="notice" role="status">
+                <b>Interaction coverage unknown.</b> {meds.coverage_note}
+                {!!meds.unchecked_medicines?.length && <> Not checked: {meds.unchecked_medicines.join(", ")}.</>}
+              </p>
+            )}
+            {meds.interaction_coverage === "known_none" && <p className="muted">Every pair on this list is recorded as having no known interaction. That is not a safety verdict.</p>}
             <ul className="flags">
               {meds.interactions.map((i) => (
                 <li key={i.between.join()} className={`flagrow ${i.severity}`}>

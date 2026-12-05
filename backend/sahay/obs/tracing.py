@@ -22,6 +22,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Iterator
 
+from ..store.sql import store_call
+
 _current_trace: contextvars.ContextVar["Trace | None"] = contextvars.ContextVar("trace", default=None)
 _current_span: contextvars.ContextVar["Span | None"] = contextvars.ContextVar("span", default=None)
 
@@ -243,13 +245,8 @@ class TraceStore:
             self._db.commit()
 
 
-async def trace_call(method: Any, *args: Any, **kwargs: Any) -> Any:
-    """Bridge the synchronous local store and asynchronous Postgres store."""
-    import inspect
-
-    if inspect.iscoroutinefunction(method):
-        return await method(*args, **kwargs)
-    return await asyncio.to_thread(method, *args, **kwargs)
+# Bridge the synchronous local stores and the asynchronous Postgres stores.
+trace_call = store_call
 
 
 class AsyncPostgresTraceStore:
@@ -322,6 +319,8 @@ class AsyncPostgresTraceStore:
             TRACE_QUEUE_DROPPED.inc()
             self._queue.put_nowait(trace)
 
+    cursor = staticmethod(TraceStore.cursor)
+
     async def list(self, limit: int = 50, *, before: str | None = None, user_id: str | None = None) -> list[dict[str, Any]]:
         await self.flush()
         cursor = _decode_cursor(before) if before else None
@@ -342,27 +341,32 @@ class AsyncPostgresTraceStore:
         return [dict(zip(keys, row)) for row in rows]
 
     async def get(self, trace_id: str) -> dict[str, Any] | None:
+        await self.flush()  # read your own queued writes
         async with self.pool.connection() as conn:
             cur = await conn.execute("SELECT body FROM traces WHERE trace_id=%s", (trace_id,))
             row = await cur.fetchone()
             return row[0] if row else None
 
     async def owner(self, trace_id: str) -> str | None:
+        await self.flush()  # read your own queued writes
         async with self.pool.connection() as conn:
             cur = await conn.execute("SELECT user_id FROM traces WHERE trace_id=%s", (trace_id,))
             row = await cur.fetchone()
             return row[0] if row else None
 
     async def threads_of(self, user_id: str) -> list[str]:
+        await self.flush()  # read your own queued writes
         async with self.pool.connection() as conn:
             cur = await conn.execute("SELECT DISTINCT thread_id FROM traces WHERE user_id=%s", (user_id,))
             return [row[0] for row in await cur.fetchall()]
 
     async def delete_user(self, user_id: str) -> int:
+        await self.flush()  # a queued trace written after the delete would survive erasure
         async with self.pool.connection() as conn:
             cur = await conn.execute("DELETE FROM traces WHERE user_id=%s", (user_id,))
             return cur.rowcount
 
     async def add_feedback(self, trace_id: str, rating: int, comment: str | None) -> None:
+        await self.flush()  # read your own queued writes
         async with self.pool.connection() as conn:
             await conn.execute("INSERT INTO feedback (trace_id, rating, comment) VALUES (%s,%s,%s)", (trace_id, rating, comment))
