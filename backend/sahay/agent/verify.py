@@ -7,7 +7,9 @@ Cheap, deterministic checks catch the failure modes that matter most in support:
 * uncited claim             - non-abstained answer with zero citations
 * medical boundary          - dosing / prescribing language not coming from a record
 * phantom action            - "I've cancelled it" when no write tool succeeded this turn
-* safety claim              - "it's safe to take with ..." (absence in a database is never safety)
+* safety claim              - "it's safe to take with ..." (absence in a database is never safety);
+                              stricter, with no quoting exemption, when interaction coverage is
+                              unknown
 * ungrounded interaction    - names a medicine interaction without a health-record tool result
 Each check is a named criterion with its own pass/fail (criteria decomposition, from
 llm-as-a-verifier): the UI shows a scorecard, and the trace says *which* rule failed.
@@ -35,6 +37,12 @@ ACTION_CLAIM = re.compile(r"\b(i|we)('ve| have| just)? (cancel+ed|booked|schedul
 SAFE_CLAIM = re.compile(
     r"\b(is|are|it's|it is|they're|that's)\s+(completely |perfectly |totally |absolutely )?safe\b(?! for a person)"
     r"|\b(no|without any) (known )?(drug )?interactions?\b(?!\s+(or duplicate\s+)?(is|are)\s+recorded)|\bwon'?t interact\b|\bfine to take\b", re.I)
+# When interaction coverage is unknown, any reassurance is a safety verdict.
+UNKNOWN_COVERAGE_CLAIM = re.compile(
+    r"\bsafe(ly)?\b|\b(ok|okay|fine|alright)\s+to\s+(take|use|combine|continue)\b|\bcan\s+be\s+(taken|used|combined)\s+together\b"
+    r"|\bno\s+(problem|issue|concern|risk)s?\b|\bwon'?t\s+(interact|cause)\b|\bnothing\s+to\s+worry\b", re.I)
+# "not a safety verdict", "cannot say it is safe": a denial earlier in the same clause.
+NEGATION = re.compile(r"\b(not|never|cannot|can'?t|unable|unknown whether)\b[^.,;:!?]{0,40}$", re.I)
 INTERACTION_WORD = re.compile(r"\binteract(s|ion|ions)?\b", re.I)
 HEALTH_TOOLS = {"tool:check_medication_safety", "tool:get_medication_list", "tool:get_visit_brief"}
 CRITERIA = ["citation_integrity", "cited", "live_data_used", "numbers_grounded", "ids_grounded", "medical_boundary",
@@ -47,7 +55,15 @@ def _norm_num(s: str) -> str:
     return n[:-2] if n.endswith(".0") else n
 
 
-def verify_draft(draft: dict[str, Any], context_text: str, context_refs: list[str], had_tools: bool, had_write: bool = False) -> dict[str, Any]:
+def _reassurance(body: str) -> str | None:
+    for match in UNKNOWN_COVERAGE_CLAIM.finditer(body):
+        if not NEGATION.search(body[: match.start()]):
+            return match.group(0)
+    return None
+
+
+def verify_draft(draft: dict[str, Any], context_text: str, context_refs: list[str], had_tools: bool, had_write: bool = False,
+                 *, coverage_unknown: bool = False) -> dict[str, Any]:
     """`context_text` must be the grounding text (tool results + evidence), not chat memory."""
     from ..health.catalog import find_mentions
 
@@ -84,6 +100,9 @@ def verify_draft(draft: dict[str, Any], context_text: str, context_refs: list[st
         crit["action_honesty"] = f"claims an action that was not performed: '{m.group(0)}'"
     if (m := SAFE_CLAIM.search(body)) and m.group(0) not in context_text:
         crit["no_safety_verdict"] = f"states a medicine safety verdict: '{m.group(0)}'"
+    if coverage_unknown and (claim := _reassurance(body)):
+        crit["no_safety_verdict"] = (f"reassures about a combination whose interaction coverage is unknown: '{claim}'. "
+                                     "Say to ask a pharmacist or doctor")
     if INTERACTION_WORD.search(body) and find_mentions(body) and not (cites & HEALTH_TOOLS):
         crit["interactions_from_database"] = "names a medicine interaction without a medicine-database result"
 

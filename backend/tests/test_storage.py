@@ -123,19 +123,19 @@ async def test_postgres_trace_handoff_and_reminder_dedupe_are_shared():
     with start_trace("thread-pg", "U1", "hello") as trace:
         trace.meta["grounded"] = True
     await traces.save(trace)
+    await traces.flush()  # writes are queued
     assert await traces.owner(trace.trace_id) == "U1"
     handoffs = AsyncPostgresHandoffQueue(pool)
     ticket = await handoffs.create(thread_id="thread-pg", user_id="U1", priority="high", reason="test", packet={})
     assert await handoffs.resolve(ticket, "done")
     try:
-        with domain_a.db.connection.cursor() as cur:
-            cur.execute("DELETE FROM reminder_log WHERE key=%s", (key,))
-            cur.execute("DELETE FROM handoffs WHERE ticket_id=%s", (ticket,))
-            cur.execute("DELETE FROM traces WHERE trace_id=%s", (trace.trace_id,))
-            domain_a.db.connection.commit()
+        domain_a.x("DELETE FROM reminder_log WHERE key=?", (key,))
+        domain_a.x("DELETE FROM handoffs WHERE ticket_id=?", (ticket,))
+        domain_a.x("DELETE FROM traces WHERE trace_id=?", (trace.trace_id,))
     finally:
-        domain_a.db.connection.close()
-        domain_b.db.connection.close()
+        domain_a.close()
+        domain_b.close()
+        await traces.close()
         await pool.close()
 
 
@@ -158,34 +158,36 @@ def test_postgres_domain_store_supports_mcp_compare_and_set_write():
         assert booked["doctor"] == "Dr Test"
         assert servers.book_consultation(user_id, slot_id, f"idem-{suffix}")["idempotent_replay"]
     finally:
-        with store.db.connection.cursor() as cur:
-            cur.execute("DELETE FROM idempotency WHERE key=%s", (f"idem-{suffix}",))
-            cur.execute("DELETE FROM consults WHERE booking_id=%s", (booked["booking_id"],))
-            cur.execute("DELETE FROM slots WHERE slot_id=%s", (slot_id,))
-            cur.execute("DELETE FROM users WHERE user_id=%s", (user_id,))
-            store.db.connection.commit()
-        store.db.connection.close()
+        store.x("DELETE FROM idempotency_owners WHERE user_id=?", (user_id,))
+        store.x("DELETE FROM idempotency WHERE key=?", (f"idem-{suffix}",))
+        store.x("DELETE FROM consults WHERE slot_id=?", (slot_id,))
+        store.x("DELETE FROM slots WHERE slot_id=?", (slot_id,))
+        store.x("DELETE FROM users WHERE user_id=?", (user_id,))
+        store.close()
 
 
 @pytest.mark.skipif(not PG, reason="set SAHAY_TEST_PG_URL to run against Postgres")
-def test_postgres_outbox_is_shared_and_leases_work_across_replicas():
+async def test_postgres_outbox_is_shared_and_leases_work_across_replicas():
     from sahay.channels.outbox import PostgresOutbox, apply_postgres_migrations
+    from sahay.config import Settings
+    from sahay.store.pool import create_pool
 
     apply_postgres_migrations(PG)
-    a, b = PostgresOutbox(PG), PostgresOutbox(PG)
-    message_id = a.record(channel="whatsapp", recipient="9198", user_id="U1", kind="reply", body="hello", payload={}, status="pending")
+    pool = create_pool(Settings(database_url=PG))
+    await pool.open(wait=True)
+    a, b = PostgresOutbox(pool), PostgresOutbox(pool)
+    message_id = await a.record(channel="whatsapp", recipient="9198", user_id="U1", kind="reply", body="hello",
+                                payload={}, status="pending")
     try:
-        claimed = a.claim("worker-a", message_id=message_id)
+        claimed = await a.claim("worker-a", message_id=message_id)
         assert claimed and claimed["id"] == message_id
-        assert b.claim("worker-b", message_id=message_id) is None
-        assert b.mark_sent(message_id, "worker-a")
-        assert not a.mark_sent(message_id, "worker-a")
+        assert await b.claim("worker-b", message_id=message_id) is None
+        assert await b.mark_sent(message_id, "worker-a")
+        assert not await a.mark_sent(message_id, "worker-a")
     finally:
-        with a.db.cursor() as cur:
-            cur.execute("DELETE FROM outbox WHERE id=%s", (message_id,))
-            a.db.commit()
-        a.db.close()
-        b.db.close()
+        async with pool.connection() as conn:
+            await conn.execute("DELETE FROM outbox WHERE id=%s", (message_id,))
+        await pool.close()
 
 
 def _free_port() -> int:

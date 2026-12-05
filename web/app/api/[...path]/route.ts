@@ -51,7 +51,8 @@ async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> })
   // Forward only the API session cookie, never unrelated browser or OIDC
   // transaction cookies. Browser JavaScript cannot read this HttpOnly value.
   const headers: Record<string, string> = { "content-type": req.headers.get("content-type") ?? "application/json" };
-  for (const h of ["authorization", "x-request-id"]) {
+  // x-forwarded-for: the API believes it only if this server is in its trusted proxy range.
+  for (const h of ["authorization", "x-request-id", "x-forwarded-for"]) {
     const v = req.headers.get(h);
     if (v) headers[h] = v;
   }
@@ -83,7 +84,11 @@ async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> })
       headers: {
         "content-type": res.headers.get("content-type") ?? "application/json",
         "cache-control": "no-cache",
-        ...(res.headers.get("retry-after") ? { "retry-after": res.headers.get("retry-after")! } : {}),
+        ...Object.fromEntries(
+          ["retry-after", "x-next-cursor", "x-reauth-required"]
+            .filter((name) => res.headers.get(name))
+            .map((name) => [name, res.headers.get(name)!]),
+        ),
       },
     });
     if (rotated) {

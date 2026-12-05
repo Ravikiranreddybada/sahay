@@ -17,21 +17,37 @@ Auth: `Authorization: Bearer <token>`. **member** tokens carry the user id (the 
 | GET | `/v1/traces?limit=` | ops | — | Recent traces (summary rows) |
 | GET | `/v1/traces/{trace_id}` | ops, or member for own turn | — | Full span tree |
 | GET | `/v1/traces/{trace_id}/otlp` | ops, or member for own turn | — | The trace as OTLP/JSON (GenAI conventions, privacy allow-list) |
+| GET | `/v1/traces/{trace_id}/cost` | ops, or member for own turn | — | Estimated token-price cost and cache-hit mix |
 | GET | `/v1/safety/rules` | ops | — | Threat rule pack: ids, OWASP category, weights, examples |
 | GET | `/v1/health/members` | member | — | Self + family on the account, with consent status, scopes, expiry |
 | GET | `/v1/health/overview?member=` | member | `member`: father / mother / first name | Medicines (molecules, duplicates, interactions), lab trends, visit brief — same MCP tools and consent checks as chat |
-| GET | `/v1/me/data` | member | — | Right of access (DPDP Act 2023): everything held about the member |
-| DELETE | `/v1/me/history` | member | — | Right to erasure for conversation data: checkpoints, traces, feedback |
-| GET | `/v1/handoffs` | ops | — | Handoff tickets, open first |
+| POST | `/v1/health/documents/draft` | member | PDF multipart file | Encrypted extracted draft; no health record write |
+| POST | `/v1/health/documents/confirm` | member | `{document_id}` | Explicitly saves that member's draft |
+| GET | `/v1/me/data` | member | — | Right of access (DPDP Act 2023): the account's records, plus `stores` (every registered store), `complete` and `failed_stores` |
+| DELETE | `/v1/me/history` | member, **recent sign-in** | — | Right to erasure for conversation data across every registered store: `{complete, retry_queued, stores[]}` with each store `erased`, `retained` (with the reason) or `failed` |
+| GET | `/v1/me/disclaimer` | member | — | `{required, accepted, …}` and the current wording version |
+| POST | `/v1/me/disclaimer` | member | `{version}` | Records acceptance; 409 if the wording changed |
+| GET | `/v1/consents` | member | — | Family consents this account holds, and their receipts |
+| POST | `/v1/consents/requests` | member | `{member_id, scopes[], duration_days}` | Sends a code to the family member's registered phone |
+| POST | `/v1/consents/requests/{request_id}/verify` | member | `{code}` | Creates the consent and its receipt |
+| POST | `/v1/consents/{consent_id}/revoke` | member | — | The account holder stops their own access |
+| POST | `/v1/consent-revocations` | — (per-address limit) | `{receipt_id}` | Family member starts a withdrawal; a code goes to the registered phone. The answer does not reveal whether the receipt exists |
+| POST | `/v1/consent-revocations/{request_id}/verify` | — (per-address limit) | `{code}` | Withdraws the consent |
+| POST | `/v1/ops/members/{member_id}/contact` | ops | `{phone}` | Registers a family member's verified phone (never the account holder's own) |
+| POST | `/v1/me/whatsapp/link-code` | member | — | `{code, send: "LINK <code>", expires_in_s}`; send it from the phone to link it |
+| GET | `/v1/me/whatsapp` | member | — | Linked numbers, masked |
+| DELETE | `/v1/me/whatsapp` | member | — | Unlinks every number |
+| GET | `/v1/handoffs?limit=&before=` | ops | — | Handoff tickets, open first |
 | POST | `/v1/handoffs/{ticket_id}/resolve` | ops | `{note?}` | Resolves an open ticket |
 | GET | `/v1/evals/latest?set=golden\|heldout` | ops | — | Latest eval report |
 | GET | `/v1/kb` | ops | — | Indexed docs, versions, stale flags, scheduled versions |
 | POST | `/v1/kb/reindex` | ops | — | Incremental re-index stats |
-| GET/POST | `/v1/channels/whatsapp/webhook` | Meta signature | Cloud API payload | Verify handshake / accept messages |
-| POST | `/v1/channels/whatsapp/simulate` | ops | `{phone, text}` | Runs one inbound message synchronously |
-| GET | `/v1/channels/outbox` | ops | — | Sent / simulated / failed outbound messages |
+| GET/POST | `/v1/channels/whatsapp/webhook` | Meta signature (per-address limit) | Cloud API payload | Verify handshake / accept messages |
+| POST | `/v1/channels/whatsapp/simulate` | ops, **dev only** (404 otherwise) | `{phone, text}` | Runs one inbound message synchronously |
+| GET | `/v1/channels/outbox?limit=&before=` | ops | — | Outbound messages: `pending`, `retry`, `sent`, `simulated`, `dead` |
+| GET | `/v1/channels/outbox/dead?limit=&before=` | ops | — | Messages that exhausted their delivery attempts |
 | GET | `/v1/reminders/due` | ops | — | Reminders a sweep would send now |
-| POST | `/v1/reminders/run` | ops | — | Runs the sweep (exactly-once) |
+| POST | `/v1/reminders/run` | ops | — | Runs the sweep (each dose reminder is queued once; delivery is at-least-once) |
 | GET | `/v1/meta` | — | — | Engine mode, models, versions, tools, breakers, storage backends |
 | GET | `/healthz`, `/readyz` | — | — | Liveness / readiness |
 | GET | `/metrics` | — (bind internally) | — | Prometheus |
@@ -40,7 +56,7 @@ Auth: `Authorization: Bearer <token>`. **member** tokens carry the user id (the 
 ```json
 {
   "thread_id": "t-…", "trace_id": "…",
-  "status": "answered | needs_confirmation | escalated",
+  "status": "answered | needs_confirmation | escalated | busy | consent_required",
   "answer": "Order ORD-1042 … [tool:get_order_status]",
   "intent": "order_status", "confidence": 0.86,
   "citations": ["tool:get_order_status", "medicine_delivery#delivery-times"],
@@ -50,4 +66,15 @@ Auth: `Authorization: Bearer <token>`. **member** tokens carry the user id (the 
   "totals": {"latency_ms": 41.2, "tokens_in": 1830, "tokens_out": 96, "cost_usd": 0.0, "llm_calls": 3, "tool_calls": 1}
 }
 ```
-Errors: `401` no/invalid session; `403` wrong role; `429` with `Retry-After` when rate-limited; `422` on invalid body. A failure inside the graph is **not** an HTTP error: it returns `status: escalated`, `intent: system_error` and a handoff ticket (ADR-0015).
+`consent_required` is returned only while the `disclaimer_gate` flag is on and the member has not accepted the current notice. Emergency messages are never gated.
+
+Errors: `401` no/invalid session; `403` wrong role, or a sign-in older than `SAHAY_REAUTH_MAX_AGE_S` on an irreversible action (header `X-Reauth-Required: 1`; OIDC access tokens must carry `auth_time`); `429` with `Retry-After` when rate-limited; `422` on invalid body or cursor. A failure inside the graph is **not** an HTTP error: it returns `status: escalated`, `intent: system_error` and a handoff ticket (ADR-0015).
+
+## Paging
+List routes with `before=` return a plain array. When there is another page, the `X-Next-Cursor` response header holds the value to pass as `before`. `limit` is clamped to 1–200.
+
+## Per-address limits
+Routes that need no sign-in are limited per client address (`SAHAY_IP_RATE_LIMIT_PER_MIN`, webhook: `SAHAY_WEBHOOK_IP_RATE_LIMIT_PER_MIN`). `X-Forwarded-For` is believed only when the direct peer is inside `SAHAY_TRUSTED_PROXY_CIDRS`.
+
+## Interaction coverage
+Medicine tool results carry `interaction_coverage`. `coverage_note` and `unchecked_medicines` appear when part of the check is unknown. A pair the source does not list is **unknown**, never "no interaction".

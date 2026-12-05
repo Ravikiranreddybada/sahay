@@ -20,9 +20,12 @@ class VLLMAdapter:
 
     async def generate(self, *, model: str, system: str, messages: list[dict[str, Any]],
                        tools: list[ToolSpec] | None = None, tool_choice: dict[str, Any] | None = None,
-                       max_tokens: int = 1024, task: str = "chat", hints: dict[str, Any] | None = None) -> LLMResponse:
+                       max_tokens: int = 1024, task: str = "chat", hints: dict[str, Any] | None = None,
+                       temperature: float | None = None) -> LLMResponse:
         chat = [{"role": "system", "content": system}, *messages]
         body: dict[str, Any] = {"model": model, "messages": chat, "max_tokens": max_tokens}
+        if temperature is not None:
+            body["temperature"] = temperature
         if tools:
             body["tools"] = [{"type": "function", "function": {"name": t.name, "description": t.description,
                                                                    "parameters": t.input_schema}} for t in tools]

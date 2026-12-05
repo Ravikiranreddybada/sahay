@@ -8,6 +8,8 @@ from typing import Type
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from .store.cursor import CursorError
+
 log = logging.getLogger("sahay.api")
 
 
@@ -53,6 +55,11 @@ async def _unknown_error(_request: Request, exc: Exception) -> JSONResponse:
     return JSONResponse({"detail": "Internal server error."}, status_code=500)
 
 
+async def _cursor_error(_request: Request, _exc: Exception) -> JSONResponse:
+    return JSONResponse({"detail": "Invalid pagination cursor."}, status_code=422)
+
+
 def install_error_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(CursorError, _cursor_error)
     app.add_exception_handler(SahayError, _sahay_error)
     app.add_exception_handler(Exception, _unknown_error)

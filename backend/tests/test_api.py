@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import json
+import re
 import tempfile
 
 import pytest
@@ -130,7 +131,8 @@ def test_whatsapp_webhook_signature_and_flow(client):
     confirms = [o for o in out if o["recipient"] == "919800000001" and o["kind"] == "confirm"]
     assert len(confirms) == 1  # deduped
 
-    raw, hdr = _signed(_wa("wamid.3", "919800000001", button="confirm_yes"))
+    nonce = re.search(r"reply YES (\d{6})", confirms[0]["body"]).group(1)
+    raw, hdr = _signed(_wa("wamid.3", "919800000001", button=f"confirm_yes:{nonce}"))
     client.post("/v1/channels/whatsapp/webhook", content=raw, headers=hdr)
     reply = client.get("/v1/channels/outbox", headers=ops).json()[0]
     assert reply["kind"] == "reply" and "cancelled" in reply["body"] and "[tool:" not in reply["body"]

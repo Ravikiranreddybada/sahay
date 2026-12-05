@@ -38,9 +38,29 @@ CREATE INDEX ON kb_chunks USING gin (to_tsvector('english', heading_path || ' ' 
 tool error rates); source for mining new eval cases from 👎 feedback.
 
 ## Retention summary
-| Data | Hot | Cold | Deletion |
-|---|---|---|---|
-| Checkpoints | 30 d | — | partition drop |
-| Traces | 7 d (sampled 10 % + all errors/👎/abstains) | 90 d S3 | lifecycle rule |
-| Tickets | 1 y | — | job |
-| Raw PII | never stored | — | redacted at ingress |
+
+What is built (`backend/sahay/store/retention.py`): a batched delete job, **off** unless the
+`retention` flag is on. Periods are `SAHAY_RETENTION_*_DAYS` settings; the defaults are
+engineering choices, not legal requirements.
+
+| Data | Default | Kept regardless |
+|---|---|---|
+| Traces | 30 d (their feedback goes with them) | — |
+| Feedback | 90 d at most | — |
+| Handoff tickets | 30 d | open tickets |
+| Outbox | 30 d | unsent rows |
+| Inbound message ids / intake jobs | 7 d | unfinished jobs |
+| Idempotency results | 7 d | — |
+| Reminder log | 90 d | rows for doses still pending |
+| Access audit | 365 d | — |
+| Raw PII | never stored (redacted at ingress) | — |
+
+Not built: time-based expiry of conversation checkpoints (they are removed only by an erasure
+request), and the partition-drop, trace sampling and S3 cold tier in the design above.
+
+## Document intake
+
+Uploaded PDFs are size- and type-limited, encrypted at rest using a per-user derived key, and
+stored as extraction drafts. A draft is displayed to its signed-in owner first; only the explicit
+document-confirm endpoint marks it saved. Extracted text is always carried to prompts as
+untrusted data, never as instructions.

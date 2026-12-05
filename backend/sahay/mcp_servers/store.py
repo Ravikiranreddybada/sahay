@@ -3,10 +3,13 @@ microservices). SQLite in dev; each server would own its own Postgres schema in 
 
 from __future__ import annotations
 
+import asyncio
+import concurrent.futures
 import json
 import sqlite3
 import threading
-from datetime import date, datetime, timedelta
+from collections.abc import Awaitable, Callable
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -47,21 +50,50 @@ CREATE INDEX IF NOT EXISTS vaccine_doses_child_date_idx ON vaccine_doses(child_i
 CREATE INDEX IF NOT EXISTS medications_member_date_idx ON medications(member_id, started_on);
 CREATE INDEX IF NOT EXISTS lab_results_member_date_idx ON lab_results(member_id, collected_on);
 CREATE INDEX IF NOT EXISTS appointments_member_date_idx ON appointments(member_id, time);
+-- append-only access audit (migration 013); no health values, only identifiers and outcomes
+CREATE TABLE IF NOT EXISTS access_audit (event_id TEXT PRIMARY KEY, occurred_at TEXT NOT NULL, actor_id TEXT NOT NULL, subject_id TEXT, action TEXT NOT NULL, scope TEXT, outcome TEXT NOT NULL, reason TEXT);
+CREATE TABLE IF NOT EXISTS access_audit_maintenance (active INTEGER NOT NULL);
+CREATE TRIGGER IF NOT EXISTS access_audit_no_update BEFORE UPDATE ON access_audit
+  WHEN NOT EXISTS (SELECT 1 FROM access_audit_maintenance) BEGIN SELECT RAISE(ABORT, 'access_audit is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS access_audit_no_delete BEFORE DELETE ON access_audit
+  WHEN NOT EXISTS (SELECT 1 FROM access_audit_maintenance) BEGIN SELECT RAISE(ABORT, 'access_audit is append-only'); END;
+CREATE INDEX IF NOT EXISTS access_audit_actor_idx ON access_audit(actor_id, occurred_at);
+-- consent grants (migration 014)
+CREATE TABLE IF NOT EXISTS member_contacts (member_id TEXT PRIMARY KEY, phone TEXT NOT NULL, verified_by TEXT NOT NULL, verified_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS consent_requests (request_id TEXT PRIMARY KEY, action TEXT NOT NULL, member_id TEXT NOT NULL, grantee_user_id TEXT NOT NULL, consent_id TEXT, scopes TEXT, duration_days INTEGER, otp_hash TEXT NOT NULL, status TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, expires_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS consent_receipts (receipt_id TEXT PRIMARY KEY, consent_id TEXT NOT NULL, member_id TEXT NOT NULL, grantee_user_id TEXT NOT NULL, action TEXT NOT NULL, scopes TEXT, wording_version TEXT NOT NULL, channel TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS consent_receipts_grantee_idx ON consent_receipts(grantee_user_id, created_at);
+CREATE INDEX IF NOT EXISTS consent_requests_member_idx ON consent_requests(member_id, created_at);
+-- disclaimer acceptance (migration 018)
+CREATE TABLE IF NOT EXISTS disclaimer_acceptances (user_id TEXT NOT NULL, wording_version TEXT NOT NULL, accepted_at TEXT NOT NULL, PRIMARY KEY (user_id, wording_version));
+-- WhatsApp number ownership and write confirmation (migration 019)
+CREATE TABLE IF NOT EXISTS whatsapp_links (phone TEXT PRIMARY KEY, user_id TEXT NOT NULL, verified_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS whatsapp_links_user_idx ON whatsapp_links(user_id);
+CREATE TABLE IF NOT EXISTS whatsapp_link_codes (user_id TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS whatsapp_confirm_nonces (user_id TEXT NOT NULL, thread_id TEXT NOT NULL, nonce_hash TEXT NOT NULL, action_hash TEXT NOT NULL, expires_at TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, thread_id));
+-- erasure bookkeeping (migration 020)
+CREATE TABLE IF NOT EXISTS idempotency_owners (key TEXT PRIMARY KEY, user_id TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idempotency_owners_user_idx ON idempotency_owners(user_id);
+CREATE TABLE IF NOT EXISTS erasure_requests (user_id TEXT PRIMARY KEY, pending TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, requested_at TEXT NOT NULL, next_attempt_at TEXT NOT NULL);
 """
 # Bump when the schema or seed shape changes; a dev DB from an older shape is rebuilt.
-SCHEMA_VERSION = "5"
+SCHEMA_VERSION = "6"
 
 
 class DomainRepository(Protocol):
-    """Operations the MCP tools require from a domain persistence adapter."""
+    """Operations the MCP tools require from a domain persistence adapter.
+
+    The methods are synchronous: MCP runs sync tools on worker threads. Code already on the
+    event loop must call them through ``asyncio.to_thread``.
+    """
 
     def q(self, sql: str, args: tuple[Any, ...] = ()) -> list[dict[str, Any]]: ...
 
-    def x(self, sql: str, args: tuple[Any, ...] = ()) -> None: ...
+    def x(self, sql: str, args: tuple[Any, ...] = ()) -> int: ...
 
     def idem_get(self, key: str) -> dict[str, Any] | None: ...
 
-    def idem_put(self, key: str, result: dict[str, Any]) -> None: ...
+    def idem_put(self, key: str, result: dict[str, Any], user_id: str | None = None) -> None: ...
 
     def claim_reminder(self, key: str, user_id: str, child_id: str, vaccine: str, due: str, offset: int) -> bool: ...
 
@@ -94,10 +126,12 @@ class DomainStore:
         with self._lock:
             return [dict(r) for r in self.db.execute(sql, args).fetchall()]
 
-    def x(self, sql: str, args: tuple[Any, ...] = ()) -> None:
+    def x(self, sql: str, args: tuple[Any, ...] = ()) -> int:
+        """Run one write and report how many rows it changed (compare-and-set callers need it)."""
         with self._lock:
-            self.db.execute(sql, args)
+            cur = self.db.execute(sql, args)
             self.db.commit()
+            return cur.rowcount
 
     # Idempotency: a retried write (network blip, user double-tap, LLM re-plans the same call)
     # returns the first result instead of booking twice.
@@ -105,8 +139,10 @@ class DomainStore:
         rows = self.q("SELECT result FROM idempotency WHERE key=?", (key,))
         return json.loads(rows[0]["result"]) if rows else None
 
-    def idem_put(self, key: str, result: dict[str, Any]) -> None:
+    def idem_put(self, key: str, result: dict[str, Any], user_id: str | None = None) -> None:
         self.x("INSERT OR IGNORE INTO idempotency VALUES (?,?,?)", (key, json.dumps(result), datetime.now().isoformat()))
+        if user_id is not None:  # lets erasure find the stored result again
+            self.x("INSERT OR IGNORE INTO idempotency_owners VALUES (?,?)", (key, user_id))
 
     def claim_reminder(self, key: str, user_id: str, child_id: str, vaccine: str, due: str, offset: int) -> bool:
         """Atomically reserve a reminder before delivery (safe across API replicas)."""
@@ -128,58 +164,126 @@ class DomainStore:
 
         seed(self)
 
-class _PostgresConnection:
-    """Small DB-API compatibility shim for legacy MCP tool SQL (`?` placeholders)."""
+def _plain(value: Any) -> Any:
+    """Typed date columns (migration 012) come back as objects; the tools and SQLite use ISO text."""
+    return value.isoformat() if isinstance(value, (date, datetime)) else value
 
-    def __init__(self, connection: Any) -> None:
-        self.connection = connection
+
+class PostgresDomainStore:
+    """Production domain persistence on the async pool. Schema is managed by migrations.
+
+    MCP tools are synchronous and run on worker threads, so each call hands a coroutine to
+    the event loop that owns the pool and waits for it. ``bind`` attaches the process pool;
+    a standalone MCP server or a script that never binds gets a private loop thread and its
+    own pool on first use.
+    """
+
+    def __init__(self, database_url: str, *, timeout_s: float = 30.0) -> None:
+        self.database_url = database_url
+        self.timeout_s = timeout_s
+        self._pool: Any | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._owned_thread: threading.Thread | None = None
+        self._start_guard = threading.Condition()
+
+    def bind(self, pool: Any, loop: asyncio.AbstractEventLoop) -> None:
+        self._pool, self._loop = pool, loop
+
+    def _start_owned_pool(self) -> None:
+        from ..config import get_settings
+        from ..store.pool import create_pool
+
+        loop = asyncio.new_event_loop()
+        thread = threading.Thread(target=loop.run_forever, name="sahay-domain-pool", daemon=True)
+        thread.start()
+
+        async def open_pool() -> Any:
+            pool = create_pool(get_settings().model_copy(update={"database_url": self.database_url}))
+            await pool.open(wait=True, timeout=self.timeout_s)
+            return pool
+
+        try:
+            pool = asyncio.run_coroutine_threadsafe(open_pool(), loop).result(self.timeout_s + 5)
+        except BaseException:
+            loop.call_soon_threadsafe(loop.stop)
+            thread.join(5)
+            loop.close()
+            raise
+        self._pool, self._loop, self._owned_thread = pool, loop, thread
+
+    def close(self) -> None:
+        """Close the private pool, if this store created one. A bound pool belongs to its owner."""
+        if self._owned_thread is None or self._loop is None or self._pool is None:
+            return
+        asyncio.run_coroutine_threadsafe(self._pool.close(), self._loop).result(self.timeout_s)
+        self._loop.call_soon_threadsafe(self._loop.stop)
+        self._owned_thread.join(5)
+        self._loop.close()
+        self._pool = self._loop = self._owned_thread = None
+
+    def _run(self, operation: Callable[[Any], Awaitable[Any]]) -> Any:
+        with self._start_guard:
+            if self._pool is None:
+                self._start_owned_pool()
+        pool, loop = self._pool, self._loop
+        assert loop is not None
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        if running is loop:
+            raise RuntimeError("PostgresDomainStore was called on its own event loop; use asyncio.to_thread")
+        if not loop.is_running():
+            raise RuntimeError("the event loop that owns the database pool is not running")
+
+        async def execute() -> Any:
+            async with pool.connection() as conn:  # commits on success, rolls back on error
+                return await operation(conn)
+
+        future = asyncio.run_coroutine_threadsafe(execute(), loop)
+        try:
+            return future.result(self.timeout_s)
+        except concurrent.futures.TimeoutError:
+            future.cancel()
+            raise
 
     @staticmethod
     def _sql(sql: str) -> str:
         return sql.replace("?", "%s")
 
-    def execute(self, sql: str, args: tuple[Any, ...] = ()) -> Any:
-        return self.connection.execute(self._sql(sql), args)
-
-    def commit(self) -> None:
-        self.connection.commit()
-
-
-class PostgresDomainStore:
-    """Production domain persistence. Schema is managed by migration 003, never at startup."""
-
-    def __init__(self, database_url: str) -> None:
-        import psycopg
+    def q(self, sql: str, args: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
         from psycopg.rows import dict_row
 
-        self._lock = threading.Lock()
-        self.db = _PostgresConnection(psycopg.connect(database_url, row_factory=dict_row))
+        async def read(conn: Any) -> list[dict[str, Any]]:
+            async with conn.cursor(row_factory=dict_row) as cur:
+                await cur.execute(self._sql(sql), args or None)
+                return [{key: _plain(value) for key, value in row.items()} for row in await cur.fetchall()]
 
-    def q(self, sql: str, args: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
-        with self._lock:
-            return [dict(row) for row in self.db.execute(sql, args).fetchall()]
+        return self._run(read)
 
-    def x(self, sql: str, args: tuple[Any, ...] = ()) -> None:
-        with self._lock:
-            self.db.execute(sql, args)
-            self.db.commit()
+    def x(self, sql: str, args: tuple[Any, ...] = ()) -> int:
+        async def write(conn: Any) -> int:
+            return (await conn.execute(self._sql(sql), args or None)).rowcount
+
+        return self._run(write)
 
     def idem_get(self, key: str) -> dict[str, Any] | None:
         rows = self.q("SELECT result FROM idempotency WHERE key=?", (key,))
         return json.loads(rows[0]["result"]) if rows else None
 
-    def idem_put(self, key: str, result: dict[str, Any]) -> None:
-        self.x("INSERT INTO idempotency VALUES (?,?,?) ON CONFLICT (key) DO NOTHING",
-               (key, json.dumps(result), datetime.now().isoformat()))
+    def idem_put(self, key: str, result: dict[str, Any], user_id: str | None = None) -> None:
+        async def write(conn: Any) -> None:
+            await conn.execute("INSERT INTO idempotency VALUES (%s,%s,%s) ON CONFLICT (key) DO NOTHING",
+                               (key, json.dumps(result), datetime.now().isoformat()))
+            if user_id is not None:
+                await conn.execute("INSERT INTO idempotency_owners VALUES (%s,%s) ON CONFLICT (key) DO NOTHING",
+                                   (key, user_id))
+
+        self._run(write)
 
     def claim_reminder(self, key: str, user_id: str, child_id: str, vaccine: str, due: str, offset: int) -> bool:
-        with self._lock:
-            cur = self.db.execute(
-                """INSERT INTO reminder_log VALUES (?,?,?,?,?,?,?) ON CONFLICT (key) DO NOTHING""",
-                (key, user_id, child_id, vaccine, due, offset, datetime.now().isoformat()),
-            )
-            self.db.commit()
-            return cur.rowcount == 1
+        return self.x("INSERT INTO reminder_log VALUES (?,?,?,?,?,?,?) ON CONFLICT (key) DO NOTHING",
+                      (key, user_id, child_id, vaccine, due, offset, datetime.now().isoformat())) == 1
 
     def create_consult(self, booking_id: str, user_id: str, slot_id: str) -> None:
         self.x("INSERT INTO consults VALUES (?,?,?,?)", (booking_id, user_id, slot_id, datetime.now().isoformat()))

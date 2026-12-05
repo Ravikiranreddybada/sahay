@@ -1,0 +1,62 @@
+name: cd
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_eval_gate:
+        description: Run optional evaluation gate before promotion
+        type: boolean
+        default: false
+      staging_meta_url: { required: true, type: string }
+      production_meta_url: { required: true, type: string }
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  build-and-staging:
+    uses: ./.github/workflows/build-push.yml
+    with:
+      environment: staging
+      cluster: ${{ vars.STAGING_ECS_CLUSTER }}
+      api_service: ${{ vars.STAGING_API_SERVICE }}
+      mcp_service: ${{ vars.STAGING_MCP_SERVICE }}
+      meta_url: ${{ inputs.staging_meta_url }}
+    secrets: inherit
+  smoke:
+    needs: build-and-staging
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - run: curl --fail --silent --show-error --retry 3 "${{ inputs.staging_meta_url }}/healthz"
+  eval-gate:
+    needs: smoke
+    if: inputs.run_eval_gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: { python-version: '3.12' }
+      - working-directory: backend
+        run: pip install -e '.[dev]' && python -m evals.run_evals --set golden
+  promote:
+    needs: [smoke, eval-gate]
+    if: always() && needs.smoke.result == 'success' && (needs.eval-gate.result == 'success' || needs.eval-gate.result == 'skipped')
+    uses: ./.github/workflows/build-push.yml
+    with:
+      environment: production
+      cluster: ${{ vars.PRODUCTION_ECS_CLUSTER }}
+      api_service: ${{ vars.PRODUCTION_API_SERVICE }}
+      mcp_service: ${{ vars.PRODUCTION_MCP_SERVICE }}
+      meta_url: ${{ inputs.production_meta_url }}
+    secrets: inherit
+  rollback:
+    needs: [promote]
+    if: failure()
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: aws-actions/configure-aws-credentials@0a8f1f7a3b3db62f55da8e0bf098b4a40f7d44cd
+        with: { role-to-assume: ${{ secrets.AWS_ROLE_ARN }}, aws-region: ap-south-1 }
+      - run: aws ecs update-service --cluster "${{ vars.PRODUCTION_ECS_CLUSTER }}" --service "${{ vars.PRODUCTION_API_SERVICE }}" --task-definition "$(aws ecs describe-services --cluster '${{ vars.PRODUCTION_ECS_CLUSTER }}' --services '${{ vars.PRODUCTION_API_SERVICE }}' --query 'services[0].deployments[1].taskDefinition' --output text)"

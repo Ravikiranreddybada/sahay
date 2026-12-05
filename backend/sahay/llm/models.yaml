@@ -20,4 +20,5 @@ models:
   gemini-2.5-flash: {input_usd_per_million: 0.30, output_usd_per_million: 2.50}
   gemini-2.5-pro: {input_usd_per_million: 1.25, output_usd_per_million: 10.00}
   Qwen/Qwen3-8B: {input_usd_per_million: 0.00, output_usd_per_million: 0.00}
+  Qwen/Qwen3-8B-AWQ: {input_usd_per_million: 0.00, output_usd_per_million: 0.00}
   offline: {input_usd_per_million: 0.00, output_usd_per_million: 0.00}

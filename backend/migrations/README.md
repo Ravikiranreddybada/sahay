@@ -4,10 +4,30 @@ Migration files use a numeric prefix and are applied in ascending numeric order.
 Existing gaps are intentionally retained; published migration numbers are never
 renumbered or reused.
 
-The production plan has reserved `013` for the append-only access audit
-(`013_access_audit.sql`) and `014` for consent grants (`014_consent_grants.sql`).
-Those allocations remain reserved until the corresponding work orders add the
-files. The gap from `004` through `009` has no allocation in the current plan.
+## Allocations
 
-New migrations use a number above the highest existing or reserved number, then
-update this document with the allocation.
+| Number | Content |
+|---|---|
+| `001`-`003` | outbox, observability and handoffs, domain store |
+| `004`-`009` | no allocation; the gap is intentionally retained |
+| `010`-`012` | inbound jobs, indexes, typed dates |
+| `013` | append-only access audit |
+| `014` | consent grants, receipts and member contacts |
+| `015`, `016` | trace indexes, pgvector |
+| `017` | outbox dedupe key, dead-letter and keyset indexes |
+| `018` | disclaimer acceptance |
+| `019` | WhatsApp ownership and confirmation codes |
+| `020` | erasure bookkeeping |
+
+`013` and `014` were reserved before `015` and `016` shipped. The runner applies every file
+that has not been applied yet, so a database already at `016` picks them up.
+
+New migrations use a number above the highest existing number, then update this table.
+Apply migrations (`python -m sahay.channels.migrate_outbox`) **before** rolling out code that
+needs them: without `013` every family-record read fails closed, and without `019` WhatsApp
+messages cannot be processed.
+
+A file containing `CONCURRENTLY` runs outside a transaction, one statement at a time. Keep such
+files to plain statements: whole-line comments only, and no semicolon inside a string or function
+body. A concurrent index build that fails leaves an invalid index that `IF NOT EXISTS` will skip;
+drop it before rerunning.

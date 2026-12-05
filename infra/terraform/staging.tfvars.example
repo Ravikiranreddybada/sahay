@@ -1,0 +1,11 @@
+environment                  = "staging"
+region                       = "ap-south-1"
+api_image                    = "123456789012.dkr.ecr.ap-south-1.amazonaws.com/sahay-staging-api:REPLACE_WITH_GIT_SHA"
+mcp_image                    = "123456789012.dkr.ecr.ap-south-1.amazonaws.com/sahay-staging-mcp:REPLACE_WITH_GIT_SHA"
+public_acm_certificate_arn   = "arn:aws:acm:ap-south-1:123456789012:certificate/REPLACE"
+internal_acm_certificate_arn = "arn:aws:acm:ap-south-1:123456789012:certificate/REPLACE"
+oidc_issuer                  = "https://issuer.example.com/"
+oidc_audience                = "sahay-api"
+web_origin                   = "https://staging.example.com"
+enable_second_region = false
+pgbouncer_enabled    = false

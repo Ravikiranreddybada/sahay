@@ -12,6 +12,7 @@ import asyncio
 import functools
 import json
 import logging
+import re
 import time
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
@@ -23,8 +24,10 @@ from langgraph.errors import GraphInterrupt
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
+from ..channels.ownership import action_hash
 from ..config import Settings
 from ..context.budget import assemble
+from ..health.catalog import UNKNOWN_ADVICE
 from ..llm.offline_llm import INTENT_PRIORITY, extract_entities, needs_live_data, plan_health, score_intents
 from ..llm.router import BudgetExceeded, ModelRouter
 from ..llm.structured import StructuredOutputError, structured
@@ -37,10 +40,12 @@ from ..reliability.deadline import set_deadline
 from ..reliability.bulkhead import should_shed
 from ..reliability.budget import set_budget_context
 from ..safety.injection import injection_score
+from ..safety.consent import CONSENT_REQUIRED_TEXT
 from ..safety.guardrail import Guardrail, SAFE_REFUSAL
 from ..safety.pii import redact
 from ..safety.triage import EMERGENCY_MESSAGES, triage
 from ..store.handoff import HandoffQueue
+from ..store.sql import SqlBackend
 from .schemas import AnswerOut, IntentResult
 from .state import TURN_RESET, AgentState
 from .verify import verify_draft
@@ -75,6 +80,7 @@ class Deps:
     traces: TraceStore
     handoffs: HandoffQueue
     prompts: dict[str, str]
+    sql: SqlBackend | None = None  # cross-store services: privacy, consent, channel ownership
 
     @property
     def kb_version(self) -> str:
@@ -102,6 +108,11 @@ def fast_path(intent: str, e: dict[str, str], query: str = "") -> list[tuple[str
             calls.append(("get_surgery_checklist", {"procedure": e["procedure"]}))
         return calls
     return []
+
+
+def coverage_gap(results: list[dict[str, Any]]) -> bool:
+    """True when a medicine-database result says some interaction coverage is missing."""
+    return any(isinstance(r.get("result"), dict) and r["result"].get("coverage_note") for r in results)
 
 
 def _history(state: AgentState, n: int = 4) -> str:
@@ -375,7 +386,8 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         had_tools = any(r.get("result") is not None for r in results)
         had_write = any(r.get("result") is not None and r["result"].get("status") != "not_performed"
                         and hub.tools.get(r["tool"]) is not None and hub.tools[r["tool"]].writes for r in results)
-        v = verify_draft(draft, state.get("grounding_text", ""), state.get("context_refs", []), had_tools, had_write)
+        v = verify_draft(draft, state.get("grounding_text", ""), state.get("context_refs", []), had_tools, had_write,
+                         coverage_unknown=coverage_gap(results))
         with span("verify.result", kind="guard", ok=v["ok"], problems=v["problems"], score=v["score"], scorecard=v["scorecard"],
                   attempt=state.get("verify_attempts", 0)):
             pass
@@ -422,6 +434,9 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         text = draft.get("answer", "")
         if stale and not draft.get("abstained") and "confirm the latest" not in text:
             text += " (This policy is due for review — please confirm the latest terms in the app.)"
+        # Deterministic: whatever the model wrote, a coverage gap is always stated.
+        if coverage_gap(state.get("tool_results", [])) and not re.search(r"ask (your|the) pharmacist", text, re.I):
+            text += " " + UNKNOWN_ADVICE
         grounded = bool(state.get("verify", {}).get("ok")) or bool(draft.get("abstained"))
         trace = current_trace()
         degraded = bool(trace and trace.meta.get("degraded"))
@@ -491,6 +506,8 @@ def describe_action(pa: dict[str, Any]) -> str:
 
 class Agent:
     """Service facade used by the API and the eval runner."""
+
+    consent_gate: Any | None = None  # DisclaimerGate; installed by the factory
 
     def __init__(self, deps: Deps, checkpointer: Any | None = None) -> None:
         self.deps = deps
@@ -586,6 +603,14 @@ class Agent:
                 yield {"type": "final", "result": {"status": "busy", "answer": "Sahay is handling this conversation. Please retry in a moment.",
                                                         "intent": "system_busy", "citations": [], "grounded": True, "degraded": True}}
                 return
+            if message and not resume and self.consent_gate is not None:
+                # Emergencies are never gated: the deterministic triage answer must always reach the user.
+                if not triage(redact(message[:2000]).text).emergency and await self.consent_gate.blocks(user_id):
+                    yield {"type": "final", "result": {
+                        "status": "consent_required", "pending_action": None, "answer": CONSENT_REQUIRED_TEXT,
+                        "intent": "consent_required", "citations": [], "grounded": True, "thread_id": thread_id,
+                    }}
+                    return
             if message and not resume:
                 ratio = getattr(self, "active_turns", 0) / max(1, self.deps.settings.max_inflight_turns)
                 quick_intent = triage(redact(message[:2000]).text)
@@ -673,6 +698,16 @@ class Agent:
             # user typed a new message instead of answering the confirm card -> treat as decline
             async for _ in self.graph.astream(Command(resume={"approved": False}), config, stream_mode="updates"):
                 pass
+        if resume is not None and "action" in resume:
+            # The approval was given for one specific action; never apply it to another.
+            current = await self._pending(config)
+            if current is None or action_hash(current) != resume["action"]:
+                yield {"type": "final", "result": {
+                    "status": "answered", "pending_action": None, "intent": "confirmation_expired", "citations": [],
+                    "grounded": True, "thread_id": thread_id,
+                    "answer": "That request changed before it was confirmed, so nothing was done. Please ask again.",
+                }}
+                return
         safe_input = redact((message or "")[:2000])
         emergency_turn = triage(safe_input.text).emergency
         set_budget_context(user_id, emergency=emergency_turn)

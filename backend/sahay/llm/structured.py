@@ -54,7 +54,7 @@ async def structured(
     for attempt in range(2):
         resp = await router.generate(
             tier=tier, system=system, messages=convo, task=task, tools=[tool],
-            tool_choice={"type": "tool", "name": tool_name}, max_tokens=max_tokens, hints=hints,
+            tool_choice={"type": "tool", "name": tool_name}, max_tokens=max_tokens, hints=hints, repair=attempt > 0,
         )
         try:
             payload = _extract_payload(resp, tool_name)

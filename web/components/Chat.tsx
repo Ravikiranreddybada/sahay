@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Answer } from "./Answer";
+import { Disclaimer } from "./Disclaimer";
 import { Activity, Alert, Check, Chevron, ChatIcon, Cross, Heart, Mic, Logo, Panel, Plus, Send, Stop, ThumbDown, ThumbUp } from "./Icons";
 import { Stamp } from "./Stamp";
 import { Waterfall } from "./Waterfall";
@@ -148,7 +149,7 @@ export function Chat({ user, demo, copy }: { user: string; demo: boolean; copy: 
     try {
       const res = await streamChat(user, { thread_id: thread, message: text }, (n) => setLive((l) => [...l, n]));
       setMsgs((m) => [...m.map((x) => (x.role === "bot" ? { ...x, resolved: true } : x)), { role: "bot", result: res }]);
-      setFocus(res);
+      setFocus(res.status === "consent_required" ? null : res);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -263,6 +264,12 @@ export function Chat({ user, demo, copy }: { user: string; demo: boolean; copy: 
                     <div className="alarm-band" role="alert"><b>{copy.chat.emergency}</b> {copy.chat.emergencyHuman}</div>
                   )}
                   <Answer text={m.result.answer ?? ""} onCite={() => { setFocus(m.result); setMarginOpen(true); }} />
+                  {m.result.status === "consent_required" && !m.resolved && (
+                    <Disclaimer user={user} label={copy.chat.acceptNotice} onAccepted={() => {
+                      const asked = msgs[i - 1];
+                      if (asked?.role === "user") send(asked.text);
+                    }} />
+                  )}
                   {canConfirm(m.result) && !m.resolved && (
                     <div className="sign">
                       <span className="label">{copy.chat.confirmationNeeded}</span>
@@ -273,7 +280,7 @@ export function Chat({ user, demo, copy }: { user: string; demo: boolean; copy: 
                       </div>
                     </div>
                   )}
-                  <div className="entry-foot">
+                  {m.result.status !== "consent_required" && <div className="entry-foot">
                     <Verdict r={m.result} land={i === lastBot} />
                     <span className="notes">
                       {m.result.intent && m.result.intent !== "emergency" && <span>{m.result.intent.replace(/_/g, " ")}</span>}
@@ -287,7 +294,7 @@ export function Chat({ user, demo, copy }: { user: string; demo: boolean; copy: 
                       <button className="icon-btn" aria-pressed={rated[m.result.trace_id] === 1} onClick={(e) => { e.stopPropagation(); rate(m.result.trace_id, 1); }} aria-label="Helpful"><ThumbUp size={16} /></button>
                       <button className="icon-btn" aria-pressed={rated[m.result.trace_id] === -1} onClick={(e) => { e.stopPropagation(); rate(m.result.trace_id, -1); }} aria-label="Not helpful"><ThumbDown size={16} /></button>
                     </span>
-                  </div>
+                  </div>}
                 </div>
               </article>
             ),

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from contextlib import AsyncExitStack, asynccontextmanager
 from urllib.parse import urlparse
 from dataclasses import dataclass
@@ -10,9 +12,14 @@ from typing import Any, AsyncIterator
 
 from .agent.graph import Agent, Deps, load_prompts
 from .channels.outbox import Outbox, PostgresOutbox
+from .channels.otp import build_otp_sender
+from .channels.ownership import WhatsAppOwnership
 from .channels.reminders import ReminderService
+from .health.intake import DocumentIntake
+from .obs.export import LocalEventExporter
 from .channels.whatsapp import WhatsAppChannel
 from .config import Settings, get_settings
+from .flags import FeatureFlags
 from .llm.base import LLM
 from .llm.router import ModelRouter
 from .mcp_servers import servers
@@ -24,7 +31,12 @@ from .reliability.cache import SemanticCache
 from .reliability.admission import AdmissionController
 from .reliability.degradation import DegradationController
 from .reliability.budget import UserBudget
+from .safety.consent import DisclaimerGate
+from .store.consent_grants import ConsentGrants
 from .store.handoff import HandoffQueue, AsyncPostgresHandoffQueue
+from .store.sql import PostgresSql, SqliteSql
+
+log = logging.getLogger(__name__)
 
 
 def redis_security_valid(settings: Settings) -> bool:
@@ -66,7 +78,16 @@ async def build_agent(settings: Settings | None = None, *, provider: LLM | None 
             stack.push_async_callback(pool.close)
         d = data_dir or s.data_dir
         d.mkdir(parents=True, exist_ok=True)
-        servers.set_store(PostgresDomainStore(s.database_url) if s.database_url else DomainStore(d / "domain.sqlite", reseed_stale=s.env == "dev"))
+        if s.database_url:
+            domain = PostgresDomainStore(s.database_url)
+            domain.bind(pool, asyncio.get_running_loop())
+            sql: Any = PostgresSql(pool)
+        else:
+            domain = DomainStore(d / "domain.sqlite", reseed_stale=s.env == "dev")
+            sql = SqliteSql({"domain": d / "domain.sqlite", "traces": d / "traces.sqlite",
+                             "handoffs": d / "handoffs.sqlite", "channels": d / "channels.sqlite",
+                             "checkpoints": s.checkpoint_db})
+        servers.set_store(domain)
         from .rag.tei_client import TEIEmbedder
         from .rag.rerank import TEIReranker
 
@@ -75,6 +96,16 @@ async def build_agent(settings: Settings | None = None, *, provider: LLM | None 
             reranker=TEIReranker(s.reranker_endpoint) if s.reranker_endpoint else None,
         )
         index.load_dir(s.kb_dir)
+        # Postgres holds one transactional version shared by every replica.  Keep
+        # the local snapshot if the database is temporarily unavailable at startup.
+        if s.shared_index_enabled and s.database_url and pool is not None:
+            from .rag.pg_index import PostgresHybridIndex
+            pg_index = PostgresHybridIndex(pool, index.embedder)
+            try:
+                await pg_index.replace(index.chunks)
+                index = pg_index
+            except Exception as exc:
+                log.warning("shared retrieval index unavailable at startup: %s", type(exc).__name__)
         if redis is not None:
             from .reliability.redis_backends import RedisSemanticCache
 
@@ -92,6 +123,7 @@ async def build_agent(settings: Settings | None = None, *, provider: LLM | None 
             traces=AsyncPostgresTraceStore(pool) if s.database_url else TraceStore(str(d / "traces.sqlite")),
             handoffs=AsyncPostgresHandoffQueue(pool) if s.database_url else HandoffQueue(str(d / "handoffs.sqlite")),
             prompts=load_prompts(),
+            sql=sql,
         )
         if s.otlp_endpoint:
             from .obs.otel import OTLPExporter
@@ -102,6 +134,15 @@ async def build_agent(settings: Settings | None = None, *, provider: LLM | None 
         agent = Agent(deps, checkpointer)
         agent.redis = redis
         agent.db_pool = pool
+        agent.flags = FeatureFlags(redis)
+        agent.consent_gate = DisclaimerGate(sql, agent.flags, s.disclaimer_text)
+        agent.consent_grants = ConsentGrants(sql, build_otp_sender(s, d), secret=s.auth_secret,
+                                             ttl_s=s.consent_otp_ttl_s, max_attempts=s.consent_otp_max_attempts)
+        agent.whatsapp_ownership = WhatsAppOwnership(sql, secret=s.auth_secret, link_ttl_s=s.whatsapp_link_code_ttl_s,
+                                                     nonce_ttl_s=s.whatsapp_nonce_ttl_s)
+        agent.document_intake = DocumentIntake(d / "documents", s.auth_secret, s.document_max_bytes)
+        agent.event_exporter = LocalEventExporter(s.event_export_path or d / "events.ndjson", s.auth_secret,
+                                                  enabled=s.event_export_enabled)
         if redis is not None:
             from .reliability.redis_backends import RedisAdmissionController
 
@@ -119,6 +160,10 @@ class Channels:
 
 
 def build_channels(agent: Agent, settings: Settings, data_dir: Path) -> Channels:
-    outbox: Any = PostgresOutbox(settings.database_url) if settings.database_url else Outbox(str(data_dir / "channels.sqlite"))
-    wa = WhatsAppChannel(settings, agent, outbox)
+    if settings.database_url:
+        outbox: Any = PostgresOutbox(agent.db_pool, max_attempts=settings.outbox_max_attempts)
+    else:
+        outbox = Outbox(str(data_dir / "channels.sqlite"), max_attempts=settings.outbox_max_attempts)
+        agent.deps.sql.paths["channels"] = data_dir / "channels.sqlite"
+    wa = WhatsAppChannel(settings, agent, outbox, ownership=agent.whatsapp_ownership)
     return Channels(outbox=outbox, whatsapp=wa, reminders=ReminderService(servers.store(), outbox, wa))

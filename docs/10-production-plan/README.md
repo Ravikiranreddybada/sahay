@@ -10,10 +10,10 @@ Everything that used to gate progress is kept in [deferred.md](deferred.md). Do 
 
 | Phase | File | What gets built | Open items | Needs |
 |---|---|---|---:|---|
-| A Core | [phase-a-core.md](phase-a-core.md) | Async stores, outbox and worker, privacy, safety and API | 20 | Nothing |
-| B Models | [phase-b-models.md](phase-b-models.md) | Install ML libraries, serve models, wire them in, train | 13 | GPU (this machine has an L4) |
-| C Platform | [phase-c-platform.md](phase-c-platform.md) | Terraform, CI/CD, runbooks | 11 | Nothing to write; AWS only to apply |
-| D Features | [phase-d-features.md](phase-d-features.md) | Document intake, reminders queue, warehouse export, Java MCP server, portfolio docs | 9 | JDK 21 and Maven for the Java server |
+| A Core | [phase-a-core.md](phase-a-core.md) | Async stores, outbox and worker, privacy, safety and API | 0 (20 built 2026-11-29) | Nothing |
+| B Models | [phase-b-models.md](phase-b-models.md) | Install ML libraries, serve models, wire them in, train | 0 | GPU (this machine has an L4) |
+| C Platform | [phase-c-platform.md](phase-c-platform.md) | Terraform, CI/CD, runbooks | 0 | AWS apply is deferred |
+| D Features | [phase-d-features.md](phase-d-features.md) | Document intake, reminders queue, warehouse export, Java MCP server, portfolio docs | 0 (8 built, SDE-2 skipped) | JDK 21 and Maven for the Java server |
 | Built | [phase-built.md](phase-built.md) | Index of work already in the tree | 0 | - |
 
 Status of every ID: [tracker.md](tracker.md). How to work: [agent-protocol.md](agent-protocol.md).

@@ -5,7 +5,7 @@ export type Totals = { latency_ms: number; tokens_in: number; tokens_out: number
 export type PendingAction = { type: "confirm"; tool: string; args: Record<string, unknown>; summary: string };
 
 export type TurnResult = {
-  status: "answered" | "needs_confirmation" | "escalated";
+  status: "answered" | "needs_confirmation" | "escalated" | "consent_required";
   thread_id: string;
   trace_id: string;
   answer: string;
@@ -71,6 +71,14 @@ export async function signIn(persona: string): Promise<Session> {
 /** Which identity a call runs as: a member persona id (U1001…) or "ops". */
 export type As = string;
 
+/** The API wants a fresh sign-in before an irreversible action such as erasure. */
+export class ReauthRequiredError extends Error {}
+
+async function failure(r: Response): Promise<Error> {
+  const detail = (await r.json().catch(() => ({}))).detail ?? `${r.status}`;
+  return r.headers.get("x-reauth-required") ? new ReauthRequiredError(detail) : new Error(detail);
+}
+
 async function authed(as: As, path: string, init: RequestInit = {}): Promise<Response> {
   // In production the proxy forwards the HttpOnly session cookie. `as` is only a
   // demo selector and is intentionally ignored: identity and roles come from the
@@ -82,7 +90,7 @@ async function authed(as: As, path: string, init: RequestInit = {}): Promise<Res
       credentials: "same-origin",
       headers: { ...(init.headers ?? {}) },
     });
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? `${r.status}`);
+    if (!r.ok) throw await failure(r);
     return r;
   }
   const go = async () => {
@@ -90,11 +98,11 @@ async function authed(as: As, path: string, init: RequestInit = {}): Promise<Res
     return fetch(`/api/${path}`, { ...init, cache: "no-store", credentials: "same-origin", headers: { ...(init.headers ?? {}), authorization: `Bearer ${token}` } });
   };
   let r = await go();
-  if (r.status === 401) {
-    sessions.delete(as); // expired or backend restarted with a new secret: sign in again once
+  if (r.status === 401 || r.headers.get("x-reauth-required")) {
+    sessions.delete(as); // expired, too old for this action, or a new secret: sign in again once
     r = await go();
   }
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? `${r.status}`);
+  if (!r.ok) throw await failure(r);
   return r;
 }
 
@@ -104,6 +112,10 @@ export async function getJSON<T>(path: string, as: As = "ops"): Promise<T> {
 
 export async function postJSON<T>(path: string, body: unknown, as: As = "ops"): Promise<T> {
   return (await authed(as, path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+}
+
+export async function postForm<T>(path: string, body: FormData, as: As): Promise<T> {
+  return (await authed(as, path, { method: "POST", body })).json();
 }
 
 export async function delJSON<T>(path: string, as: As): Promise<T> {

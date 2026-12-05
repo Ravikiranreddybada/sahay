@@ -76,6 +76,7 @@ class GeminiLLM:
         max_tokens: int = 1024,
         task: str = "chat",
         hints: dict[str, Any] | None = None,
+        temperature: float | None = None,
     ) -> LLMResponse:
         payload: dict[str, Any] = {
             "systemInstruction": {"parts": [{"text": system}]},
@@ -84,6 +85,8 @@ class GeminiLLM:
             # Care conversations should not be retained by the API for later use.
             "store": False,
         }
+        if temperature is not None:
+            payload["generationConfig"]["temperature"] = temperature
         declared_tools = self._tools(tools)
         if declared_tools:
             payload["tools"] = declared_tools

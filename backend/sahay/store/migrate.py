@@ -16,6 +16,17 @@ def migration_checksum(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _statements(sql: str) -> list[str]:
+    """Split a CONCURRENTLY file into its statements.
+
+    Postgres runs a multi-statement query as one transaction block, so each statement has to
+    be sent on its own. Such files hold plain statements only: whole-line comments, and no
+    semicolon inside a string or function body.
+    """
+    code = "\n".join(line for line in sql.splitlines() if not line.lstrip().startswith("--"))
+    return [f"{part.strip()};" for part in code.split(";") if part.strip()]
+
+
 def _default_connect(database_url: str) -> Any:
     try:
         import psycopg
@@ -63,7 +74,8 @@ def apply_migrations(
 
                 sql = migration.read_text()
                 if "CONCURRENTLY" in sql.upper():
-                    cursor.execute(sql)
+                    for statement in _statements(sql):
+                        cursor.execute(statement)
                     cursor.execute(
                         "INSERT INTO schema_migrations (version, checksum) VALUES (%s, %s)",
                         (version, checksum),

@@ -7,7 +7,11 @@ services:
     dockerfilePath: ./backend/Dockerfile
     plan: free
     healthCheckPath: /healthz
+    # Free plan has no pre-deploy step, so migrations and the demo seed run at start.
+    dockerCommand: sh -c "python -m sahay.channels.migrate_outbox && python -m sahay.store.seed_demo && exec uvicorn sahay.main:app --host 0.0.0.0 --port $PORT --no-proxy-headers --timeout-keep-alive 130 --timeout-graceful-shutdown 50"
     envVars:
+      # Neon: use the DIRECT connection string (host without "-pooler"), with ?sslmode=require.
+      - { key: SAHAY_DATABASE_URL, sync: false }
       - { key: SAHAY_ENV, value: dev }        # demo: prod mode forbids dev login
       - { key: SAHAY_DEV_LOGIN, value: "true" }   # public demo only: set false for real users
       - { key: SAHAY_AUTH_SECRET, generateValue: true }

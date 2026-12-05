@@ -50,7 +50,7 @@ TEI failures fall back to the hashing embedder without an error, so check the se
 ## B2 — Wire what nothing calls yet
 | ID | Build | Files |
 |---|---|---|
-| M-L4-1 | Select `PostgresHybridIndex` when a database URL is set; load the KB into it at startup or by a command. The compose Postgres image already has pgvector. | `factory.py`, `rag/pg_index.py` |
+| M-L4-1 | (Off by default since 2026-12-05, `SAHAY_SHARED_INDEX_ENABLED`: it breaks chat when on.) Select `PostgresHybridIndex` when a database URL is set; load the KB into it at startup or by a command. The compose Postgres image already has pgvector. | `factory.py`, `rag/pg_index.py` |
 | M-L4-5 | Publish one versioned index artifact (database rows first, S3 optional) that all replicas load. | `rag/artifacts.py`, `rag/index.py` |
 | M-14 | Whisper server exposing `POST /transcriptions` (multipart `file`, `language`) -> `{"text","language"}`; add endpoint settings, an API upload route, and point web voice input at it. | new server, `llm/stt_adapter.py`, `api/`, `web/` |
 | M-15 | TTS server exposing `POST /synthesize {"text","language","format"}` -> audio bytes; settings, API route, play button in web. | new server, `llm/tts_adapter.py`, `api/`, `web/` |
@@ -68,3 +68,28 @@ Record what was trained (model, data counts, command, time) in `models/intent/RE
 
 ## Order
 ML-0 -> M-L4-2, M-1, M-2 -> M-L4-1, M-L4-5 -> ML-1, M-12, M-L4-4 -> S-13, M-16, M-14, M-15.
+
+## Built implementation notes (2026-11-29)
+
+The isolated serving and training environments are locked in `requirements-serve.lock`
+and `requirements-ml.lock`; neither is part of the API image. `docker compose --profile
+models up` exposes the local contracts on ports 8201–8207. It is opt-in because the L4
+is shared. The intent dataset and its Hinglish augmentation are synthetic; training used
+28 train examples from that dataset and accuracy is not measured.
+
+## Run check on this machine (2026-12-05)
+Each server was started from `.venv-serve` on localhost and sent one request (the LLM from the local
+`vllm/vllm-openai:v0.26.0` image), then stopped. This is a smoke check, not an accuracy measurement,
+and the app was not run against these servers.
+
+| Server | Result |
+|---|---|
+| LLM (`Qwen/Qwen3-8B-AWQ`) | Answers from the container (`--max-model-len 4096`, GPU share 0.45). `vllm serve` from `.venv-serve` fails compiling a Triton helper against `libcuda` |
+| Embedder, reranker | Work on GPU |
+| STT | Works on CPU (silent audio only). Needed `av<16` (lock updated). On GPU it fails: `libcublas.so.12` missing |
+| Guardrail | Keyword pattern, not a trained classifier; misses a Hinglish instruction override |
+| Normalizer | Does not translate: returns the input unchanged and hides the error |
+| TTS | Not run: it uses gTTS, which sends the text to Google |
+
+Compose `models` profile (read, not run): the small servers build from the API image, which has no model
+libraries; no service requests a GPU; host port 8201 is already in use on this machine.

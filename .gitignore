@@ -1,4 +1,7 @@
 .venv/
+.venv-serve/
+.venv-ml/
+models/
 __pycache__/
 *.egg-info/
 backend/var/

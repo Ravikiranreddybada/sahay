@@ -95,6 +95,25 @@ resource "aws_lb" "public" {
   subnets            = module.vpc.public_subnets
   security_groups    = [aws_security_group.alb.id]
   idle_timeout       = 120 # SSE streams
+  access_logs {
+    bucket  = aws_s3_bucket.alb_logs.id
+    enabled = true
+  }
+}
+
+resource "aws_s3_bucket" "alb_logs" { bucket_prefix = "sahay-${var.environment}-alb-logs-" }
+resource "aws_s3_bucket_public_access_block" "alb_logs" {
+  bucket                  = aws_s3_bucket.alb_logs.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+resource "aws_s3_bucket_server_side_encryption_configuration" "alb_logs" {
+  bucket = aws_s3_bucket.alb_logs.id
+  rule {
+    apply_server_side_encryption_by_default { sse_algorithm = "AES256" }
+  }
 }
 
 resource "aws_lb" "internal" {
@@ -176,6 +195,7 @@ resource "aws_lb_listener" "public_https" {
 }
 
 resource "aws_lb_listener" "internal_http" {
+  count             = var.internal_acm_certificate_arn == null ? 1 : 0
   load_balancer_arn = aws_lb.internal.arn
   port              = 80
   protocol          = "HTTP"
@@ -190,9 +210,26 @@ resource "aws_lb_listener" "internal_http" {
   }
 }
 
+resource "aws_lb_listener" "internal_https" {
+  count             = var.internal_acm_certificate_arn == null ? 0 : 1
+  load_balancer_arn = aws_lb.internal.arn
+  port              = 443
+  protocol          = "HTTPS"
+  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  certificate_arn   = var.internal_acm_certificate_arn
+  default_action {
+    type = "fixed-response"
+    fixed_response {
+      content_type = "text/plain"
+      message_body = "Unknown MCP service"
+      status_code  = "404"
+    }
+  }
+}
+
 resource "aws_lb_listener_rule" "mcp" {
   for_each     = toset(var.mcp_servers)
-  listener_arn = aws_lb_listener.internal_http.arn
+  listener_arn = var.internal_acm_certificate_arn == null ? aws_lb_listener.internal_http[0].arn : aws_lb_listener.internal_https[0].arn
   priority     = 100 + index(var.mcp_servers, each.key)
 
   action {
@@ -327,8 +364,10 @@ resource "aws_ecs_task_definition" "api" {
         { name = "SAHAY_OIDC_ISSUER", value = var.oidc_issuer },
         { name = "SAHAY_OIDC_AUDIENCE", value = var.oidc_audience },
         { name = "SAHAY_CORS_ORIGINS", value = var.web_origin },
+        # The API's direct peer is the public ALB; only its subnets may set X-Forwarded-For.
+        { name = "SAHAY_TRUSTED_PROXY_CIDRS", value = join(",", module.vpc.public_subnets_cidr_blocks) },
       { name = "SAHAY_REDIS_URL", value = "rediss://${aws_elasticache_replication_group.redis.primary_endpoint_address}:6379" }],
-      [for s in var.mcp_servers : { name = "SAHAY_MCP_${upper(s)}_URL", value = "http://${aws_lb.internal.dns_name}/mcp" }]
+      [for s in var.mcp_servers : { name = "SAHAY_MCP_${upper(s)}_URL", value = "${var.internal_acm_certificate_arn == null ? "http" : "https"}://${aws_lb.internal.dns_name}${var.internal_acm_certificate_arn == null ? ":80" : ""}/mcp" }]
     )
     secrets = concat([
       { name = "ANTHROPIC_API_KEY", valueFrom = aws_secretsmanager_secret.anthropic.arn },

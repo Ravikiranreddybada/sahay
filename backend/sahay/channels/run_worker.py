@@ -1,88 +1,212 @@
-"""Process entrypoint for the durable WhatsApp outbox worker.
+"""Process entrypoint for the durable WhatsApp worker.
 
 Example (run as a separate ECS/Kubernetes worker deployment):
 ``python -m sahay.channels.run_worker``.
+
+With Postgres it runs independent loops - inbound intake, outbound delivery, vaccine
+reminders, retention and erasure retry. Each has its own error handling and backoff, so a
+failing provider or table slows only its own loop.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import signal
 import socket
 import uuid
+from collections.abc import Awaitable, Callable
+from contextlib import AsyncExitStack, suppress
+from typing import Any
 
 from ..config import get_settings
-from ..factory import build_agent, build_channels
-from .worker import OutboxWorker
+from ..factory import build_agent, build_channels, create_redis_client
+from ..obs import metrics
+from ..store.checkpoint import setup_checkpointer
+from ..store.erasure import retry_pending
+from ..store.retention import run_if_enabled
 from .whatsapp import Inbound
+from .worker import OutboxWorker
+
+log = logging.getLogger("sahay.worker")
+INBOUND_LEASE_S = 120
+HEARTBEAT_S = 30.0
+MAX_BACKOFF_S = 60.0
+REMINDER_LOCK_ID = 727275
+ERASURE_RETRY_INTERVAL_S = 60.0
 
 
-async def _renew_inbound(jobs, msg_id: str, owner: str) -> None:
+class LeaseLost(RuntimeError):
+    """This worker no longer owns the inbound message it is processing."""
+
+
+async def _renew_inbound(jobs: Any, msg_id: str, owner: str, handler: asyncio.Task[Any], lost: asyncio.Event,
+                         heartbeat_s: float, lease_s: int) -> None:
+    """Keep the lease alive; cancel the handler - not the process - once it cannot be kept."""
+    loop = asyncio.get_running_loop()
+    renewed_at = loop.time()
     while True:
-        await asyncio.sleep(30)
-        if not await jobs.renew(msg_id, owner):
-            raise RuntimeError(f"inbound job {msg_id} lost its lease")
+        await asyncio.sleep(heartbeat_s)
+        try:
+            if await jobs.renew(msg_id, owner, lease_s):
+                renewed_at = loop.time()
+                continue
+        except Exception as exc:  # noqa: BLE001 - tolerate a blip while the lease is still ours
+            log.warning("inbound lease renewal failed: %s", type(exc).__name__)
+            if loop.time() - renewed_at + heartbeat_s < lease_s:
+                continue
+        log.error("inbound lease lost; cancelling its handler")
+        lost.set()
+        handler.cancel()
+        return
 
 
-async def process_inbound_job(jobs, channels, job: dict, owner: str) -> None:
+async def process_inbound_job(jobs: Any, channels: Any, job: dict, owner: str, *, heartbeat_s: float = HEARTBEAT_S,
+                              lease_s: int = INBOUND_LEASE_S) -> None:
     """Complete or release a claimed intake job when shutdown cancels its handler."""
+    msg_id = job["msg_id"]
+    lost = asyncio.Event()
+
+    async def fence() -> None:
+        if lost.is_set() or not await jobs.renew(msg_id, owner, lease_s):
+            lost.set()
+            raise LeaseLost(msg_id)
+
+    handler = asyncio.create_task(channels.whatsapp.handle(
+        Inbound(msg_id, job["phone"], job["body"]), already_queued=True, fence=fence))
+    heartbeat = asyncio.create_task(_renew_inbound(jobs, msg_id, owner, handler, lost, heartbeat_s, lease_s))
     try:
-        await channels.whatsapp.handle(Inbound(job["msg_id"], job["phone"], job["body"]), already_queued=True)
+        await handler
     except asyncio.CancelledError:
-        await jobs.fail(job["msg_id"], owner, "worker shutdown", job["attempts"])
+        current = asyncio.current_task()
+        if lost.is_set() and not (current and current.cancelling()):
+            return  # another worker owns the message now
+        handler.cancel()
+        with suppress(asyncio.CancelledError, Exception):
+            await handler
+        await jobs.fail(msg_id, owner, "worker shutdown", job["attempts"])
         raise
+    except LeaseLost:
+        log.error("inbound reply dropped: lease lost before it was written")
     except Exception as exc:
-        logging.exception("inbound WhatsApp processing failed")
-        await jobs.fail(job["msg_id"], owner, str(exc), job["attempts"])
+        log.error("inbound WhatsApp processing failed: %s", type(exc).__name__)
+        await jobs.fail(msg_id, owner, type(exc).__name__, job["attempts"])
     else:
-        await jobs.finish(job["msg_id"], owner)
+        await jobs.finish(msg_id, owner)
+    finally:
+        heartbeat.cancel()
+        with suppress(asyncio.CancelledError):
+            await heartbeat
+
+
+async def supervise(name: str, step: Callable[[], Awaitable[bool]], *, idle_s: float,
+                    max_backoff_s: float = MAX_BACKOFF_S) -> None:
+    """Run `step` forever. It returns True when it found work, so the next one starts at once."""
+    failures = 0
+    while True:
+        try:
+            busy = await step()
+        except Exception as exc:  # noqa: BLE001 - one loop's failure must not stop the others
+            failures += 1
+            metrics.WORKER_LOOP_ERRORS.labels(name).inc()
+            log.error("worker loop %s failed: %s", name, type(exc).__name__)
+            await asyncio.sleep(min(max_backoff_s, 2 ** min(failures, 6)))
+            continue
+        failures = 0
+        if not busy:
+            await asyncio.sleep(idle_s)
+
+
+async def sweep_reminders_once(pool: Any, reminders: Any) -> bool:
+    """Only one worker in the cluster sweeps at a time. The lock ends with the transaction."""
+    async with pool.connection() as conn:
+        async with conn.transaction():
+            cur = await conn.execute("SELECT pg_try_advisory_xact_lock(%s)", (REMINDER_LOCK_ID,))
+            if (await cur.fetchone())[0]:
+                await reminders.sweep()
+    return False
+
+
+async def _run_until_stopped(loops: list[Awaitable[None]]) -> None:
+    stop = asyncio.Event()
+    running = asyncio.get_running_loop()
+    for signum in (signal.SIGTERM, signal.SIGINT):
+        with suppress(NotImplementedError):  # not available on every platform
+            running.add_signal_handler(signum, stop.set)
+    tasks = [asyncio.ensure_future(loop) for loop in loops]
+    waiter = asyncio.create_task(stop.wait())
+    try:
+        done, _ = await asyncio.wait([waiter, *tasks], return_when=asyncio.FIRST_COMPLETED)
+        for task in done:
+            task.result()  # a loop that ended by raising ends the process with that error
+    finally:
+        for task in (waiter, *tasks):
+            task.cancel()
+        await asyncio.gather(waiter, *tasks, return_exceptions=True)
+        log.info("worker stopped")
 
 
 async def _main() -> None:
     settings = get_settings()
-    async with build_agent(settings) as agent:
+    if settings.worker_metrics_port:
+        from prometheus_client import start_http_server
+
+        start_http_server(settings.worker_metrics_port)
+    async with AsyncExitStack() as stack:
+        redis = None
+        if settings.redis_url:
+            redis = create_redis_client(settings)
+            stack.push_async_callback(redis.aclose)
+        if settings.database_url:
+            # The same durable conversation state as the API, so a confirmation that is
+            # waiting survives a restart and any worker can resume it.
+            from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+
+            checkpointer = await stack.enter_async_context(AsyncPostgresSaver.from_conn_string(settings.database_url))
+            await setup_checkpointer(settings.database_url, checkpointer)
+        else:
+            from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+
+            checkpointer = await stack.enter_async_context(
+                AsyncSqliteSaver.from_conn_string(str(settings.checkpoint_db)))
+        agent = await stack.enter_async_context(build_agent(settings, checkpointer=checkpointer, redis=redis))
         channels = build_channels(agent, settings, settings.data_dir)
-        worker = OutboxWorker(channels.outbox, channels.whatsapp.deliver_outbox)
+        worker = OutboxWorker(channels.outbox, channels.whatsapp.deliver_outbox, lease_s=settings.outbox_lease_s)
         if not settings.database_url:
-            await worker.run()
+            # Dev: the API process runs reminders and maintenance against the same SQLite files.
+            await _run_until_stopped([supervise("outbound", worker.dispatch_once, idle_s=1)])
             return
         from .inbound_jobs import AsyncInboundJobs
 
         jobs = AsyncInboundJobs(agent.db_pool)
         await jobs.check_schema()
         owner = f"{socket.gethostname()}-{uuid.uuid4().hex[:8]}"
-        last_reminder = 0.0
-        try:
-            while True:
-                job = await jobs.claim(owner)
-                if job:
-                    heartbeat = asyncio.create_task(_renew_inbound(jobs, job["msg_id"], owner))
-                    try:
-                        await process_inbound_job(jobs, channels, job, owner)
-                    finally:
-                        heartbeat.cancel()
-                        try:
-                            await heartbeat
-                        except asyncio.CancelledError:
-                            pass
-                found_outbound = await worker.dispatch_once()
-                # Only one worker in the cluster sweeps reminders at a time.
-                now = asyncio.get_running_loop().time()
-                if settings.reminder_interval_s > 0 and now - last_reminder >= settings.reminder_interval_s:
-                    import psycopg
-                    with psycopg.connect(settings.database_url) as lock_conn:
-                        with lock_conn.cursor() as cur:
-                            cur.execute("SELECT pg_try_advisory_lock(727275)")
-                            if cur.fetchone()[0]:
-                                try:
-                                    await channels.reminders.sweep()
-                                finally:
-                                    cur.execute("SELECT pg_advisory_unlock(727275)")
-                    last_reminder = now
-                if not job and not found_outbound:
-                    await asyncio.sleep(1)
-        finally:
-            logging.info("inbound worker stopped")
+
+        async def inbound() -> bool:
+            job = await jobs.claim(owner, INBOUND_LEASE_S)
+            if job is None:
+                return False
+            await process_inbound_job(jobs, channels, job, owner)
+            return True
+
+        async def retention() -> bool:
+            await run_if_enabled(agent.deps.sql, settings, agent.flags)
+            return False
+
+        async def erasure() -> bool:
+            await retry_pending(agent)
+            return False
+
+        loops = [
+            supervise("inbound", inbound, idle_s=1),
+            supervise("outbound", worker.dispatch_once, idle_s=1),
+            supervise("retention", retention, idle_s=settings.retention_interval_s),
+            supervise("erasure", erasure, idle_s=ERASURE_RETRY_INTERVAL_S),
+        ]
+        if settings.reminder_interval_s > 0:
+            loops.append(supervise("reminders", lambda: sweep_reminders_once(agent.db_pool, channels.reminders),
+                                   idle_s=settings.reminder_interval_s))
+        await _run_until_stopped(loops)
 
 
 def main() -> None:

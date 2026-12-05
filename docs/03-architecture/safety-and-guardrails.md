@@ -10,8 +10,10 @@
 | Authorisation | MCP hub | Injected `user_id`; ownership checks in every tool | tests: other user's order → not found |
 | Medical boundary | prompt + verifier | Rule 4 + dosing-language detector in verifier | eval cases |
 | Grounding | verifier | Fabricated citation / invented numbers & ids / ignored tool data | eval: grounded rate |
-| Write safety | `confirm` node | `interrupt()` + explicit approval + idempotency | tests |
-| Abuse | API | Per-user token bucket; WAF at edge 🧭 | tests |
+| Write safety | `confirm` node | `interrupt()` + explicit approval + idempotency; over WhatsApp, approval needs a fresh code bound to that action | tests |
+| Interaction coverage | medicine tools, `finalize`, verifier | An unlisted pair or unknown medicine is **unknown**: the "check with a pharmacist or doctor" line is appended deterministically and reassurance is rejected | eval gate (existing cases) |
+| Disclaimer gate (flag, off) | before the graph | Non-emergency chat waits for acceptance; emergencies are never gated | not covered |
+| Abuse | API | Per-user token bucket; per-address limit on unauthenticated routes; WAF at edge 🧭 | tests |
 
 ## Why rules, not a model, for triage
 Recall must be 100% and must not depend on provider uptime. A false positive costs one line of
@@ -20,6 +22,9 @@ text; a false negative can cost a life. A model-based triage can be *added* as a
 
 ## Compliance notes (India) 🧭
 - DPDP Act 2023: purpose limitation (we only process what the support task needs), redaction before
-  third-party processing (LLM provider), retention limits (checkpoints 30 days, traces 7 days hot).
+  third-party processing (LLM provider), configurable retention (job off by default; see
+  [storage and data](../04-system-design/storage-and-data.md#retention-summary)), erasure and export across
+  every member-keyed store.
 - Data residency: run LLM via AWS Bedrock in ap-south-1 (Mumbai) where available for PHI-bearing flows.
-- Audit: every write tool call is a span with user, args, idempotency key and result.
+- Audit: every write tool call is a span with user, args, idempotency key and result; family-record access and
+  consent changes are also in the append-only `access_audit` table.

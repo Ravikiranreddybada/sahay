@@ -62,6 +62,7 @@ class LLM(Protocol):
         max_tokens: int = 1024,
         task: str = "chat",
         hints: dict[str, Any] | None = None,
+        temperature: float | None = None,
     ) -> LLMResponse: ...
 
 

@@ -14,4 +14,5 @@
 | [observability-and-slos.md](observability-and-slos.md) | SLIs/SLOs, dashboards, alerts, trace sampling |
 | [cost-model.md](cost-model.md) | ₹ per conversation and the levers |
 | [deployment-aws.md](deployment-aws.md) | AWS topology, CI/CD, canary for prompts |
+| [deployment-free.md](deployment-free.md) | Public demo on Vercel, Render and Neon |
 | [load-testing.md](load-testing.md) | k6/Locust plan and pass criteria |

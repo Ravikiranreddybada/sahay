@@ -19,6 +19,10 @@ from .base import LLMError, LLMResponse, ToolCall, ToolSpec
 
 class AnthropicLLM:
     name = "anthropic"
+    # The Messages API version this SDK sends (2026-10-21) rejects `temperature`, `top_p` and
+    # `top_k` on every model, and the current models rejected non-default values before it.
+    # So the router's pinned value cannot be applied here; traces record it as not applied.
+    applies_temperature = False
 
     def __init__(self, timeout_s: float = 20.0) -> None:
         # Retries are owned by our router (it also handles fallback), so SDK retries are off.
@@ -37,6 +41,7 @@ class AnthropicLLM:
         max_tokens: int = 1024,
         task: str = "chat",
         hints: dict[str, Any] | None = None,
+        temperature: float | None = None,  # never sent; see `applies_temperature`
     ) -> LLMResponse:
         kwargs: dict[str, Any] = {
             "model": model,
