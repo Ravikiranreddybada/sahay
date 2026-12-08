@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Inter, JetBrains_Mono, Noto_Sans_Devanagari } from "next/font/google";
+import { Geist, Inter, JetBrains_Mono, Noto_Sans_Devanagari, Urbanist } from "next/font/google";
 import { connection } from "next/server";
 import "./globals.css";
 
@@ -9,6 +9,8 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const sans = Geist({ subsets: ["latin"], variable: "--font-geist", preload: false });
 const deva = Noto_Sans_Devanagari({ subsets: ["devanagari"], variable: "--font-deva" });
 const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono" });
+// Urbanist is the brand face: landing, log in, sign up and the app all use it.
+const urbanist = Urbanist({ subsets: ["latin"], display: "swap", variable: "--font-urbanist" });
 
 export const metadata: Metadata = {
   title: "Sahay Care Assistant",
@@ -21,7 +23,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // browser blocks all of its JavaScript. Render every page dynamically.
   await connection();
   return (
-    <html lang="en" className={`${inter.variable} ${sans.variable} ${deva.variable} ${mono.variable}`}>
+    <html lang="en" className={`${inter.variable} ${sans.variable} ${deva.variable} ${mono.variable} ${urbanist.variable}`}>
       <body>{children}</body>
     </html>
   );

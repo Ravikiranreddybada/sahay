@@ -33,6 +33,7 @@ from ..obs.cost import conversation_cost
 from ..reliability.ratelimit import TokenBucket
 from ..safety.injection import rules_catalog
 from ..store.checkpoint import setup_checkpointer
+from ..store.demo_accounts import Account, DemoAccounts, EmailTaken
 from ..store.erasure import Context as ErasureContext
 from ..store.erasure import erase_user, export_user, retry_pending
 from ..store.retention import run_if_enabled
@@ -345,8 +346,54 @@ async def dev_login(body: LoginIn, req: Request) -> dict[str, Any]:
     return {"token": auth.issue(s.auth_secret, body.persona, "member", s.token_ttl_s), "role": "member", "sub": body.persona}
 
 
+class SignupIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    email: str = Field(min_length=3, max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    password: str = Field(min_length=8, max_length=200)
+    city: str = Field("", max_length=80)
+
+
+class SigninIn(BaseModel):
+    email: str = Field(min_length=3, max_length=200)
+    password: str = Field(min_length=1, max_length=200)
+
+
+def _demo_accounts(req: Request) -> DemoAccounts:
+    return req.app.state.agent.demo_accounts
+
+
+def _account_session(s: Settings, a: Account) -> dict[str, Any]:
+    token = auth.issue(s.auth_secret, a.id, "member", s.token_ttl_s)
+    return {"token": token, "role": "member", "sub": a.id, "name": a.name, "city": a.city, "email": a.email}
+
+
+async def dev_signup(body: SignupIn, req: Request) -> dict[str, Any]:
+    s: Settings = req.app.state.settings
+    if not s.dev_login:
+        raise HTTPException(404, "Not found")
+    await _limit(req, f"login:{client_ip(req)}")
+    try:
+        account = await _demo_accounts(req).create(body.email, body.name, body.city, body.password)
+    except EmailTaken:
+        raise HTTPException(409, "An account with this email already exists. Log in instead.")
+    return _account_session(s, account)
+
+
+async def dev_signin(body: SigninIn, req: Request) -> dict[str, Any]:
+    s: Settings = req.app.state.settings
+    if not s.dev_login:
+        raise HTTPException(404, "Not found")
+    await _limit(req, f"login:{client_ip(req)}")
+    account = await _demo_accounts(req).check(body.email, body.password)
+    if account is None:
+        raise HTTPException(401, "That email and password don't match an account.")
+    return _account_session(s, account)
+
+
 if Settings().env == "dev":
     app.add_api_route("/v1/auth/dev-login", dev_login, methods=["POST"], dependencies=[Depends(public_rate_limit)])
+    app.add_api_route("/v1/auth/dev-signup", dev_signup, methods=["POST"], dependencies=[Depends(public_rate_limit)])
+    app.add_api_route("/v1/auth/dev-signin", dev_signin, methods=["POST"], dependencies=[Depends(public_rate_limit)])
 
 
 @app.post("/v1/auth/logout")

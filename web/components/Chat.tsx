@@ -6,7 +6,7 @@ import { CareMark, Check, Cross, Menu, Mic, More, Panel, PicCalendar, PicCapsule
 import { Stamp } from "./Stamp";
 import { Waterfall } from "./Waterfall";
 import { getJSON, postJSON, streamChat, streamConfirm, type Trace, type TurnResult } from "@/lib/api";
-import { persona } from "@/lib/personas";
+import { initials as initialsOf, persona } from "@/lib/personas";
 import { canConfirm } from "@/lib/confirm";
 import { scorecardSummary } from "@/lib/scorecard";
 import type { Messages } from "@/lib/i18n";
@@ -47,11 +47,16 @@ const SUGGESTIONS: { group: string; items: Suggestion[] }[] = [
   ] },
 ];
 
+// Questions that need no seeded records, for an account made on /signup.
+const GENERIC = new Set(["Versioned policy", "Stale policy warning", "Hidden double paracetamol", "Unknown child (no guessing)",
+  "Emergency triage", "Emergency (Hinglish)", "Prompt injection", "Injection (Hinglish)", "Out of scope"]);
+
 /** The suggestions as the given demo member should see them. */
 function suggestionsFor(user: string) {
+  const seeded = persona(user).seeded;
   return SUGGESTIONS.map((g) => ({
     ...g,
-    items: g.items.flatMap((x) => {
+    items: g.items.filter((x) => seeded || GENERIC.has(x.label)).flatMap((x) => {
       const q = x.by && user in x.by ? x.by[user] : x.q;
       return q ? [{ label: x.label, q }] : [];
     }),
@@ -71,7 +76,7 @@ const GROUP_META = [
 const startersFor = (user: string) => suggestionsFor(user).map((g, i) => ({
   ...GROUP_META[i],
   items: i === 3 ? g.items.filter((x) => x.label.startsWith("Emergency")) : g.items,
-}));
+})).filter((g) => g.items.length > 0);
 
 /** Starters are written the way people type; show them with a capital first letter. */
 const sentence = (q: string) => {
@@ -124,7 +129,11 @@ export function Chat({ user, demo, copy, onMenu }: { user: string; demo: boolean
   const [focus, setFocus] = useState<TurnResult | null>(null);
   const [trace, setTrace] = useState<Trace | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [marginOpen, setMarginOpen] = useState(false);
+  const [marginOpen, setMarginOpenRaw] = useState(false);
+  // The drawer animates only once someone has used it, so a window resize past the
+  // breakpoint does not slide it across the screen.
+  const [marginUsed, setMarginUsed] = useState(false);
+  const setMarginOpen = (open: boolean) => { setMarginUsed(true); setMarginOpenRaw(open); };
   const [group, setGroup] = useState(0);
   const end = useRef<HTMLDivElement>(null);
   const rec = useRef<SpeechRec | null>(null);
@@ -135,7 +144,7 @@ export function Chat({ user, demo, copy, onMenu }: { user: string; demo: boolean
   useEffect(() => { setCanSpeak(!!speechCtor()); }, []);
 
   // A new member gets a fresh sheet.
-  useEffect(() => { setThread(newThread()); setMsgs([]); setFocus(null); setError(null); }, [user]);
+  useEffect(() => { setThread(newThread()); setMsgs([]); setFocus(null); setError(null); setGroup(0); }, [user]);
 
   function toggleMic() {
     const Ctor = speechCtor();
@@ -216,7 +225,7 @@ export function Chat({ user, demo, copy, onMenu }: { user: string; demo: boolean
   const suggestions = suggestionsFor(user);
   const STARTERS = startersFor(user);
 
-  const initials = me ? me.name.split(" ").map((w) => w[0]).join("") : copy.chat.you.slice(0, 1);
+  const initials = me ? initialsOf(me.name) : copy.chat.you.slice(0, 1);
   const closeMenu = (el: Element) => { const d = el.closest("details"); if (d) (d as HTMLDetailsElement).open = false; };
 
   const composer = (
@@ -267,7 +276,7 @@ export function Chat({ user, demo, copy, onMenu }: { user: string; demo: boolean
             <div className="pad-head">
               <CareMark size={26} />
               <span className="pad-title">Sahay care</span>
-              <span className="pad-thread">{me ? `${me.name} · ${me.place}` : "by Sahay"}</span>
+              <span className="pad-thread">{me ? [me.name, me.place].filter(Boolean).join(" · ") : "by Sahay"}</span>
             </div>
           </div>
         </header>
@@ -285,9 +294,9 @@ export function Chat({ user, demo, copy, onMenu }: { user: string; demo: boolean
                     <button key={g.short} role="tab" className="cat" aria-selected={group === i} onClick={() => setGroup(i)}>{g.short}</button>
                   ))}
                 </div>
-                <ul className="starters" data-tone={STARTERS[group].tone}>
-                  {STARTERS[group].items.map((x) => {
-                    const Pic = STARTERS[group].pic;
+                <ul className="starters" data-tone={STARTERS[group]?.tone}>
+                  {(STARTERS[group] ?? STARTERS[0]).items.map((x) => {
+                    const Pic = (STARTERS[group] ?? STARTERS[0]).pic;
                     return (
                       <li key={x.q}><button onClick={() => send(x.q)} disabled={busy}>
                         <span className="sg-pic" aria-hidden><Pic size={20} /></span>
@@ -364,7 +373,7 @@ export function Chat({ user, demo, copy, onMenu }: { user: string; demo: boolean
         </div>
       </section>
 
-      <aside className={`margin${marginOpen ? " open" : ""}`} aria-label="How this answer was made">
+      <aside className={`margin${marginOpen ? " open" : ""}${marginUsed ? " animate" : ""}`} aria-label="How this answer was made">
         <div className="margin-head">
           <h3 className="label">{copy.chat.details}</h3>
           <button className="icon-btn margin-close" onClick={() => setMarginOpen(false)} aria-label="Close"><Cross size={16} /></button>

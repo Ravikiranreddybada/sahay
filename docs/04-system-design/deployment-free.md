@@ -22,7 +22,9 @@ Redis is not used; run a single API instance.
 4. **Vercel:** in `sahay-web`, set Root Directory to `web`, and set
    `BACKEND_URL=https://<service>.onrender.com` and `NEXT_PUBLIC_DEMO_AUTH=true`. Redeploy.
    `NEXT_PUBLIC_DEMO_AUTH` is read at build time: a build made before it was set stays in
-   secure sign-in mode and shows "Checking your secure session…". In demo mode "Log in" opens `/app`.
+   secure sign-in mode and shows "Checking your secure session…". In demo mode "Sign up" opens `/signup` and
+   "Log in" opens `/login`: visitors make an email account (stored, hashed, in Neon through migration 021) or
+   pick a demo family; `/auth/login` redirects to `/login`.
 
 ## Limits
 - Free instances sleep when idle, so the first request can be slow. Check current plan limits.
@@ -60,3 +62,13 @@ answered `system_busy`, and the retry worked.
 
 Redeploy by CLI: push to `main` (both hosts follow it), or `render deploys create srv-dbbhfmuq1p3s73ckutdg` and
 `npx vercel redeploy <production-url> --target production` from `web/` (run `vercel link` first).
+
+## UI audit (2026-12-08, later)
+Locally, not on the live hosts: the app was rethemed to the landing palette, the details rail overlap was
+fixed, and `/login` and `/signup` were added with demo email accounts (INC-027 to INC-031). Checked with
+`web/e2e/audit.spec.ts` plus the existing specs against a production build with `NEXT_PUBLIC_DEMO_AUTH=true`
+and the offline engine: 22 of 22 passed, covering every landing link and button, sign up, log in, wrong
+password, taken email, sign out, demo family and operations pickers, every app tab, starters, menu, rating,
+new chat, write confirmation, the rail at 1280/1440/1920px, the drawers at 1024 and 390px, dark OS mode, and
+axe (WCAG 2.1 AA, no serious or critical findings) on `/`, `/login`, `/signup` and `/app`. Backend: 351
+passed, 9 skipped. Account storage on Neon was not exercised locally; it uses migration 021 on deploy.

@@ -71,6 +71,8 @@ CREATE TABLE IF NOT EXISTS whatsapp_links (phone TEXT PRIMARY KEY, user_id TEXT 
 CREATE INDEX IF NOT EXISTS whatsapp_links_user_idx ON whatsapp_links(user_id);
 CREATE TABLE IF NOT EXISTS whatsapp_link_codes (user_id TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS whatsapp_confirm_nonces (user_id TEXT NOT NULL, thread_id TEXT NOT NULL, nonce_hash TEXT NOT NULL, action_hash TEXT NOT NULL, expires_at TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, thread_id));
+-- demo email accounts (migration 021)
+CREATE TABLE IF NOT EXISTS demo_accounts (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, city TEXT NOT NULL DEFAULT '', salt TEXT NOT NULL, pw_hash TEXT NOT NULL, created_at TEXT NOT NULL);
 -- erasure bookkeeping (migration 020)
 CREATE TABLE IF NOT EXISTS idempotency_owners (key TEXT PRIMARY KEY, user_id TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idempotency_owners_user_idx ON idempotency_owners(user_id);

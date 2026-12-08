@@ -18,6 +18,7 @@ renumbered or reused.
 | `018` | disclaimer acceptance |
 | `019` | WhatsApp ownership and confirmation codes |
 | `020` | erasure bookkeeping |
+| `021` | demo email accounts (public demo sign-up) |
 
 `013` and `014` were reserved before `015` and `016` shipped. The runner applies every file
 that has not been applied yet, so a database already at `016` picks them up.

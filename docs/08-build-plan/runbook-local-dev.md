@@ -91,3 +91,9 @@ SAHAY_TEST_PG_URL=$SAHAY_DATABASE_URL ../.venv/bin/pytest -q tests/test_storage.
 
 ## Reset demo data
 `rm -rf backend/var` (domain DB, traces and checkpoints are recreated and re-seeded on start).
+
+## UI audit (Playwright)
+`cd web && npx playwright test` starts the API and web dev server on 8000/3000 and runs every spec, including
+`e2e/audit.spec.ts` (every button and link, sign up and log in, layout and axe checks). If a dev server already
+holds those ports, `npx playwright test -c playwright.audit.config.ts` runs the same suite against a production
+build on 3100/8100.
