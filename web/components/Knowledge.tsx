@@ -11,9 +11,10 @@ export function Knowledge() {
   const [kb, setKb] = useState<KB | null>(null);
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const load = () => {
-    getJSON<KB>("v1/kb").then(setKb).catch((e) => setMsg(String(e.message)));
+    getJSON<KB>("v1/kb").then(setKb).catch((e) => setErr(String(e.message)));
     getJSON<Ticket[]>("v1/handoffs").then(setTickets).catch(() => undefined);
   };
   useEffect(load, []);
@@ -24,13 +25,13 @@ export function Knowledge() {
       setMsg(`Re-indexed: ${r.chunks} chunks, ${r.re_embedded} re-embedded (content-hash diff), kb_version ${r.kb_version}.`);
       load();
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
+      setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
   };
   const resolve = async (id: string) => {
-    await postJSON(`v1/handoffs/${id}/resolve`, { note: "resolved from ops console" }).catch((e) => setMsg(String(e.message)));
+    await postJSON(`v1/handoffs/${id}/resolve`, { note: "resolved from ops console" }).catch((e) => setErr(String(e.message)));
     load();
   };
   const open = tickets.filter((t) => t.status === "open").length;
@@ -41,6 +42,7 @@ export function Knowledge() {
         <p className="sub">Only the latest version of each SOP is indexed. Docs past their review date are served with a warning, never silently.</p>
       </div>
       {msg && <p className="notice" role="status">{msg}</p>}
+      {err && <div className="err" role="alert">{err}</div>}
       {kb && (
         <section className="sheet flush">
           <div className="sheet-head padded">

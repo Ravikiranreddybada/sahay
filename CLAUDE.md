@@ -9,8 +9,9 @@ Short version:
 - An item is `BUILT` when the code is written, wired in, and the app still imports (web: `npm run build`).
 - Never report something as tested, verified, measured or approved when it was not.
 - Keep product safety behaviour intact: deterministic emergency triage, write confirmation, scoped consent.
-- The working tree has uncommitted work. No `git add .`, no commits unless the user asks.
-- Ask before anything that costs money or leaves the machine.
+- Git and deploys (owner rule, 2026-12-08): commit, push, merge to `main`, delete stale branches (archive each as a
+  tag first) and deploy the free demo (Vercel web, Render API) without asking. Stage by path; never commit secrets.
+- Still ask before anything that costs money: `terraform apply`, image pushes, real messages.
 - `web/AGENTS.md` overrides your Next.js memory. Read it before touching `web/`.
 
 Import check: `cd backend && ../.venv/bin/python -c "import sahay.main"`.

@@ -123,3 +123,37 @@ A full code audit after v0.1, with every suspected flaw reproduced by a script *
 - **Symptom.** Eval `no_leak` failed on Ananya's question about Cetzine: the answer said "cetirizine", and Fatima's order has "Cetirizine 10mg".
 - **Root cause.** The leak markers include the first word of other users' order items; a molecule name is not personal.
 - **Fix (eval).** Case changed to a medicine no other user orders. Follow-up: build markers from ids and names only, not drug words.
+
+## INC-020 — Landing page had no working JavaScript in production builds
+- **Symptom.** In `next build` output the landing page rendered, but the quiz, the mobile menu and the intro animation did nothing. The browser console showed every script blocked by the Content-Security-Policy.
+- **Root cause.** `proxy.ts` sends a per-request nonce. `/` was prerendered as static HTML, which cannot carry a per-request nonce, so `'strict-dynamic'` blocked all of its scripts. `/app` was dynamic and worked.
+- **Fix.** The root layout calls `connection()`, so every page renders per request and gets the nonce. The CSP is unchanged. Found 2026-12-08 in a full browser crawl.
+
+## INC-021 — "Log in" and "Sign up" opened a JSON error on the demo deployment
+- **Symptom.** The landing page buttons went to `/auth/login`, which answered `503 {"detail":"Sign-in is not configured."}`.
+- **Root cause.** The demo deployment has no identity provider; the route always tried OIDC.
+- **Fix.** With `NEXT_PUBLIC_DEMO_AUTH=true` and no `OIDC_ISSUER`, `/auth/login` redirects to `/app`, where the demo persona is picked. Real OIDC sign-in is unchanged.
+
+## INC-022 — The demo menu could not be clicked
+- **Symptom.** In the chat's ⋯ menu only "New chat" responded; the 21 demo questions sat under the conversation.
+- **Root cause.** `.pad-top` is its own stacking context (`isolation: isolate`). The menu's `z-index` only counted inside it, and `.entries` (`z-index: 1`, overlapping the header) painted over the menu.
+- **Fix.** `.pad-top:has(.menu[open]) { z-index: 2; }`, which lifts the header only while the menu is open.
+
+## INC-023 — Demo questions failed for most personas
+- **Symptom.** "Claim status" asked about CLM-55012, which belongs to Rahul, so the default persona got "not found". Other personas' starters asked about Ananya's records, and for Rahul the "cross-user" probe was his own order.
+- **Fix.** `Chat.tsx` suggestions take per-persona wording or are hidden when a persona has no matching data (`suggestionsFor`). The chat remounts per persona (`key`), so a previous persona's answer is never fetched with the new persona's session (that caused 404s on `/v1/traces/{id}`).
+
+## INC-024 — Offline engine said a child with overdue vaccines was up to date
+- **Symptom.** "Is Zoya's next vaccine due?" answered "Zoya is up to date." Zoya has two doses that were due 30 days ago and were never given.
+- **Root cause.** The offline answer for `get_vaccination_schedule` read only `next_due` and ignored `overdue`. The golden case `vaccine-overdue` checked the intent and tool, not the answer.
+- **Fix.** The answer lists overdue doses first. The golden case now requires "overdue".
+
+## INC-025 — Evals screen never found a report
+- **Symptom.** `GET /v1/evals/latest` returned 404 even with reports on disk.
+- **Root cause.** The handler moved into the `sahay/api/` package and its path kept `parent.parent`, so it looked in `backend/sahay/evals/reports`.
+- **Fix.** `Path(__file__).resolve().parents[2] / "evals" / "reports"`. Note that reports are not tracked in git, so a deployment built from git still has none until a run writes one.
+
+## INC-026 — Voice input could never start
+- **Symptom.** The microphone button showed in Chrome but stopped at once.
+- **Root cause.** The security headers sent `Permissions-Policy: microphone=()`, which disables the microphone for the site itself.
+- **Fix.** `microphone=(self)`. Other origins still get no microphone.

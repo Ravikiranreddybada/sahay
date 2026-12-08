@@ -12,7 +12,7 @@ const PHONES = [
   { phone: "919800000003", who: "Fatima (U1003)" },
   { phone: "911111111111", who: "Unlinked number" },
 ];
-const QUICK = ["Where is my order ORD-1042?", "Cancel order ORD-1043", "NO", "remind me about Aarav's vaccines on whatsapp", "seene mein dard ho raha hai"];
+const QUICK = ["Where is my order ORD-1042?", "Cancel order ORD-1043", "NO", "Remind me about Aarav's vaccines on WhatsApp", "Seene mein dard ho raha hai"];
 /** A write is confirmed only with the fresh code printed in that prompt. */
 const confirmReply = (body: string) => {
   const code = body.match(/YES (\d{6})/)?.[1];
@@ -27,10 +27,11 @@ export function Channels() {
   const [outbox, setOutbox] = useState<Out[]>([]);
   const [due, setDue] = useState<Due[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
   const [sent, setSent] = useState<{ phone: string; text: string; at: number }[]>([]);
 
   const load = () => {
-    getJSON<Out[]>("v1/channels/outbox?limit=60").then(setOutbox).catch((e) => setMsg(String(e.message)));
+    getJSON<Out[]>("v1/channels/outbox?limit=60").then((o) => { setOutbox(o); setErr(null); }).catch((e) => setErr(String(e.message)));
     getJSON<Due[]>("v1/reminders/due").then(setDue).catch(() => undefined);
   };
   useEffect(load, []);
@@ -45,7 +46,7 @@ export function Channels() {
       setText("");
       load();
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
+      setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
@@ -55,7 +56,7 @@ export function Channels() {
     setBusy(true);
     try {
       const r = await postJSON<{ messages: number; doses: number; date: string }>("v1/reminders/run", {});
-      setMsg(`Reminder sweep for ${r.date}: ${r.messages} message(s) covering ${r.doses} dose(s). Run it again and it sends 0, because each reminder goes out exactly once.`);
+      setMsg(`Reminders for ${r.date}: ${r.messages} ${r.messages === 1 ? "message" : "messages"} covering ${r.doses} ${r.doses === 1 ? "dose" : "doses"}. Running it again sends nothing new, because each reminder goes out once.`);
       load();
     } finally {
       setBusy(false);
@@ -72,9 +73,10 @@ export function Channels() {
     <div className="page">
       <div className="page-head">
         <h2>WhatsApp</h2>
-        <p className="sub">WhatsApp runs through the same agent as the web chat: same triage, scoped tools, confirmations and verifier. Without a Meta token, replies go to the outbox as <span className="mono">simulated</span>. Nothing leaves this machine.</p>
+        <p className="sub">Messages on WhatsApp get the same care as the web chat: urgent signs are flagged, and nothing changes without your yes. In this demo, replies stay in the outbox below and are not sent.</p>
       </div>
       {msg && <p className="notice" role="status">{msg}</p>}
+      {err && <div className="err" role="alert">{err}</div>}
       <div className="split">
         <section className="sheet wa">
           <div className="sheet-head">
@@ -129,12 +131,12 @@ export function Channels() {
                     <td>{d.channel}</td>
                   </tr>
                 ))}
-                {!due.length && <tr><td colSpan={5} className="muted">Nothing due. Turn reminders on from chat: “remind me about Aarav&apos;s vaccines on whatsapp”.</td></tr>}
+                {!due.length && <tr><td colSpan={5} className="muted">Nothing due. To turn reminders on, ask in chat: “Remind me about Aarav&apos;s vaccines on WhatsApp”.</td></tr>}
               </tbody>
             </table>
           </section>
           <section className="sheet">
-            <div className="sheet-head"><h3 className="label">Outbox</h3><span className="spacer" /><span className="muted small">{outbox.length} message(s)</span></div>
+            <div className="sheet-head"><h3 className="label">Outbox</h3><span className="spacer" /><span className="muted small">{outbox.length} {outbox.length === 1 ? "message" : "messages"}</span></div>
             <table className="table">
               <thead><tr><th>Time</th><th>To</th><th>Kind</th><th>Message</th><th>Status</th></tr></thead>
               <tbody>

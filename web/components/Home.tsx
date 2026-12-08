@@ -4,7 +4,7 @@ import { Channels } from "@/components/Channels";
 import { Chat } from "@/components/Chat";
 import { Evals } from "@/components/Evals";
 import { Health } from "@/components/Health";
-import { Activity, Book, ChatIcon, Gauge, Heart, Logo, Phone } from "@/components/Icons";
+import { Activity, Book, ChatIcon, Cross, Gauge, Heart, Logo, Menu, Phone } from "@/components/Icons";
 import { Knowledge } from "@/components/Knowledge";
 import { Traces } from "@/components/Traces";
 import { PERSONAS, persona } from "@/lib/personas";
@@ -26,6 +26,8 @@ const demoAuthEnabled = process.env.NEXT_PUBLIC_DEMO_AUTH === "true"
 
 export default function Home() {
   const [area, setArea] = useState<Area>("patient");
+  // Small screens: the sidebar becomes a drawer opened from the round menu button.
+  const [navOpen, setNavOpen] = useState(false);
   const [locale, setLocale] = useState<Locale>("en");
   const [connection, setConnection] = useState<"offline" | "reconnected" | null>(null);
   const copy = messages[locale];
@@ -76,8 +78,8 @@ export default function Home() {
   }
 
   return (
-    <div className={`app area-${area}`} lang={locale === "hinglish" ? "hi-Latn" : locale}>
-      <aside className="side">
+    <div className={`app area-${area}${navOpen ? " nav-open" : ""}`} lang={locale === "hinglish" ? "hi-Latn" : locale}>
+      <aside className="side" aria-label="Sahay">
         <div className="brand">
           <Logo size={26} className="brand-logo" title="Sahay" />
           <span className="brand-name">Sahay</span>
@@ -88,6 +90,7 @@ export default function Home() {
               {Object.entries(localeLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
           </label>
+          <button type="button" className="round side-close" onClick={() => setNavOpen(false)} aria-label="Close menu"><Cross size={16} /></button>
         </div>
         <div className="areas" role="tablist" aria-label={copy.app.area}>
           {availableAreas.map((a) => (
@@ -98,14 +101,15 @@ export default function Home() {
           {AREAS[area].tabs.map((t) => {
             const Icon = TAB_ICON[t];
             return (
-              <button key={t} role="tab" className="nav-item" aria-selected={current === t} onClick={() => setTab({ ...tab, [area]: t })}>
+              <button key={t} role="tab" className="nav-item" aria-selected={current === t} onClick={() => { setTab({ ...tab, [area]: t }); setNavOpen(false); }}>
                 <Icon size={17} />{copy.app[t.toLowerCase() as keyof typeof copy.app]}
               </button>
             );
           })}
         </nav>
         <div className="side-foot">
-          <div className="engine-card" title={meta ? `kb ${meta.kb_version}${meta.storage ? ` · ${meta.storage.checkpoints} · ${meta.storage.cache}` : ""}` : undefined}>
+          {/* Model names, tool counts and backend state are for the operations team only. */}
+          {area === "office" && <div className="engine-card" title={meta ? `kb ${meta.kb_version}${meta.storage ? ` · ${meta.storage.checkpoints} · ${meta.storage.cache}` : ""}` : undefined}>
             <span className="label">{copy.app.engine}</span>
             <div className="engine">
               {meta === undefined ? "Connecting…" : meta === null ? <b className="engine-down">Backend offline</b> : (
@@ -116,14 +120,14 @@ export default function Home() {
                 </>
               )}
             </div>
-          </div>
+          </div>}
           <div className="me">
             {demoAuthEnabled && <span className="avatar" aria-hidden>{area === "patient" ? persona(user).name.split(" ").map((w) => w[0]).join("") : "OP"}</span>}
             {!demoAuthEnabled ? (
               session?.authenticated ? <div className="who">
                 <span className="label">Signed in securely</span><span className="who-ops">{session.role === "ops" ? "Operations" : "Member"}</span>
                 <button type="button" className="signout" onClick={signOut}>{copy.app.signOut}</button>
-              </div> : <a className="who" href="/auth/login?next=/">
+              </div> : <a className="who" href="/auth/login?next=/app">
                 <span className="label">{copy.app.secureAccess}</span><span className="who-ops">{session === undefined ? "Checking…" : copy.app.signIn}</span>
               </a>
             ) : area === "patient" ? (
@@ -137,11 +141,16 @@ export default function Home() {
           </div>
         </div>
       </aside>
+      {navOpen && <button className="side-scrim" aria-label="Close menu" onClick={() => setNavOpen(false)} />}
       <main className="main">
+        {current !== "Chat" && <div className="mobile-bar">
+          <button type="button" className="round" onClick={() => setNavOpen(true)} aria-label={copy.chat.menu}><Menu size={19} /></button>
+          <span className="mobile-title">{copy.app[current.toLowerCase() as keyof typeof copy.app]}</span>
+        </div>}
         {connection && <div className="connection-banner" role="status" aria-live="polite">{connection === "offline" ? copy.app.offline : copy.app.reconnected}</div>}
-        {!authenticated ? <section className="page"><div className="closed"><h2>{session === undefined ? "Checking your secure session…" : copy.app.signInPrompt}</h2>{session !== undefined && <p><a className="btn primary" href="/auth/login?next=/">{copy.app.signIn}</a></p>}</div></section> : <>
+        {!authenticated ? <section className="page"><div className="closed"><h2>{session === undefined ? "Checking your secure session…" : copy.app.signInPrompt}</h2>{session !== undefined && <p><a className="btn primary" href="/auth/login?next=/app">{copy.app.signIn}</a></p>}</div></section> : <>
           {/* Chat stays mounted so a conversation survives a look at Health or Operations. */}
-          <div className="keep" hidden={current !== "Chat"}><Chat user={activeUser} demo={demoAuthEnabled} copy={copy} /></div>
+          <div className="keep" hidden={current !== "Chat"}><Chat key={activeUser} user={activeUser} demo={demoAuthEnabled} copy={copy} onMenu={() => setNavOpen(true)} /></div>
           {current === "Health" && <Health user={activeUser} demo={demoAuthEnabled} />}
           {current === "WhatsApp" && <Channels />}
           {current === "Traces" && <Traces />}

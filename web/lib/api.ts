@@ -62,7 +62,7 @@ export async function signIn(persona: string): Promise<Session> {
   const cached = sessions.get(persona);
   if (cached) return cached;
   const r = await fetch("/api/v1/auth/dev-login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ persona }) });
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? `${r.status}`);
+  if (!r.ok) throw new Error(readable((await r.json().catch(() => ({}))).detail, r.status));
   const s = (await r.json()) as Session;
   sessions.set(persona, s);
   return s;
@@ -74,8 +74,16 @@ export type As = string;
 /** The API wants a fresh sign-in before an irreversible action such as erasure. */
 export class ReauthRequiredError extends Error {}
 
+// Bare framework errors ("Not Found", "502") mean the service is unreachable, not
+// that the person did something wrong. Say that plainly instead of echoing a code.
+const UNREACHABLE = "Sahay can’t reach its service right now. Please try again in a minute.";
+function readable(detail: unknown, status: number): string {
+  if (typeof detail !== "string") return status >= 500 || status === 404 ? UNREACHABLE : `Something went wrong (${status}).`;
+  return detail === "Not Found" || /^\d{3}$/.test(detail) ? UNREACHABLE : detail;
+}
+
 async function failure(r: Response): Promise<Error> {
-  const detail = (await r.json().catch(() => ({}))).detail ?? `${r.status}`;
+  const detail = readable((await r.json().catch(() => ({}))).detail, r.status);
   return r.headers.get("x-reauth-required") ? new ReauthRequiredError(detail) : new Error(detail);
 }
 
@@ -124,7 +132,7 @@ export async function delJSON<T>(path: string, as: As): Promise<T> {
 
 export async function publicJSON<T>(path: string): Promise<T> {
   const r = await fetch(`/api/${path}`, { cache: "no-store" });
-  if (!r.ok) throw new Error(`${r.status}`);
+  if (!r.ok) throw new Error(readable(undefined, r.status));
   return r.json();
 }
 
@@ -147,7 +155,7 @@ async function streamTurn(as: As, path: string, body: unknown, onNode: (node: st
   }
   for (const ev of events.push(dec.decode())) accept(ev);
   for (const ev of events.finish()) accept(ev);
-  if (!final) throw new Error("stream ended without a result");
+  if (!final) throw new Error("The answer was cut off before it finished. Please ask again.");
   return final;
 }
 

@@ -1,7 +1,5 @@
-import { connection } from "next/server";
-import Home from "@/components/Home";
+import Landing from "@/components/landing/Landing";
 
-export default async function Page() {
-  await connection();
-  return <Home />;
+export default function Page() {
+  return <Landing />;
 }

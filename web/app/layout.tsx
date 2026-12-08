@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
-import { Geist, JetBrains_Mono, Noto_Sans_Devanagari } from "next/font/google";
+import { Geist, Inter, JetBrains_Mono, Noto_Sans_Devanagari } from "next/font/google";
+import { connection } from "next/server";
 import "./globals.css";
 
-const sans = Geist({ subsets: ["latin"], variable: "--font-geist" });
+// Inter is the product UI face (--font-inter, read by globals.css). Geist stays
+// defined as --font-geist for any page that still asks for it, without preloading.
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
+const sans = Geist({ subsets: ["latin"], variable: "--font-geist", preload: false });
 const deva = Noto_Sans_Devanagari({ subsets: ["devanagari"], variable: "--font-deva" });
 const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono" });
 
@@ -11,9 +15,13 @@ export const metadata: Metadata = {
   description: "A grounded care assistant for family health, orders, claims, and care journeys.",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // proxy.ts sends a per-request CSP nonce. Next.js can only put that nonce on its
+  // scripts when a page renders per request; a prerendered page has no nonce and the
+  // browser blocks all of its JavaScript. Render every page dynamically.
+  await connection();
   return (
-    <html lang="en" className={`${sans.variable} ${deva.variable} ${mono.variable}`}>
+    <html lang="en" className={`${inter.variable} ${sans.variable} ${deva.variable} ${mono.variable}`}>
       <body>{children}</body>
     </html>
   );

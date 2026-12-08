@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 const breakpoints = [375, 768, 1440];
 
 test("test_fe4_accessibility_has_no_serious_or_critical_violations", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/app");
   const findings = [];
   for (const width of breakpoints) {
     await page.setViewportSize({ width, height: 900 });
@@ -26,7 +26,7 @@ test("test_fe4_accessibility_has_no_serious_or_critical_violations", async ({ pa
 });
 
 test("test_fe4_keyboard_order_reaches_message_and_send", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/app");
   const message = page.getByRole("textbox", { name: "Message" });
   const send = page.getByRole("button", { name: "Send" });
   await message.fill("keyboard navigation check");

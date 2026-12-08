@@ -19,17 +19,25 @@
     "area": "Area"
   },
   "chat": {
-    "welcome": "Aaj hum kya suljha sakte hain",
-    "welcomeEmphasis": "aapke parivaar ke liye?",
+    "welcome": "Hi, main Sahay hoon.",
+    "welcomeEmphasis": "Family health, orders aur claims mein aapka assistant.",
     "intro": "Har jawab apna source batata hai. Emergency mein care team ko alert kiya jaata hai, aur aapki haan ke bina kuch nahi badalta.",
     "message": "Message",
-    "messagePlaceholder": "Order, report, claim, family medicines ya care journey ke baare mein poochhein…",
+    "messagePlaceholder": "Message likhein…",
     "send": "Bhejein",
     "confirmationNeeded": "Confirmation zaroori hai",
     "confirmYes": "Haan, aage badhein",
     "acceptNotice": "Accept karein",
     "confirmNo": "Nahi, cancel karein",
     "emergency": "Emergency.",
-    "emergencyHuman": "Care team ke ek member ko alert kar diya gaya hai."
+    "emergencyHuman": "Care team ke ek member ko alert kar diya gaya hai.",
+    "helpPrompt": "Aaj main aapki kya madad karoon?",
+    "today": "Aaj",
+    "you": "Aap",
+    "newChat": "Nayi chat",
+    "examples": "Examples",
+    "details": "Yeh jawab kaise bana",
+    "more": "Aur options",
+    "menu": "Menu kholein"
   }
 }

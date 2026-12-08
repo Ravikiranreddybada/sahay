@@ -31,7 +31,7 @@ guard_in ─► classify ─► plan_tools ⇄ confirm(HITL) ─► retrieve ─
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e "backend[dev]"
 cd backend && ../.venv/bin/uvicorn sahay.main:app --port 8000      # API (offline engine if no key)
-cd web && npm install && npm run dev                              # http://localhost:3000
+cd web && npm install && npm run dev                              # landing http://localhost:3000 · app http://localhost:3000/app
 cd backend && ../.venv/bin/pytest -q && ../.venv/bin/python -m evals.run_evals
 docker compose up --build                                         # full stack: Postgres, Redis, remote MCP server
 ```

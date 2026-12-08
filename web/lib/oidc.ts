@@ -48,7 +48,7 @@ function pkceChallenge(verifier: string): string {
 }
 
 function localReturnPath(value: string | null): string {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/auth/")) return "/";
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/auth/")) return "/app";
   return value;
 }
 

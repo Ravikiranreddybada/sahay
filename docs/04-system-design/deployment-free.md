@@ -21,6 +21,8 @@ Redis is not used; run a single API instance.
    demo personas into an empty database, then serves. Check `https://<service>.onrender.com/readyz`.
 4. **Vercel:** in `sahay-web`, set Root Directory to `web`, and set
    `BACKEND_URL=https://<service>.onrender.com` and `NEXT_PUBLIC_DEMO_AUTH=true`. Redeploy.
+   `NEXT_PUBLIC_DEMO_AUTH` is read at build time: a build made before it was set stays in
+   secure sign-in mode and shows "Checking your secure session…". In demo mode "Log in" opens `/app`.
 
 ## Limits
 - Free instances sleep when idle, so the first request can be slow. Check current plan limits.
@@ -33,3 +35,17 @@ The API image was built and run with a 512 MB limit against an empty `pgvector/p
 database: migrations and seed ran, `/readyz` returned ok, and vaccination, appointment, order,
 lab search and emergency messages answered without errors (about 111 MB used, offline engine).
 Nothing was run on Vercel, Render or Neon. Write confirmation was not exercised.
+
+## What was checked (2026-12-08)
+Locally, on the uncommitted `work/build-first-plan` tree: API on SQLite (offline engine) and the web
+production build with `NEXT_PUBLIC_DEMO_AUTH=true`. A Playwright crawl at desktop and phone sizes opened
+every screen and clicked every button: landing links, quiz and menus; all chat demo questions for each
+persona, including both write confirmations, emergencies in English and Hinglish, injection and
+cross-user probes; Health download, PDF upload and erase; the WhatsApp simulator and reminder sweep;
+Traces, Evals, Re-index and Resolve. Fixes from this pass are INC-020 to INC-026 in the incident log.
+Backend tests: 349 passed, 9 skipped. Eval gate passed.
+
+On the live hosts nothing was changed. Through `https://sahay-web-nu.vercel.app/api` the Render API and
+Neon answered: `/readyz` ok, order status, write confirmation offered, emergency escalated. The live web
+builds (production from `main` 3b1ec31, preview from 613c636) were built without demo auth, so their
+sign-in leads to the 503 fixed in INC-021. Redeploying needs the steps above.

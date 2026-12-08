@@ -11,7 +11,7 @@ export ANTHROPIC_API_KEY=sk-ant-...
 cd backend && ../.venv/bin/uvicorn sahay.main:app --reload --port 8000
 
 # Web (new terminal)
-cd web && npm install && npm run dev   # http://localhost:3000
+cd web && npm install && npm run dev   # landing http://localhost:3000 · app http://localhost:3000/app
 
 # Tests + eval gate (optional while building: no phase waits for them)
 cd backend && ../.venv/bin/pytest -q && ../.venv/bin/python -m evals.run_evals

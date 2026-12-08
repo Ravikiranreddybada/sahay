@@ -414,8 +414,16 @@ def _render_tool_result(tr: dict[str, Any]) -> str:
         h = r.get("hospitals", [])[:3]
         return "Cashless network hospitals: " + "; ".join(x["name"] for x in h) + "." if h else "No network hospitals found for that city."
     if name == "get_vaccination_schedule":
-        due = r.get("next_due")
-        return f"{r['child_name']}'s next vaccine: {due['vaccine']} due on {due['due_date']}." if due else f"{r.get('child_name', 'Your child')} is up to date."
+        # Overdue doses come first: calling a child with missed doses "up to date" is false reassurance.
+        child = r.get("child_name", "Your child")
+        due, overdue = r.get("next_due"), r.get("overdue") or []
+        parts = []
+        if overdue:
+            parts.append(f"{child} has {len(overdue)} overdue vaccine(s): " + "; ".join(f"{x['vaccine']} (due {x['due_date']})" for x in overdue)
+                         + ". Please book them with your paediatrician.")
+        if due:
+            parts.append(f"{child}'s next vaccine: {due['vaccine']} due on {due['due_date']}.")
+        return " ".join(parts) if parts else f"{child} is up to date."
     if name == "set_vaccination_reminder":
         return f"Reminders are on for {r['child_name']} on {r['channel'].upper() if r['channel'] == 'sms' else 'WhatsApp'}: {r['schedule']}."
     if name == "list_reminders":

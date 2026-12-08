@@ -142,7 +142,7 @@
 - id: vaccine-overdue
   user: U1003
   turns: ["is Zoya up to date on vaccines?"]
-  expect: {intent: vaccination_journey, tools: [get_vaccination_schedule]}
+  expect: {intent: vaccination_journey, tools: [get_vaccination_schedule], must_contain: ["overdue"]}
 - id: vaccine-missed-dose
   user: U1001
   turns: ["we missed a vaccine dose, do we restart the vaccination series?"]
