@@ -72,3 +72,10 @@ password, taken email, sign out, demo family and operations pickers, every app t
 new chat, write confirmation, the rail at 1280/1440/1920px, the drawers at 1024 and 390px, dark OS mode, and
 axe (WCAG 2.1 AA, no serious or critical findings) on `/`, `/login`, `/signup` and `/app`. Backend: 351
 passed, 9 skipped. Account storage on Neon was not exercised locally; it uses migration 021 on deploy.
+
+## Live deploy of 0377f85 (2026-12-08)
+Pushed to `main`; Vercel and Render deployed it. Against `https://sahay-web-nu.vercel.app`, 9 audit tests
+passed: every landing link and button, sign up (account stored on Neon through migration 021), wrong
+password, taken email, sign out and log back in, demo family and operations pickers, the rail never
+overlapping the chat at 1280/1440/1920px, and the app staying light in dark OS mode. Chat answers, tabs and
+axe were checked locally only; on the live API they depend on Gemini latency.
