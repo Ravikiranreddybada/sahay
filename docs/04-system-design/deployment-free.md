@@ -37,7 +37,7 @@ lab search and emergency messages answered without errors (about 111 MB used, of
 Nothing was run on Vercel, Render or Neon. Write confirmation was not exercised.
 
 ## What was checked (2026-12-08)
-Locally, on the uncommitted `work/build-first-plan` tree: API on SQLite (offline engine) and the web
+Locally, on the then-uncommitted `work/build-first-plan` tree (now on `main` as e247433): API on SQLite (offline engine) and the web
 production build with `NEXT_PUBLIC_DEMO_AUTH=true`. A Playwright crawl at desktop and phone sizes opened
 every screen and clicked every button: landing links, quiz and menus; all chat demo questions for each
 persona, including both write confirmations, emergencies in English and Hinglish, injection and
@@ -45,7 +45,18 @@ cross-user probes; Health download, PDF upload and erase; the WhatsApp simulator
 Traces, Evals, Re-index and Resolve. Fixes from this pass are INC-020 to INC-026 in the incident log.
 Backend tests: 349 passed, 9 skipped. Eval gate passed.
 
-On the live hosts nothing was changed. Through `https://sahay-web-nu.vercel.app/api` the Render API and
-Neon answered: `/readyz` ok, order status, write confirmation offered, emergency escalated. The live web
-builds (production from `main` 3b1ec31, preview from 613c636) were built without demo auth, so their
-sign-in leads to the 503 fixed in INC-021. Redeploying needs the steps above.
+## Live deploy (2026-12-08)
+That tree was committed as e247433 and fast-forwarded onto `main`, which is now the only branch; the old
+branches are kept as `archive/*` tags. Both hosts deploy `main` on push:
+- **Render** `sahay-api` (`https://sahay-api-ki2z.onrender.com`, auto-deploy from `main`): deploy of e247433 live.
+- **Vercel** `sahay-web` (`https://sahay-web-nu.vercel.app`): `NEXT_PUBLIC_DEMO_AUTH=true` added for Production
+  and Preview with the CLI, then production redeployed (`vercel redeploy --target production`).
+
+Checked against the live site after the deploy: `/auth/login` redirects to `/app` (no 503), `/readyz` ok;
+as U1001 the vaccination answer is grounded, booking asks for confirmation, order status answers, and chest-pain
+messages in English and Hinglish escalate. Not checked: confirming a write, and the browser UI clicks.
+The API runs in Gemini mode and turns took 26–45 s; the first booking attempt hit the 45 s turn budget and
+answered `system_busy`, and the retry worked.
+
+Redeploy by CLI: push to `main` (both hosts follow it), or `render deploys create srv-dbbhfmuq1p3s73ckutdg` and
+`npx vercel redeploy <production-url> --target production` from `web/` (run `vercel link` first).
