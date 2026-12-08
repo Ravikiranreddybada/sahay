@@ -255,7 +255,8 @@
 .navLink:hover {
   background: rgb(74 50 35 / 6%);
 }
-.navLink[aria-current="page"] {
+.navLink[aria-current] {
+  background: rgb(74 50 35 / 7%);
   color: #6b4535 !important;
 }
 

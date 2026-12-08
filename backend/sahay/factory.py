@@ -32,6 +32,7 @@ from .reliability.admission import AdmissionController
 from .reliability.degradation import DegradationController
 from .reliability.budget import UserBudget
 from .safety.consent import DisclaimerGate
+from .store.demo_accounts import DemoAccounts
 from .store.consent_grants import ConsentGrants
 from .store.handoff import HandoffQueue, AsyncPostgresHandoffQueue
 from .store.sql import PostgresSql, SqliteSql
@@ -140,6 +141,7 @@ async def build_agent(settings: Settings | None = None, *, provider: LLM | None 
                                              ttl_s=s.consent_otp_ttl_s, max_attempts=s.consent_otp_max_attempts)
         agent.whatsapp_ownership = WhatsAppOwnership(sql, secret=s.auth_secret, link_ttl_s=s.whatsapp_link_code_ttl_s,
                                                      nonce_ttl_s=s.whatsapp_nonce_ttl_s)
+        agent.demo_accounts = DemoAccounts(sql)
         agent.document_intake = DocumentIntake(d / "documents", s.auth_secret, s.document_max_bytes)
         agent.event_exporter = LocalEventExporter(s.event_export_path or d / "events.ndjson", s.auth_secret,
                                                   enabled=s.event_export_enabled)

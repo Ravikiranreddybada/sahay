@@ -5,12 +5,12 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // A demo build (NEXT_PUBLIC_DEMO_AUTH=true) signs in by picking a synthetic persona in the
-// app. Without an identity provider, "Log in" opens the app instead of a 503 error.
+// app. Without an identity provider, "Log in" opens the demo log-in page instead of a 503 error.
 const demoAuthEnabled = process.env.NEXT_PUBLIC_DEMO_AUTH === "true";
 
 export async function GET(request: NextRequest) {
   if (demoAuthEnabled && !process.env.OIDC_ISSUER) {
-    const response = NextResponse.redirect(new URL("/app", request.url));
+    const response = NextResponse.redirect(new URL("/login", request.url));
     response.headers.set("Cache-Control", "no-store");
     return response;
   }

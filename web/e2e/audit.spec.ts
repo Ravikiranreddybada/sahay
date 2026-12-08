@@ -1,0 +1,311 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/**
+ * Full UI audit: every link and button on the landing page, log in, sign up and the app
+ * does what its label says. Runs against the local stack from playwright.config.ts
+ * (offline model, demo auth on).
+ */
+
+function watchErrors(page: Page) {
+  const errors: string[] = [];
+  page.on("console", (m) => {
+    // A 4xx the page shows to the person (wrong password, taken email) is expected here.
+    if (m.type() === "error" && !/status of 40[19]/.test(m.text())) errors.push(m.text());
+  });
+  page.on("pageerror", (e) => errors.push(e.message));
+  return errors;
+}
+
+async function openLanding(page: Page) {
+  // The intro plays once per session; mark it seen so it does not cover the page.
+  await page.addInitScript(() => sessionStorage.setItem("sahay:intro-seen", "1"));
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+}
+
+async function noHorizontalScroll(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+}
+
+test.describe("landing", () => {
+  test("nav anchors scroll to their sections and highlight", async ({ page }) => {
+    const errors = watchErrors(page);
+    await openLanding(page);
+    const nav = page.getByRole("navigation", { name: "Main" });
+    for (const [label, id] of [["Assistant", "assistant"], ["Check-up", "checkup"], ["App", "app"], ["Safety", "safety"], ["Home", "top"]]) {
+      await nav.getByRole("link", { name: label, exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(`#${id}$`));
+      await expect(page.locator(`#${id}`)).toBeInViewport();
+    }
+    await noHorizontalScroll(page);
+    expect(errors).toEqual([]);
+  });
+
+  test("sign up, log in and demo buttons go to the right pages", async ({ page }) => {
+    await openLanding(page);
+    const nav = page.getByRole("navigation", { name: "Main" });
+    await nav.getByRole("link", { name: /Sign up/ }).click();
+    await expect(page).toHaveURL(/\/signup$/);
+    await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+
+    await openLanding(page);
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /Log in/ }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+
+    await openLanding(page);
+    await page.getByRole("link", { name: "Try the demo" }).click();
+    await expect(page).toHaveURL(/\/app$/);
+    await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+
+    await openLanding(page);
+    await page.getByRole("link", { name: /Web app/ }).click();
+    await expect(page).toHaveURL(/\/app$/);
+
+    await openLanding(page);
+    const footer = page.locator("footer");
+    await footer.getByRole("link", { name: "Log in" }).click();
+    await expect(page).toHaveURL(/\/login$/);
+
+    await openLanding(page);
+    await page.locator("footer").getByRole("link", { name: "Open Sahay" }).click();
+    await expect(page).toHaveURL(/\/app$/);
+  });
+
+  test("example carousel moves both ways", async ({ page }) => {
+    await openLanding(page);
+    const counter = page.locator("#assistant").getByText(/0\d\/0\d/);
+    await expect(counter).toContainText("01/04");
+    await page.getByRole("button", { name: "Next example" }).click();
+    await expect(counter).toContainText("02/04");
+    await page.getByRole("button", { name: "Previous example" }).click();
+    await page.getByRole("button", { name: "Previous example" }).click();
+    await expect(counter).toContainText("04/04");
+  });
+
+  test("care check-up scores and links to the app", async ({ page }) => {
+    await openLanding(page);
+    const form = page.locator("#checkup");
+    await form.getByRole("button", { name: /See my score/ }).click();
+    await expect(form.getByRole("status")).toContainText("Answer all four");
+    for (const group of await form.getByRole("radiogroup").all()) await group.getByRole("radio").first().click();
+    await form.getByRole("button", { name: /See my score/ }).click();
+    await expect(page.getByText("Final score:")).toBeVisible();
+    await page.locator("#score").getByRole("link").filter({ hasText: /./ }).first().click();
+    await expect(page).toHaveURL(/\/app$|#checkup$/);
+  });
+
+  test("mobile menu opens, links and closes", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openLanding(page);
+    await page.getByRole("button", { name: "Open menu" }).click();
+    const menu = page.locator("#landing-menu");
+    await expect(menu).toBeVisible();
+    await menu.getByRole("link", { name: "Check-up" }).click();
+    await expect(menu).toBeHidden();
+    await expect(page).toHaveURL(/#checkup$/);
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await menu.getByRole("link", { name: /Log in/ }).click();
+    await expect(page).toHaveURL(/\/login$/);
+  });
+});
+
+test.describe("accounts", () => {
+  test("sign up, use the app, log out, log back in", async ({ page }) => {
+    const errors = watchErrors(page);
+    const email = `audit-${Date.now()}@example.com`;
+    await page.goto("/signup");
+    await page.getByLabel("Your name").fill("Meera Iyer");
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Password", { exact: true }).fill("short");
+    await page.getByRole("button", { name: /Create account/ }).click();
+    // The browser's own check stops a short password before anything is sent.
+    await expect(page).toHaveURL(/\/signup$/);
+    expect(await page.getByLabel("Password", { exact: true }).evaluate((el: HTMLInputElement) => el.validity.tooShort)).toBe(true);
+    await page.getByLabel("Password", { exact: true }).fill("care-pass-123");
+    await page.getByRole("button", { name: "Show" }).click();
+    await expect(page.getByLabel("Password", { exact: true })).toHaveAttribute("type", "text");
+    await page.getByLabel(/City/).fill("Chennai");
+    await page.getByRole("button", { name: /Create account/ }).click();
+
+    await expect(page).toHaveURL(/\/app$/);
+    await expect(page.getByText("Meera Iyer · Chennai")).toBeVisible();
+    // A new account has no seeded orders, so only record-free questions are offered.
+    await expect(page.getByText("Where is my order ORD-1042?")).toHaveCount(0);
+    await page.getByRole("button", { name: /refund take for a cancelled medicine order/ }).click();
+    await expect(page.locator(".entry-a .answer").last()).toContainText(/refund/i, { timeout: 20_000 });
+
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/$/);
+
+    await page.goto("/login");
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Password", { exact: true }).fill("wrong-password");
+    await page.getByRole("button", { name: /^Log in/ }).click();
+    await expect(page.locator("form").getByRole("alert")).toContainText("don't match");
+    await page.getByLabel("Password", { exact: true }).fill("care-pass-123");
+    await page.getByRole("button", { name: /^Log in/ }).click();
+    await expect(page).toHaveURL(/\/app$/);
+    await expect(page.getByText("Meera Iyer · Chennai")).toBeVisible();
+
+    await page.goto("/signup");
+    await page.getByLabel("Your name").fill("Someone");
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Password", { exact: true }).fill("another-pass-1");
+    await page.getByRole("button", { name: /Create account/ }).click();
+    await expect(page.locator("form").getByRole("alert")).toContainText("already exists");
+    expect(errors).toEqual([]);
+  });
+
+  test("demo family and operations pickers sign in as them", async ({ page }) => {
+    await page.goto("/login");
+    await page.getByRole("button", { name: /Rahul Mehta/ }).click();
+    await expect(page).toHaveURL(/\/app$/);
+    await expect(page.getByText("Rahul Mehta · Mumbai")).toBeVisible();
+
+    await page.goto("/login");
+    await page.getByRole("button", { name: /Operations team/ }).click();
+    await expect(page).toHaveURL(/\/app$/);
+    await expect(page.getByRole("tab", { name: "Operations" })).toHaveAttribute("aria-selected", "true");
+
+    await page.goto("/signup");
+    await page.getByRole("link", { name: "Log in" }).first().click();
+    await expect(page).toHaveURL(/\/login$/);
+    await page.getByRole("link", { name: "Create an account" }).click();
+    await expect(page).toHaveURL(/\/signup$/);
+    await page.getByRole("link", { name: "Sahay home" }).click();
+    await expect(page).toHaveURL(/\/$/);
+  });
+});
+
+test.describe("app", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => { localStorage.removeItem("sahay.account"); localStorage.removeItem("sahay.persona"); });
+  });
+
+  test("every sidebar tab opens its page", async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto("/app");
+    const nav = page.locator("nav.nav");
+    await nav.getByRole("tab", { name: "Health" }).click();
+    await expect(page.locator(".page").first()).toBeVisible();
+    await expect(page.getByRole("button", { name: /Download my data/ })).toBeVisible({ timeout: 15_000 });
+    await nav.getByRole("tab", { name: "WhatsApp" }).click();
+    await expect(page.getByRole("button", { name: /Run reminder sweep/ })).toBeVisible();
+    await nav.getByRole("tab", { name: "Chat" }).click();
+    await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+
+    await page.getByRole("tab", { name: "Operations" }).click();
+    await nav.getByRole("tab", { name: "Traces" }).click();
+    await expect(page.locator(".page").first()).toBeVisible();
+    await nav.getByRole("tab", { name: "Evals" }).click();
+    await expect(page.getByRole("tab", { name: /Golden/ })).toBeVisible();
+    await nav.getByRole("tab", { name: "Knowledge" }).click();
+    await expect(page.getByRole("button", { name: /Re-index/ })).toBeVisible();
+    await page.getByRole("tab", { name: "Patient" }).click();
+    await expect(nav.getByRole("tab", { name: "Chat" })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test("brand mark goes home, persona switcher and language picker work", async ({ page }) => {
+    await page.goto("/app");
+    await page.getByLabel("Signed in as").selectOption("U1003");
+    await expect(page.getByText("Fatima Shaikh · Hyderabad")).toBeVisible();
+    const before = await page.getByRole("textbox", { name: /./ }).first().getAttribute("placeholder");
+    await page.getByLabel(/Language/i).first().selectOption("hi");
+    await expect(page.getByRole("textbox").first()).not.toHaveAttribute("placeholder", before ?? "");
+    await page.getByRole("link", { name: "Sahay home" }).click();
+    await expect(page).toHaveURL(/\/$/);
+  });
+
+  test("starters, categories, menu, rating and new chat", async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto("/app");
+    for (const cat of ["Family health", "Vaccines & surgery", "Emergencies", "Orders & claims"]) {
+      await page.getByRole("tab", { name: cat }).click();
+      await expect(page.getByRole("tab", { name: cat })).toHaveAttribute("aria-selected", "true");
+    }
+    await page.getByRole("button", { name: "Where is my order ORD-1042?" }).click();
+    const answer = page.locator(".entry-a .answer").last();
+    await expect(answer).toContainText("ORD-1042", { timeout: 20_000 });
+    await page.getByRole("button", { name: "Helpful" }).last().click();
+    await expect(page.getByRole("button", { name: "Helpful" }).last()).toHaveAttribute("aria-pressed", "true");
+
+    await page.getByLabel("More options").click();
+    await page.getByRole("button", { name: "New chat" }).click();
+    await expect(page.locator(".entry-a")).toHaveCount(0);
+    await expect(page.getByText("How can I help you today?")).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test("write needs a yes, and the details rail fills in", async ({ page }) => {
+    await page.goto("/app");
+    await page.getByRole("textbox", { name: "Message" }).fill("Cancel order ORD-1043");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByText("Confirmation needed")).toBeVisible({ timeout: 20_000 });
+    await page.getByRole("button", { name: "No, don’t" }).click();
+    await expect(page.getByText("Confirmation needed")).toHaveCount(0, { timeout: 20_000 });
+    const rail = page.getByRole("complementary", { name: "How this answer was made" });
+    await expect(rail.getByText("Intent")).toBeVisible({ timeout: 15_000 });
+  });
+
+  test("details rail never overlaps the chat on desktop", async ({ page }) => {
+    for (const width of [1280, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/app");
+      const pad = await page.locator("section.pad").boundingBox();
+      const rail = await page.getByRole("complementary", { name: "How this answer was made" }).boundingBox();
+      expect(pad && rail).toBeTruthy();
+      expect(pad!.x + pad!.width).toBeLessThanOrEqual(rail!.x + 1);
+      expect(rail!.x + rail!.width).toBeLessThanOrEqual(width + 1);
+      await noHorizontalScroll(page);
+    }
+  });
+
+  test("details drawer and side menu open and close on small screens", async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await page.goto("/app");
+    const rail = page.getByRole("complementary", { name: "How this answer was made" });
+    await expect(rail).not.toBeInViewport();
+    await page.getByRole("button", { name: "How this answer was made" }).click();
+    await expect(rail).toBeInViewport();
+    await rail.getByRole("button", { name: "Close" }).click();
+    await expect(rail).not.toBeInViewport();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/app");
+    await noHorizontalScroll(page);
+    await page.getByRole("button", { name: "Open menu" }).first().click();
+    const side = page.getByRole("complementary", { name: "Sahay" });
+    await expect(side).toBeInViewport();
+    await side.getByRole("button", { name: "Close menu" }).click();
+    await expect(side).not.toBeInViewport();
+  });
+
+  test("app follows the home theme, even when the OS is in dark mode", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/app");
+    const bg = await page.evaluate(() => getComputedStyle(document.querySelector(".main")!).backgroundColor);
+    const [r, g, b] = bg.match(/\d+/g)!.map(Number);
+    expect((r + g + b) / 3).toBeGreaterThan(200);
+  });
+});
+
+test.describe("accessibility of the public pages", () => {
+  for (const path of ["/", "/login", "/signup"]) {
+    test(`no serious or critical axe findings on ${path}`, async ({ page }) => {
+      const { default: AxeBuilder } = await import("@axe-core/playwright");
+      await page.addInitScript(() => sessionStorage.setItem("sahay:intro-seen", "1"));
+      for (const width of [390, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(path);
+        await page.waitForTimeout(1200); // let reveal animations settle before measuring contrast
+        const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+        const bad = result.violations.filter((v) => v.impact === "serious" || v.impact === "critical")
+          .map((v) => `${width}px ${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 4).join(" | ")}`);
+        expect(bad).toEqual([]);
+      }
+    });
+  }
+});

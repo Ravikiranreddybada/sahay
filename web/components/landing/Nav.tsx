@@ -12,11 +12,27 @@ const LINKS = [
   { href: "#safety", label: "Safety" },
 ];
 
-const LOGIN = "/auth/login?next=/app";
+const LOGIN = "/login";
+const SIGNUP = "/signup";
 
 export default function Nav() {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
+  const [active, setActive] = useState("#top");
+
+  // Highlight the link for the section in view, not always "Home".
+  useEffect(() => {
+    const sections = LINKS.map((l) => document.querySelector(l.href)).filter((el): el is Element => !!el);
+    const io = new IntersectionObserver(
+      (entries) => {
+        const hit = entries.filter((e) => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+        if (hit) setActive(`#${hit.target.id}`);
+      },
+      { rootMargin: "-40% 0px -50% 0px", threshold: [0, 0.25, 0.5] },
+    );
+    sections.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, []);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
@@ -39,16 +55,16 @@ export default function Nav() {
           <Clover size={46} />
         </a>
         <ul className={s.navLinks}>
-          {LINKS.map((l, i) => (
+          {LINKS.map((l) => (
             <li key={l.href}>
-              <a href={l.href} className={s.navLink} aria-current={i === 0 ? "page" : undefined}>
+              <a href={l.href} className={s.navLink} aria-current={active === l.href ? "location" : undefined}>
                 {l.label}
               </a>
             </li>
           ))}
         </ul>
         <div className={s.navCtas}>
-          <a href={LOGIN} className={`${s.pill} ${s.pillOlive} ${s.navSignup}`}>
+          <a href={SIGNUP} className={`${s.pill} ${s.pillOlive} ${s.navSignup}`}>
             Sign up <Arrow className={s.pillIcon} />
           </a>
           <a href={LOGIN} className={`${s.pill} ${s.pillOrange}`}>
@@ -76,8 +92,11 @@ export default function Nav() {
             </li>
           ))}
         </ul>
-        <a href={LOGIN} className={`${s.pill} ${s.pillOlive}`}>
+        <a href={SIGNUP} className={`${s.pill} ${s.pillOlive}`}>
           Sign up <Arrow className={s.pillIcon} />
+        </a>
+        <a href={LOGIN} className={`${s.pill} ${s.pillOrange}`}>
+          Log in <Person className={s.pillIcon} />
         </a>
       </div>
     </header>

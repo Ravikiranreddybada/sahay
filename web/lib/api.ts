@@ -1,4 +1,5 @@
 import { SSEDecoder } from "./stream";
+import { getAccount } from "./account";
 export type Tool = { tool: string; args: Record<string, unknown>; ok: boolean };
 export type Evidence = { id: string; score: number | null; stale: boolean | null };
 export type Totals = { latency_ms: number; tokens_in: number; tokens_out: number; cost_usd: number; llm_calls: number; tool_calls: number };
@@ -61,6 +62,17 @@ export async function signIn(persona: string): Promise<Session> {
   }
   const cached = sessions.get(persona);
   if (cached) return cached;
+  // An email account made on /signup carries its own token; it cannot use dev-login.
+  const account = getAccount();
+  if (account && account.sub === persona) {
+    const s: Session = { token: account.token, role: "member", sub: account.sub };
+    sessions.set(persona, s);
+    return s;
+  }
+  if (!["U1001", "U1002", "U1003", "ops"].includes(persona)) {
+    if (typeof window !== "undefined") window.location.assign("/login?expired=1");
+    throw new Error("Your session has ended. Please log in again.");
+  }
   const r = await fetch("/api/v1/auth/dev-login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ persona }) });
   if (!r.ok) throw new Error(readable((await r.json().catch(() => ({}))).detail, r.status));
   const s = (await r.json()) as Session;

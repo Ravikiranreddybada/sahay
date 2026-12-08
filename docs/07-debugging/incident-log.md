@@ -157,3 +157,29 @@ A full code audit after v0.1, with every suspected flaw reproduced by a script *
 - **Symptom.** The microphone button showed in Chrome but stopped at once.
 - **Root cause.** The security headers sent `Permissions-Policy: microphone=()`, which disables the microphone for the site itself.
 - **Fix.** `microphone=(self)`. Other origins still get no microphone.
+
+## INC-027 — Assistant looked like a different product from the home page
+- **Symptom.** The home page is warm and light (cream, olive, orange, Urbanist); `/app` was near-black with neon green, and followed the OS dark mode.
+- **Root cause.** A late "care product system" layer in `web/app/globals.css` forced a dark palette, and a `prefers-color-scheme: dark` block switched the base tokens.
+- **Fix.** The layer now uses the landing palette and Urbanist (loaded once in `app/layout.tsx`), light only. The app brand is the landing clover and links home. The audit checks that `/app` stays light when the OS is dark.
+
+## INC-028 — Chat glow painted over the details rail
+- **Symptom.** On wide screens the right "How this answer was made" rail showed a band of the chat header's glow across it.
+- **Root cause.** `.pad-top::before` extended 160px outside the chat column and, being positioned, painted above the rail.
+- **Fix.** The glow is gone; the rail is its own surface with `z-index` above the chat and scrolls by itself. The audit asserts the chat column ends before the rail at 1280, 1440 and 1920px.
+
+## INC-029 — Sign up and Log in both opened the app
+- **Symptom.** On the demo, "Sign up" and "Log in" on the home page went straight to `/app` as Ananya; there was no way to make an account.
+- **Root cause.** Both buttons pointed at `/auth/login`, which redirects to `/app` in demo mode.
+- **Fix.** New `/signup` and `/login` pages. Demo builds create email + password accounts through `POST /v1/auth/dev-signup` and `/v1/auth/dev-signin` (scrypt hashes, migration 021, dev-login gated), or pick a demo family or the operations team. The app shows the account's name, offers only record-free starters to a new account, and "Sign out" returns home. Production builds hand off to OIDC.
+
+## INC-030 — Details drawer slid across the screen on window resize
+- **Symptom.** Narrowing a desktop window below 1240px made the details rail animate across the chat.
+- **Root cause.** The drawer's `transform` transition also ran when the breakpoint changed.
+- **Fix.** The transition is on only after someone has opened or closed the drawer (`.margin.animate`).
+
+## INC-031 — Smaller UI fixes from the audit
+- Landing nav always marked "Home" as current; it now follows the section in view.
+- The password field's accessible name included the Show button and hint; the hint is now `aria-describedby`.
+- Secondary text on the olive "Worth discussing first" card was below AA contrast; it uses the dark ink.
+- `e2e/fe5.spec.ts` still expected the old Hindi placeholder changed in e247433; it now expects "संदेश".

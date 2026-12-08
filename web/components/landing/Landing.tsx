@@ -1,4 +1,3 @@
-import { Urbanist } from "next/font/google";
 import Benefits from "./Benefits";
 import CareCheck from "./CareCheck";
 import Clover, { Arrow } from "./Clover";
@@ -8,13 +7,11 @@ import Nav from "./Nav";
 import Phone from "./Phone";
 import s from "./landing.module.css";
 
-const urbanist = Urbanist({ subsets: ["latin"], display: "swap", variable: "--font-urbanist" });
-
 const ROOT_ID = "sahay-landing";
 
 export default function Landing() {
   return (
-    <div id={ROOT_ID} className={`${s.root} ${urbanist.variable}`}>
+    <div id={ROOT_ID} className={s.root}>
       <a href="#main" className={s.skipLink}>
         Skip to content
       </a>
@@ -119,7 +116,7 @@ export default function Landing() {
               <a href="/app">Open Sahay</a>
             </li>
             <li>
-              <a href="/auth/login?next=/app">Log in</a>
+              <a href="/login">Log in</a>
             </li>
             <li>
               <a href="#top">Back to top</a>

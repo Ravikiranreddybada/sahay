@@ -4,10 +4,12 @@ import { Channels } from "@/components/Channels";
 import { Chat } from "@/components/Chat";
 import { Evals } from "@/components/Evals";
 import { Health } from "@/components/Health";
-import { Activity, Book, ChatIcon, Cross, Gauge, Heart, Logo, Menu, Phone } from "@/components/Icons";
+import { Activity, Book, ChatIcon, Cross, Gauge, Heart, Menu, Phone } from "@/components/Icons";
 import { Knowledge } from "@/components/Knowledge";
+import Clover from "@/components/landing/Clover";
 import { Traces } from "@/components/Traces";
-import { PERSONAS, persona } from "@/lib/personas";
+import { PERSONAS, initials, persona } from "@/lib/personas";
+import { choosePersona, getAccount, getPersonaChoice, signOutLocal, type Account } from "@/lib/account";
 import { getJSON } from "@/lib/api";
 import { localeLabels, messages, type Locale } from "@/lib/i18n";
 
@@ -35,6 +37,29 @@ export default function Home() {
   const [user, setUser] = useState<string>(PERSONAS[0].id);
   const [meta, setMeta] = useState<Meta | null | undefined>(undefined);
   const [session, setSession] = useState<Session | undefined>(demoAuthEnabled ? { authenticated: true, sub: user, role: "ops" } : undefined);
+  const [account, setAccount] = useState<Account | null>(null);
+  // Demo builds: pick up who signed in on /login or /signup (kept in this browser).
+  useEffect(() => {
+    if (!demoAuthEnabled) return;
+    const a = getAccount();
+    const choice = getPersonaChoice();
+    setAccount(a);
+    if (choice === "ops") setArea("office");
+    else if (choice && (PERSONAS.some((p) => p.id === choice) || choice === a?.sub)) setUser(choice);
+    else if (a) setUser(a.sub);
+  }, []);
+  function pickUser(id: string) {
+    setUser(id);
+    choosePersona(id);
+  }
+  function pickArea(a: Area) {
+    setArea(a);
+    if (demoAuthEnabled) choosePersona(a === "office" ? "ops" : user);
+  }
+  function demoSignOut() {
+    signOutLocal();
+    window.location.assign("/");
+  }
   useEffect(() => {
     if (!demoAuthEnabled && !(session?.authenticated && session.role === "ops")) {
       setMeta(null);
@@ -81,9 +106,11 @@ export default function Home() {
     <div className={`app area-${area}${navOpen ? " nav-open" : ""}`} lang={locale === "hinglish" ? "hi-Latn" : locale}>
       <aside className="side" aria-label="Sahay">
         <div className="brand">
-          <Logo size={26} className="brand-logo" title="Sahay" />
-          <span className="brand-name">Sahay</span>
-          <span className="brand-deva" lang="hi">सहाय</span>
+          <a href="/" className="brand-home" aria-label="Sahay home">
+            <span className="brand-mark"><Clover size={24} /></span>
+            <span className="brand-name">Sahay</span>
+            <span className="brand-deva" lang="hi">सहाय</span>
+          </a>
           <label className="locale-picker">
             <span className="sr-only">{copy.app.language}</span>
             <select aria-label={copy.app.language} value={locale} onChange={(event) => setLocale(event.target.value as Locale)}>
@@ -94,7 +121,7 @@ export default function Home() {
         </div>
         <div className="areas" role="tablist" aria-label={copy.app.area}>
           {availableAreas.map((a) => (
-            <button key={a} role="tab" aria-selected={area === a} className="area" onClick={() => setArea(a)}>{a === "patient" ? copy.app.patient : copy.app.operations}</button>
+            <button key={a} role="tab" aria-selected={area === a} className="area" onClick={() => pickArea(a)}>{a === "patient" ? copy.app.patient : copy.app.operations}</button>
           ))}
         </div>
         <nav className="nav" role="tablist" aria-label={area === "patient" ? copy.app.patient : copy.app.operations}>
@@ -122,7 +149,7 @@ export default function Home() {
             </div>
           </div>}
           <div className="me">
-            {demoAuthEnabled && <span className="avatar" aria-hidden>{area === "patient" ? persona(user).name.split(" ").map((w) => w[0]).join("") : "OP"}</span>}
+            {demoAuthEnabled && <span className="avatar" aria-hidden>{area === "patient" ? initials(persona(user).name) : "OP"}</span>}
             {!demoAuthEnabled ? (
               session?.authenticated ? <div className="who">
                 <span className="label">Signed in securely</span><span className="who-ops">{session.role === "ops" ? "Operations" : "Member"}</span>
@@ -131,13 +158,20 @@ export default function Home() {
                 <span className="label">{copy.app.secureAccess}</span><span className="who-ops">{session === undefined ? "Checking…" : copy.app.signIn}</span>
               </a>
             ) : area === "patient" ? (
-              <label className="who">
-                <span className="label">Signed in as</span>
-                <select value={user} onChange={(e) => setUser(e.target.value)} aria-label="Signed in as">
-                  {PERSONAS.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.id}</option>)}
-                </select>
-              </label>
-            ) : <div className="who"><span className="label">Signed in as</span><span className="who-ops">Operations</span></div>}
+              <div className="who">
+                <label className="who-pick">
+                  <span className="label">Signed in as</span>
+                  <select value={user} onChange={(e) => pickUser(e.target.value)} aria-label="Signed in as">
+                    {account && <optgroup label="Your account"><option value={account.sub}>{account.name}</option></optgroup>}
+                    <optgroup label="Demo families">
+                      {PERSONAS.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.id}</option>)}
+                    </optgroup>
+                  </select>
+                </label>
+                <button type="button" className="signout" onClick={demoSignOut}>{copy.app.signOut}</button>
+              </div>
+            ) : <div className="who"><span className="label">Signed in as</span><span className="who-ops">Operations</span>
+                <button type="button" className="signout" onClick={demoSignOut}>{copy.app.signOut}</button></div>}
           </div>
         </div>
       </aside>

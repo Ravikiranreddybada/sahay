@@ -2,11 +2,13 @@
 
 Base: `http://localhost:8000` · OpenAPI at `/docs`.
 
-Auth: `Authorization: Bearer <token>`. **member** tokens carry the user id (the body never does); **ops** tokens (or `X-Ops-Key`) open the operations routes. Dev mints tokens with `/v1/auth/dev-login`.
+Auth: `Authorization: Bearer <token>`. **member** tokens carry the user id (the body never does); **ops** tokens (or `X-Ops-Key`) open the operations routes. Dev mints tokens with `/v1/auth/dev-login`, or for email accounts made through `/v1/auth/dev-signup` and `/v1/auth/dev-signin` (demo only, same gate).
 
 | Method | Path | Auth | Body / Query | Returns |
 |---|---|---|---|---|
 | POST | `/v1/auth/dev-login` | — (dev only) | `{persona: U1001\|U1002\|U1003\|ops}` | `{token, role, sub}` |
+| POST | `/v1/auth/dev-signup` | — (dev only) | `{name, email, password (8+), city?}` | `{token, role, sub, name, city, email}`; 409 if the email exists |
+| POST | `/v1/auth/dev-signin` | — (dev only) | `{email, password}` | same as sign-up; 401 on a wrong email or password |
 | GET | `/v1/me` | member | — | Member name, city, plan |
 | POST | `/v1/chat` | member | `{thread_id?, message}` | `TurnResponse` (JSON) |
 | POST | `/v1/chat/stream` | member | same | SSE: `node` events, then `final` |
