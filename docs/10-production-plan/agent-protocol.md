@@ -38,10 +38,10 @@ These are product behaviour, not process. New code must not weaken them:
 - Anything that waits on a policy decision ships **disabled by default** (retention, proactive WhatsApp, cross-border minimisation).
 
 ## Workspace rules
-- The tree has uncommitted work. Do not run `git add .`, `git commit`, `git stash`, `git reset` or `git checkout -- .` unless the user asks.
+- Commits, pushes, merges to `main`, stale-branch cleanup (archive each as a tag first) and free demo deploys (Vercel web, Render API) need no permission (owner rule, 2026-12-08). Stage by path; never commit secrets. Do not run `git stash`, `git reset` or `git checkout -- .` over uncommitted work.
 - Do not delete existing tests, eval sets or `backend/evals/baseline.json`. They are not required now; they are wanted later.
 - Do not change `.env`, secrets or API keys. Never put a secret in code.
-- Ask before anything that costs money or leaves this machine: `terraform apply`, pushing images, sending messages.
+- Ask before anything that costs money: `terraform apply`, pushing images, sending messages.
 - This GPU is shared. Do not stop processes you did not start.
 - `web/AGENTS.md` overrides your Next.js memory. Read it before touching `web/`.
 

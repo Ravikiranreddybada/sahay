@@ -105,7 +105,7 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
         <header className="report-head">
           <div>
             <h2>Family health record</h2>
-            <p className="sub">Brands resolved to molecules. Duplicates and interactions come from the medicine database, never from the model. Lab values from different labs are put on one unit, with the conversion shown.</p>
+            <p className="sub">Every medicine is matched to what it contains, so the same ingredient under two brand names shows up. Lab results from different labs are shown in one unit, with the conversion noted.</p>
           </div>
           <div className="report-actions">
             <button className="btn ghost" onClick={exportData}><Download size={16} />Download my data</button>
@@ -119,7 +119,7 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
         </header>
 
         <dl className="patient-block">
-          <div><dt>Requested by</dt><dd>{me ? <>{me.name} <span className="mono muted">{me.id}</span></> : "Signed-in member"}</dd></div>
+          <div><dt>Requested by</dt><dd>{me ? me.name : "Signed-in member"}</dd></div>
           <div>
             <dt>Records of</dt>
             <dd>
@@ -150,8 +150,8 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
         {err && <div className="err" role="alert">{err}</div>}
         <section className="block">
           <h3 className="section-head">Add a prescription or lab PDF</h3>
-          <p className="muted small">The extraction is encrypted and shown as a draft first. It is not saved until you confirm.</p>
-          <input aria-label="Upload prescription or lab PDF" type="file" accept="application/pdf" onChange={(e) => uploadDocument(e.target.files?.[0])} />
+          <p className="muted small">We read it, show you a draft, and save nothing until you confirm.</p>
+          <label className="btn file-pick"><input className="sr-only" aria-label="Upload prescription or lab PDF" type="file" accept="application/pdf" onChange={(e) => uploadDocument(e.target.files?.[0])} />Choose a PDF</label>
           {intake && <div className="notice"><p><b>{intake.filename}</b> · {intake.status}</p><pre className="small">{intake.text}</pre>{intake.status === "draft" ? <button className="btn" onClick={confirmDocument}>Save this reviewed document</button> : <p>Saved after your confirmation.</p>}</div>}
         </section>
         {!data && !err && <p className="muted loading">Opening records…</p>}
@@ -277,7 +277,7 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
             ) : <p className="muted">Nothing in the records needs flagging.</p>}
           </section>
         )}
-        <p className="fineprint report-foot">Demo records (synthetic). A family member&apos;s records open only under their unexpired, scoped consent, checked inside the MCP server — the same path the chat uses.</p>
+        <p className="fineprint report-foot">These are sample records for the demo. A family member&apos;s records open only while their consent is active, and only for what they agreed to share. The chat follows the same rule.</p>
       </div>
     </div>
   );

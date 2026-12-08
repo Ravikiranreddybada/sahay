@@ -19,17 +19,25 @@
     "area": "Area"
   },
   "chat": {
-    "welcome": "What can we sort out",
-    "welcomeEmphasis": "for your family today?",
+    "welcome": "Hi, I’m Sahay.",
+    "welcomeEmphasis": "Your assistant for family health, orders and claims.",
     "intro": "Every answer cites its source, emergencies go to a human, and nothing changes without your Yes.",
     "message": "Message",
-    "messagePlaceholder": "Ask about an order, report, claim, family medicines or journey…",
+    "messagePlaceholder": "Send a message…",
     "send": "Send",
     "confirmationNeeded": "Confirmation needed",
     "confirmYes": "Yes, go ahead",
     "acceptNotice": "I accept",
     "confirmNo": "No, don’t",
     "emergency": "Emergency.",
-    "emergencyHuman": "A human on the care team has been alerted."
+    "emergencyHuman": "A human on the care team has been alerted.",
+    "helpPrompt": "How can I help you today?",
+    "today": "Today",
+    "you": "You",
+    "newChat": "New chat",
+    "examples": "Examples",
+    "details": "How this answer was made",
+    "more": "More options",
+    "menu": "Open menu"
   }
 }

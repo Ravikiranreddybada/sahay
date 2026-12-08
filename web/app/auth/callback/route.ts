@@ -5,7 +5,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 function errorResponse(request: NextRequest, detail: string) {
-  const response = NextResponse.redirect(new URL(`/?auth_error=${encodeURIComponent(detail)}`, request.url));
+  const response = NextResponse.redirect(new URL(`/app?auth_error=${encodeURIComponent(detail)}`, request.url));
   response.headers.set("Cache-Control", "no-store");
   response.cookies.delete(TRANSACTION_COOKIE);
   return response;

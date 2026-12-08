@@ -17,3 +17,5 @@ backend/.pytest_cache/
 web/tsconfig.tsbuildinfo
 .vercel
 .env*
+# Third-party UI reference images/video: kept locally, not published in this public repo
+design-refs/

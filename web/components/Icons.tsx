@@ -40,3 +40,35 @@ export const ThumbDown = (p: P) => <Svg {...p}><path d="M13.5 11 10.5 17c-1.2 0-
 export const Sheet = (p: P) => <Svg {...p}><path d="M5 2.5h7l3 3v12H5z" /><path d="M12 2.5v3h3" /><path d="M7.5 9.5h5M7.5 12.5h5" /></Svg>;
 export const Phone = (p: P) => <Svg {...p}><rect x="5.5" y="2" width="9" height="16" rx="2" /><path d="M9 15h2" /></Svg>;
 export const Panel = (p: P) => <Svg {...p}><rect x="3" y="3.5" width="14" height="13" rx="1.5" /><path d="M12 3.5v13" /></Svg>;
+
+/** Chat assistant mark: a green rounded tile holding a ring. */
+export const CareMark = ({ size = 22, className, title }: P) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} aria-hidden={title ? undefined : true} role={title ? "img" : undefined}>
+    {title && <title>{title}</title>}
+    <rect width="24" height="24" rx="7" fill="var(--mark, #5be24f)" />
+    <circle cx="12" cy="12" r="7.2" fill="var(--mark-ink, #0c3b09)" />
+    <circle cx="12" cy="12" r="4.6" fill="var(--mark, #5be24f)" />
+  </svg>
+);
+export const Menu = (p: P) => <Svg {...p}><path d="M3.5 6h13M3.5 10h13M3.5 14h8" /></Svg>;
+export const More = (p: P) => (
+  <Svg {...p}><circle cx="5" cy="10" r=".9" fill="currentColor" /><circle cx="10" cy="10" r=".9" fill="currentColor" /><circle cx="15" cy="10" r=".9" fill="currentColor" /></Svg>
+);
+export const Plane = (p: P) => <Svg {...p}><path d="M16.8 3.2 3.4 9.1l5.9 1.6 1.6 5.9z" fill="currentColor" strokeWidth={1.4} /></Svg>;
+
+/** Two-tone pictograms for the starter cards. Tinted by the tile's --pic colour. */
+function Pic({ size = 22, children }: { size?: number; children: React.ReactNode }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden>{children}</svg>;
+}
+export const PicParcel = ({ size }: P) => (
+  <Pic size={size}><path d="M4 8.2 12 4l8 4.2v7.6L12 20l-8-4.2z" fill="currentColor" fillOpacity=".16" /><path d="M4 8.2 12 12.4l8-4.2M12 12.4V20" /><path d="m8 6.1 8 4.2" /></Pic>
+);
+export const PicCapsule = ({ size }: P) => (
+  <Pic size={size}><g transform="rotate(-45 12 12)"><rect x="3.5" y="8.5" width="17" height="7" rx="3.5" /><path d="M12 8.5h4.5a3.5 3.5 0 0 1 0 7H12z" fill="currentColor" fillOpacity=".28" /><path d="M12 8.5v7" /></g></Pic>
+);
+export const PicCalendar = ({ size }: P) => (
+  <Pic size={size}><rect x="4" y="5.5" width="16" height="14" rx="3" fill="currentColor" fillOpacity=".14" /><path d="M4 10h16M8.5 3.5v3.5M15.5 3.5v3.5" /><path d="m9.5 14.6 1.8 1.7 3.4-3.5" /></Pic>
+);
+export const PicShield = ({ size }: P) => (
+  <Pic size={size}><path d="M12 3.5 19 6v5.4c0 4.2-2.9 7.5-7 9.1-4.1-1.6-7-4.9-7-9.1V6z" fill="currentColor" fillOpacity=".16" /><path d="M12 8.5v4.2M12 15.6v.1" /></Pic>
+);

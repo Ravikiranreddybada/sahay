@@ -640,7 +640,8 @@ async def kb_reindex(req: Request) -> dict[str, Any]:
 
 @app.get("/v1/evals/latest", dependencies=[Depends(auth.ops)])
 async def evals_latest(set: str = Query("golden", pattern="^(golden|heldout)$")) -> dict[str, Any]:  # noqa: A002
-    for p in sorted((Path(__file__).resolve().parent.parent / "evals" / "reports").glob("*.json"), reverse=True):
+    # This file is backend/sahay/api/_handlers.py; reports live in backend/evals/reports.
+    for p in sorted((Path(__file__).resolve().parents[2] / "evals" / "reports").glob("*.json"), reverse=True):
         rep = json.loads(p.read_text())
         if rep.get("set", "golden") == set and rep["metrics"]["cases"] > 10:  # skip --only debug runs
             return rep
