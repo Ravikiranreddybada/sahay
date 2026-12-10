@@ -76,7 +76,7 @@ class HashingEmbedder:
     def _features(self, text: str) -> list[tuple[str, float]]:
         words = normalize_terms(text)
         feats: list[tuple[str, float]] = [(f"w:{w}", 1.0) for w in words]
-        feats += [(f"b:{a}_{b}", 1.3) for a, b in zip(words, words[1:])]
+        feats += [(f"b:{a}_{b}", 1.3) for a, b in zip(words, words[1:], strict=False)]
         for w in words:
             if len(w) > 4:
                 padded = f"#{w}#"

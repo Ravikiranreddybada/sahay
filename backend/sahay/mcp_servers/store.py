@@ -239,6 +239,7 @@ class PostgresDomainStore:
             raise RuntimeError("the event loop that owns the database pool is not running")
 
         async def execute() -> Any:
+            assert pool is not None
             async with pool.connection() as conn:  # commits on success, rolls back on error
                 return await operation(conn)
 

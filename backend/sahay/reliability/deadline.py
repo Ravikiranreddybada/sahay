@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
-from typing import Awaitable, TypeVar
+from collections.abc import Awaitable
+from typing import TypeVar
 
 T = TypeVar("T")
 _deadline: contextvars.ContextVar[float | None] = contextvars.ContextVar("sahay_deadline", default=None)
@@ -44,7 +45,7 @@ async def run_bounded(awaitable: Awaitable[T], *, deadline: float | None) -> T:
         return await awaitable
     if timeout <= 0:
         if hasattr(awaitable, "close"):
-            awaitable.close()  # type: ignore[attr-defined]
+            awaitable.close()
         raise TimeoutError("turn deadline exceeded")
     async with asyncio.timeout(timeout):
         return await awaitable

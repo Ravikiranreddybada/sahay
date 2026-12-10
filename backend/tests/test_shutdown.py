@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
-from sahay.main import _ensure_accepting, _wait_for_drain
 from sahay.channels.run_worker import process_inbound_job
+from sahay.main import _ensure_accepting, _wait_for_drain
 
 
 @pytest.mark.asyncio

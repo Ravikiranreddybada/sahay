@@ -13,6 +13,7 @@ def test_p23se2_version_matches_pyproject():
 
 def test_p23se3_meta_hides_dev_login_for_public():
     from fastapi.testclient import TestClient
+
     from sahay import auth, main
     from sahay.config import get_settings
 

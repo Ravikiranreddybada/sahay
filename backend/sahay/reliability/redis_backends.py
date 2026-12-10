@@ -12,13 +12,13 @@ Failure policy: Redis is an optimisation, never a dependency of a correct answer
 from __future__ import annotations
 
 import asyncio
-import json
 import hashlib
+import json
 import logging
 import time
 import uuid
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager, suppress
-from typing import AsyncIterator, Callable
 from typing import Any
 
 import numpy as np
@@ -96,7 +96,7 @@ class RedisAdmissionController:
 
     async def release(self) -> int:
         task = asyncio.current_task()
-        held = self._held.get(task, [])
+        held = self._held.get(task, []) if task else []
         token = held.pop() if held else ""
         if not held and task is not None:
             self._held.pop(task, None)
@@ -218,7 +218,7 @@ class RedisSemanticCache:
             return None
         q = (await asyncio.get_running_loop().run_in_executor(None, self.e.embed, [query]))[0]
         sims = await asyncio.get_running_loop().run_in_executor(None, _score_cache_rows, rows, q)
-        i = int(sims.argmax())
+        i = int(np.argmax(sims))
         if sims[i] >= self.threshold:
             metrics.CACHE.labels("hit").inc()
             return {**rows[i]["value"], "cache_similarity": round(float(sims[i]), 3)}

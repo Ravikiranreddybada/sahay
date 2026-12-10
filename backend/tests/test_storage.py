@@ -105,11 +105,11 @@ async def test_postgres_checkpointer_resumes_confirmation_across_restarts():
 @pytest.mark.skipif(not PG, reason="set SAHAY_TEST_PG_URL to run against Postgres")
 async def test_postgres_trace_handoff_and_reminder_dedupe_are_shared():
     from sahay.channels.outbox import apply_postgres_migrations
+    from sahay.config import Settings
     from sahay.mcp_servers.store import PostgresDomainStore
-    from sahay.obs.tracing import AsyncPostgresTraceStore, Trace, start_trace
+    from sahay.obs.tracing import AsyncPostgresTraceStore, start_trace
     from sahay.store.handoff import AsyncPostgresHandoffQueue
     from sahay.store.pool import create_pool
-    from sahay.config import Settings
 
     apply_postgres_migrations(PG)
     domain_a, domain_b = PostgresDomainStore(PG), PostgresDomainStore(PG)

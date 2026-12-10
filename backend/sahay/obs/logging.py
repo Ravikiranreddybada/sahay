@@ -7,10 +7,10 @@ import hashlib
 import json
 import logging
 import re
+from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Iterator
 
-_context: contextvars.ContextVar[dict[str, str]] = contextvars.ContextVar("sahay_log_context", default={})
+_context: contextvars.ContextVar[dict[str, str]] = contextvars.ContextVar("sahay_log_context", default={})  # noqa: B039 - copied, never mutated
 _PHONE = re.compile(r"(?<!\w)\+?\d[\d .()-]{7,}\d(?!\w)")
 _EMAIL = re.compile(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b")
 _NAME = re.compile(r"\b(?:patient|member|user)\s+[A-Z][a-z]{1,30}\b", re.I)

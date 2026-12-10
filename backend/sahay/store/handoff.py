@@ -8,11 +8,10 @@ import json
 import sqlite3
 import threading
 import time
-
-from ..safety.pii import redact_packet
 import uuid
 from typing import Any
 
+from ..safety.pii import redact_packet
 from .cursor import decode_cursor, encode_cursor
 
 _KEYS = ["ticket_id", "thread_id", "user_id", "priority", "reason", "packet", "status", "created_at"]
@@ -59,7 +58,7 @@ class HandoffQueue:
             rows = self.db.execute(
                 f"SELECT {', '.join(_KEYS)} FROM handoffs{where} {_ORDER.format(p='?')}", (*args, limit),
             ).fetchall()
-        items = [{**dict(zip(_KEYS, r)), "packet": json.loads(r[5])} for r in rows]
+        items = [{**dict(zip(_KEYS, r, strict=False)), "packet": json.loads(r[5])} for r in rows]
         if not items or len(items) < limit:
             return items, None
         last = items[-1]
@@ -100,7 +99,7 @@ class AsyncPostgresHandoffQueue:
                        EXTRACT(EPOCH FROM created_at)::float8, created_at::text
                     FROM handoffs{where} {_ORDER.format(p='%s')}""", (*args, limit))
             rows = await cur.fetchall()
-        items = [dict(zip(_KEYS, row[:8])) for row in rows]
+        items = [dict(zip(_KEYS, row[:8], strict=False)) for row in rows]
         if not items or len(items) < limit:
             return items, None
         last = items[-1]

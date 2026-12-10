@@ -21,7 +21,7 @@ dependencies = [
   "prometheus-client>=0.20",
   "pyyaml>=6",
   "aiosqlite>=0.20",
-  "PyJWT[crypto]==2.10.1",
+  "PyJWT[crypto]==2.15.1",
   "structlog==24.4.0",
   "cryptography>=43",
   "pypdf>=5",
@@ -42,11 +42,16 @@ line-length = 120
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]  # line length is a style preference here; long prompts, SQL and eval strings stay on one line
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Header", "fastapi.Body", "fastapi.File", "fastapi.Form"]
 
 [tool.mypy]
 python_version = "3.11"
 ignore_missing_imports = true
 warn_unused_ignores = true
+plugins = ["pydantic.mypy"]
 check_untyped_defs = true
 files = ["sahay"]
 

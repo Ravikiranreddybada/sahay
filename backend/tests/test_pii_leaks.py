@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from cryptography.fernet import Fernet
 
-from sahay.safety.pii import redact
 from sahay.channels.outbox import decrypt_outbox, protect_outbox
+from sahay.safety.pii import redact
 from sahay.store.handoff import HandoffQueue
 
 

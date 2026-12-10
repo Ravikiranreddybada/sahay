@@ -6,8 +6,8 @@ import argparse
 import csv
 import json
 import re
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Iterable
 
 
 def load_lexicon(path: Path) -> dict[str, str]:

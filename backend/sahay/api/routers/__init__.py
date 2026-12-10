@@ -2,8 +2,8 @@
 
 from fastapi import APIRouter
 
-from . import auth, channels, chat, consents, health_records, meta, ops, rights
 from .. import _handlers
+from . import auth, channels, chat, consents, health_records, meta, ops, rights
 
 ROUTERS: tuple[APIRouter, ...] = (
     auth.router,
@@ -35,6 +35,6 @@ def _router_for(path: str) -> APIRouter:
 
 for route in _handlers.app.routes:
     if getattr(route, "include_in_schema", False):
-        _router_for(route.path).routes.append(route)
+        _router_for(getattr(route, "path", "")).routes.append(route)
 
 __all__ = ["ROUTERS"]

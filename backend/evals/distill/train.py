@@ -35,7 +35,8 @@ def main() -> int:
     if args.files[0].suffix == ".json":
         rows = json.loads(args.files[0].read_text())
         model = DistilledClassifier.train([(str(row["text"]), str(row["label"])) for row in rows if row.get("split") == "train"])
-        args.output.parent.mkdir(parents=True, exist_ok=True); args.output.write_text(json.dumps(model.to_dict(), ensure_ascii=False, indent=2))
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(json.dumps(model.to_dict(), ensure_ascii=False, indent=2))
         count = sum(1 for row in rows if row.get("split") == "train")
     else:
         count = train(args.files, args.output)

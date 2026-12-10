@@ -4,37 +4,38 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
-from urllib.parse import urlparse
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, AsyncIterator
+from typing import Any, cast
+from urllib.parse import urlparse
 
 from .agent.graph import Agent, Deps, load_prompts
-from .channels.outbox import Outbox, PostgresOutbox
 from .channels.otp import build_otp_sender
+from .channels.outbox import Outbox, PostgresOutbox
 from .channels.ownership import WhatsAppOwnership
 from .channels.reminders import ReminderService
-from .health.intake import DocumentIntake
-from .obs.export import LocalEventExporter
 from .channels.whatsapp import WhatsAppChannel
 from .config import Settings, get_settings
 from .flags import FeatureFlags
+from .health.intake import DocumentIntake
 from .llm.base import LLM
 from .llm.router import ModelRouter
 from .mcp_servers import servers
 from .mcp_servers.hub import MCPHub
 from .mcp_servers.store import DomainStore, PostgresDomainStore
+from .obs.export import LocalEventExporter
 from .obs.tracing import AsyncPostgresTraceStore, TraceStore
 from .rag.index import HybridIndex
-from .reliability.cache import SemanticCache
 from .reliability.admission import AdmissionController
-from .reliability.degradation import DegradationController
 from .reliability.budget import UserBudget
+from .reliability.cache import SemanticCache
+from .reliability.degradation import DegradationController
 from .safety.consent import DisclaimerGate
-from .store.demo_accounts import DemoAccounts
 from .store.consent_grants import ConsentGrants
-from .store.handoff import HandoffQueue, AsyncPostgresHandoffQueue
+from .store.demo_accounts import DemoAccounts
+from .store.handoff import AsyncPostgresHandoffQueue, HandoffQueue
 from .store.sql import PostgresSql, SqliteSql
 
 log = logging.getLogger(__name__)
@@ -62,7 +63,7 @@ def redis_client_options(settings: Settings) -> dict[str, Any]:
 def create_redis_client(settings: Settings) -> Any:
     import redis.asyncio as aioredis
 
-    return aioredis.from_url(settings.redis_url, **redis_client_options(settings))
+    return aioredis.from_url(str(settings.redis_url), **redis_client_options(settings))
 
 
 @asynccontextmanager
@@ -80,7 +81,7 @@ async def build_agent(settings: Settings | None = None, *, provider: LLM | None 
         d = data_dir or s.data_dir
         d.mkdir(parents=True, exist_ok=True)
         if s.database_url:
-            domain = PostgresDomainStore(s.database_url)
+            domain: Any = PostgresDomainStore(s.database_url)
             domain.bind(pool, asyncio.get_running_loop())
             sql: Any = PostgresSql(pool)
         else:
@@ -89,10 +90,10 @@ async def build_agent(settings: Settings | None = None, *, provider: LLM | None 
                              "handoffs": d / "handoffs.sqlite", "channels": d / "channels.sqlite",
                              "checkpoints": s.checkpoint_db})
         servers.set_store(domain)
-        from .rag.tei_client import TEIEmbedder
         from .rag.rerank import TEIReranker
+        from .rag.tei_client import TEIEmbedder
 
-        index = HybridIndex(
+        index: Any = HybridIndex(
             TEIEmbedder(s.tei_endpoint, model=s.tei_model) if s.tei_endpoint else None,
             reranker=TEIReranker(s.reranker_endpoint) if s.reranker_endpoint else None,
         )
@@ -116,13 +117,15 @@ async def build_agent(settings: Settings | None = None, *, provider: LLM | None 
         hub = MCPHub()
         await hub.start()
         stack.push_async_callback(hub.stop)
+        traces: Any = AsyncPostgresTraceStore(pool) if s.database_url else TraceStore(str(d / "traces.sqlite"))
+        handoffs: Any = AsyncPostgresHandoffQueue(pool) if s.database_url else HandoffQueue(str(d / "handoffs.sqlite"))
         deps = Deps(
             settings=s, router=ModelRouter(s, provider=provider, degradation=DegradationController(redis),
                                            budget=UserBudget(redis, daily_tokens=s.daily_user_token_budget,
                                                              daily_cost_usd=s.daily_user_cost_budget_usd)),
             hub=hub, index=index, cache=cache,
-            traces=AsyncPostgresTraceStore(pool) if s.database_url else TraceStore(str(d / "traces.sqlite")),
-            handoffs=AsyncPostgresHandoffQueue(pool) if s.database_url else HandoffQueue(str(d / "handoffs.sqlite")),
+            traces=traces,
+            handoffs=handoffs,
             prompts=load_prompts(),
             sql=sql,
         )
@@ -166,6 +169,6 @@ def build_channels(agent: Agent, settings: Settings, data_dir: Path) -> Channels
         outbox: Any = PostgresOutbox(agent.db_pool, max_attempts=settings.outbox_max_attempts)
     else:
         outbox = Outbox(str(data_dir / "channels.sqlite"), max_attempts=settings.outbox_max_attempts)
-        agent.deps.sql.paths["channels"] = data_dir / "channels.sqlite"
+        cast(Any, agent.deps.sql).paths["channels"] = data_dir / "channels.sqlite"
     wa = WhatsAppChannel(settings, agent, outbox, ownership=agent.whatsapp_ownership)
     return Channels(outbox=outbox, whatsapp=wa, reminders=ReminderService(servers.store(), outbox, wa))

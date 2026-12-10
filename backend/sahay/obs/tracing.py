@@ -9,23 +9,24 @@ can forward the same data to Langfuse / Phoenix / Tempo in production.
 
 from __future__ import annotations
 
-import contextvars
 import asyncio
 import base64
+import builtins
+import contextvars
 import json
 import sqlite3
 import threading
 import time
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Any, Iterator
+from typing import Any
 
 from ..store.sql import store_call
 
-_current_trace: contextvars.ContextVar["Trace | None"] = contextvars.ContextVar("trace", default=None)
-_current_span: contextvars.ContextVar["Span | None"] = contextvars.ContextVar("span", default=None)
+_current_trace: contextvars.ContextVar[Trace | None] = contextvars.ContextVar("trace", default=None)
+_current_span: contextvars.ContextVar[Span | None] = contextvars.ContextVar("span", default=None)
 
 
 def _encode_cursor(started_at: float, trace_id: str) -> str:
@@ -196,7 +197,7 @@ class TraceStore:
     def cursor(row: dict[str, Any]) -> str:
         return _encode_cursor(float(row["started_at"]), str(row["trace_id"]))
 
-    def list(self, limit: int = 50, *, before: str | None = None, user_id: str | None = None) -> list[dict[str, Any]]:
+    def list(self, limit: int = 50, *, before: str | None = None, user_id: str | None = None) -> builtins.list[dict[str, Any]]:
         cursor = _decode_cursor(before) if before else None
         clauses: list[str] = []
         params: list[Any] = []
@@ -214,7 +215,7 @@ class TraceStore:
                 (*params, limit),
             ).fetchall()
         keys = ["trace_id", "thread_id", "user_id", "query", "started_at", "intent", "latency_ms", "cost_usd", "grounded"]
-        return [dict(zip(keys, r)) for r in rows]
+        return [dict(zip(keys, r, strict=False)) for r in rows]
 
     def get(self, trace_id: str) -> dict[str, Any] | None:
         with self._lock:
@@ -226,7 +227,7 @@ class TraceStore:
             row = self._db.execute("SELECT user_id FROM traces WHERE trace_id=?", (trace_id,)).fetchone()
         return row[0] if row else None
 
-    def threads_of(self, user_id: str) -> list[str]:
+    def threads_of(self, user_id: str) -> builtins.list[str]:
         with self._lock:
             return [r[0] for r in self._db.execute("SELECT DISTINCT thread_id FROM traces WHERE user_id=?", (user_id,)).fetchall()]
 
@@ -321,7 +322,7 @@ class AsyncPostgresTraceStore:
 
     cursor = staticmethod(TraceStore.cursor)
 
-    async def list(self, limit: int = 50, *, before: str | None = None, user_id: str | None = None) -> list[dict[str, Any]]:
+    async def list(self, limit: int = 50, *, before: str | None = None, user_id: str | None = None) -> builtins.list[dict[str, Any]]:
         await self.flush()
         cursor = _decode_cursor(before) if before else None
         clauses: list[str] = []
@@ -338,7 +339,7 @@ class AsyncPostgresTraceStore:
                          intent, latency_ms, cost_usd, grounded FROM traces{where} ORDER BY started_at DESC, trace_id DESC LIMIT %s""", (*params, limit))
             rows = await cur.fetchall()
         keys = ["trace_id", "thread_id", "user_id", "query", "started_at", "intent", "latency_ms", "cost_usd", "grounded"]
-        return [dict(zip(keys, row)) for row in rows]
+        return [dict(zip(keys, row, strict=False)) for row in rows]
 
     async def get(self, trace_id: str) -> dict[str, Any] | None:
         await self.flush()  # read your own queued writes
@@ -354,7 +355,7 @@ class AsyncPostgresTraceStore:
             row = await cur.fetchone()
             return row[0] if row else None
 
-    async def threads_of(self, user_id: str) -> list[str]:
+    async def threads_of(self, user_id: str) -> builtins.list[str]:
         await self.flush()  # read your own queued writes
         async with self.pool.connection() as conn:
             cur = await conn.execute("SELECT DISTINCT thread_id FROM traces WHERE user_id=%s", (user_id,))

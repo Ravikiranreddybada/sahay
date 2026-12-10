@@ -15,9 +15,9 @@ Dev: in-process numpy. Prod: Redis with a vector index (RedisVL), same interface
 
 from __future__ import annotations
 
-import time
 import asyncio
 import hashlib
+import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
@@ -94,7 +94,7 @@ class SemanticCache:
         loop = asyncio.get_running_loop()
         q = (await loop.run_in_executor(None, self.e.embed, [query]))[0]
         sims = await loop.run_in_executor(None, _score, cands, q)
-        i = int(sims.argmax())
+        i = int(np.argmax(sims))
         if sims[i] >= self.threshold:
             metrics.CACHE.labels("hit").inc()
             return {**cands[i].value, "cache_similarity": round(float(sims[i]), 3)}

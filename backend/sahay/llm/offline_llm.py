@@ -459,7 +459,7 @@ def _r_meds(r: dict[str, Any]) -> str:
 def _r_check(r: dict[str, Any]) -> str:
     if r.get("result") == "unknown_medicine":
         return f"{r['note']} {r.get('coverage_note', '')}".strip()
-    head = f"I checked {r['medicine']} ({' + '.join(r.get('molecules', []))}) against {"your" if r.get("relation") == "self" else _whose(r)} current medicines in Sahay's medicine database."
+    head = f"I checked {r['medicine']} ({' + '.join(r.get('molecules', []))}) against {'your' if r.get('relation') == 'self' else _whose(r)} current medicines in Sahay's medicine database."
     parts = [f"It contains {d['molecule']}, which is already in {d['already_in']}: taking both doubles that molecule." for d in r.get("duplicates_with", [])]
     parts += [f"A {i['severity']} interaction is recorded between {i['between'][0]} and {i['between'][1]} ({i['with_product']}): {i['effect']}." for i in r.get("interactions", [])]
     if not parts:

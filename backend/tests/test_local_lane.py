@@ -6,9 +6,9 @@ from sahay.llm.vllm_adapter import VLLMAdapter
 
 @pytest.mark.asyncio
 async def test_m_l4_2_local_down_falls_through_to_hosted() -> None:
-    from sahay.llm.router import ModelRouter
     from sahay.config import Settings
     from sahay.llm.base import LLMResponse
+    from sahay.llm.router import ModelRouter
 
     class Hosted:
         name = "hosted"
@@ -24,8 +24,8 @@ async def test_m_l4_2_local_down_falls_through_to_hosted() -> None:
 
 
 def test_m_l4_2_local_breaker_independent() -> None:
-    from sahay.llm.router import ModelRouter
     from sahay.config import Settings
+    from sahay.llm.router import ModelRouter
 
     router = ModelRouter(Settings(_env_file=None))
     assert router._breaker("local:model") is not router._breaker("hosted:model")

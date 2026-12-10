@@ -141,7 +141,7 @@ class Outbox:
         _count_dead(exhausted)
         if row is None:
             return None
-        message = dict(zip(_CLAIM_KEYS, row))
+        message = dict(zip(_CLAIM_KEYS, row, strict=False))
         message["attempts"] += 1  # includes this attempt, as the Postgres adapter reports it
         message["payload"] = json.loads(message["payload"])
         return message
@@ -201,7 +201,7 @@ class Outbox:
                 f"SELECT {', '.join(_LIST_KEYS)} FROM outbox{where} ORDER BY created_at DESC, id DESC LIMIT ?",
                 (*args, limit),
             ).fetchall()
-        items = [dict(zip(_LIST_KEYS, r)) for r in rows]
+        items = [dict(zip(_LIST_KEYS, r, strict=False)) for r in rows]
         more = bool(items) and len(items) == limit
         return items, encode_cursor(items[-1]["created_at"], items[-1]["id"]) if more else None
 

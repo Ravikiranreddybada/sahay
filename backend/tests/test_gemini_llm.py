@@ -3,10 +3,10 @@ import json
 import httpx
 import pytest
 
+from sahay.config import Settings
 from sahay.llm.base import ToolSpec
 from sahay.llm.gemini_llm import GeminiLLM
 from sahay.llm.router import ModelRouter
-from sahay.config import Settings
 
 
 @pytest.fixture

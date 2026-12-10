@@ -156,7 +156,7 @@ async def test_profile_loaded_and_city_defaults_from_it(agent):
 
 # ---------------------------------------------------------------- bounded history + locking
 async def test_message_history_is_bounded(agent):
-    for i in range(MAX_MESSAGES // 2 + 4):
+    for _i in range(MAX_MESSAGES // 2 + 4):
         await turn(agent, "hello", thread="long")
     th = await agent.thread("U1001", "long")
     assert len(th["messages"]) == MAX_MESSAGES
