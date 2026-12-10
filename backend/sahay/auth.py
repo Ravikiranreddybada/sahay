@@ -21,9 +21,9 @@ import hmac
 import json
 import time
 import urllib.request
-from http.cookies import SimpleCookie
 from dataclasses import dataclass
 from functools import lru_cache
+from http.cookies import SimpleCookie
 
 from fastapi import HTTPException, Request
 

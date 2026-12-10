@@ -1,4 +1,4 @@
-"""Four MCP servers, one per bounded context, over the internal domain systems.
+"""Five MCP servers, one per bounded context, over the internal domain systems.
 
 Each is a real MCP server: in-process for dev/tests (zero network hop), and runnable
 standalone over Streamable HTTP or stdio so the same tools can be used from Claude Desktop,
@@ -432,7 +432,6 @@ def _analyse(meds: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dic
 def list_care_members(user_id: str) -> dict[str, Any]:
     """List the people whose records this account can see (self and family who gave consent), with consent status."""
     rows = store().q("SELECT * FROM members WHERE account_user_id=?", (user_id,))
-    today = date.today().isoformat()
     out = []
     for r in rows:
         item: dict[str, Any] = {"member": r["name"].split()[0], "relation": r["relation"]}

@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import json
-import sqlite3
-import threading
 from datetime import date, datetime, timedelta
-from typing import Any
 
 from .store import SCHEMA, SCHEMA_VERSION
+
 
 def reset(store) -> None:
     with store._lock:

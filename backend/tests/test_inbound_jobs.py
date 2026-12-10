@@ -13,6 +13,7 @@ PG = os.environ.get("SAHAY_TEST_PG_URL")
 @pytest.mark.skipif(not PG, reason="set SAHAY_TEST_PG_URL for integration test")
 async def test_inbound_jobs_dedupe_retry_and_fencing():
     from psycopg_pool import AsyncConnectionPool
+
     from sahay.channels.inbound_jobs import AsyncInboundJobs
     from sahay.channels.outbox import apply_postgres_migrations
 

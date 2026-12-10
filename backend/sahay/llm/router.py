@@ -17,14 +17,13 @@ from ..config import Settings
 from ..obs import metrics
 from ..obs.tracing import current_trace, span
 from ..reliability.breaker import CircuitBreaker
-from ..reliability.deadline import bounded_timeout, current_deadline
-from ..reliability.bulkhead import Bulkhead, RetryBudget
-from ..reliability.degradation import DegradationController
 from ..reliability.budget import Reservation, UserBudget, current_budget_context
+from ..reliability.bulkhead import Bulkhead, RetryBudget
+from ..reliability.deadline import bounded_timeout, current_deadline
+from ..reliability.degradation import DegradationController
 from ..safety.minimization import minimize_messages
 from .base import LLM, LLMError, LLMResponse, Tier, ToolSpec, cost_usd
 from .offline_llm import OfflineLLM
-
 
 # Call kinds that must be repeatable: routing, planning, and repairing invalid output.
 DETERMINISTIC_TASKS = {"classify", "plan_tools"}
@@ -64,7 +63,7 @@ class ModelRouter:
 
             self.local_provider = VLLMAdapter(settings.local_llm_endpoint, timeout_s=settings.llm_timeout_s)
         else:
-            self.local_provider = None
+            self.local_provider = None  # type: ignore[assignment]
         self.breakers: dict[str, CircuitBreaker] = {}
         self._offline = OfflineLLM()
         self.retry_budget = RetryBudget(window=100, retry_fraction=0.1)

@@ -124,6 +124,7 @@ async def _main() -> None:
     redis = create_redis_client(settings) if settings.redis_url else None
     try:
         async with build_agent(settings, redis=redis) as agent:
+            assert agent.deps.sql is not None  # build_agent always sets it
             result = await run_if_enabled(agent.deps.sql, settings, agent.flags)
         print("retention is off (feature flag `retention`)" if result is None else result)
     finally:

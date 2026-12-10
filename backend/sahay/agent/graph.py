@@ -6,18 +6,17 @@ with side exits: emergency, handoff, smalltalk, cache hit.
 
 from __future__ import annotations
 
-from ..obs.tracing import trace_call
-
 import asyncio
 import functools
 import json
 import logging
 import re
 import time
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, AsyncIterator, Awaitable, Callable
+from typing import Any, Literal, cast
 
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.errors import GraphInterrupt
@@ -33,15 +32,15 @@ from ..llm.router import BudgetExceeded, ModelRouter
 from ..llm.structured import StructuredOutputError, structured
 from ..mcp_servers.hub import INTENT_TOOLS, MCPHub
 from ..obs import metrics
-from ..obs.tracing import TraceStore, current_trace, span, start_trace
+from ..obs.tracing import TraceStore, current_trace, span, start_trace, trace_call
 from ..rag.index import HybridIndex
+from ..reliability.budget import set_budget_context
+from ..reliability.bulkhead import should_shed
 from ..reliability.cache import SemanticCache
 from ..reliability.deadline import set_deadline
-from ..reliability.bulkhead import should_shed
-from ..reliability.budget import set_budget_context
-from ..safety.injection import injection_score
 from ..safety.consent import CONSENT_REQUIRED_TEXT
-from ..safety.guardrail import Guardrail, SAFE_REFUSAL
+from ..safety.guardrail import SAFE_REFUSAL, Guardrail
+from ..safety.injection import injection_score
 from ..safety.pii import redact
 from ..safety.triage import EMERGENCY_MESSAGES, triage
 from ..store.handoff import HandoffQueue
@@ -103,7 +102,7 @@ def fast_path(intent: str, e: dict[str, str], query: str = "") -> list[tuple[str
         calls = plan_health(query, e)
         return [] if any(n == "revoke_care_access" for n, _ in calls) else calls  # writes go through the planner + confirm
     if intent == "surgery_journey":
-        calls: list[tuple[str, dict[str, Any]]] = [("get_surgery_journey", {})]
+        calls = [("get_surgery_journey", {})]
         if e.get("procedure"):
             calls.append(("get_surgery_checklist", {"procedure": e["procedure"]}))
         return calls
@@ -366,7 +365,7 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         tier = "fast" if tools_used and state["intent"] in FAST_ANSWER_INTENTS else "smart"
         try:
             out = await structured(
-                router, AnswerOut, tier=tier, system=P["system"] + "\n\n" + P["answer"], messages=msgs, task="answer", max_tokens=600,
+                router, AnswerOut, tier=cast(Literal["fast", "smart"], tier), system=P["system"] + "\n\n" + P["answer"], messages=msgs, task="answer", max_tokens=600,
                 hints={"query": state["query"], "intent": state["intent"], "read_only": state.get("read_only", False), "evidence": [e for e in evidence if e["id"] in included], "tool_results": tools_used},
             )
             draft = out.model_dump()
@@ -508,6 +507,14 @@ class Agent:
     """Service facade used by the API and the eval runner."""
 
     consent_gate: Any | None = None  # DisclaimerGate; installed by the factory
+    # also installed by the factory
+    db_pool: Any
+    flags: Any
+    consent_grants: Any
+    whatsapp_ownership: Any
+    demo_accounts: Any
+    document_intake: Any
+    event_exporter: Any
 
     def __init__(self, deps: Deps, checkpointer: Any | None = None) -> None:
         self.deps = deps
@@ -616,7 +623,7 @@ class Agent:
                 quick_intent = triage(redact(message[:2000]).text)
                 if not quick_intent.emergency:
                     scores = score_intents(redact(message[:2000]).text)
-                    likely = max(scores, key=scores.get) if scores else "policy_faq"
+                    likely = max(scores, key=lambda k: scores[k]) if scores else "policy_faq"
                     if should_shed(likely, pressure=ratio):
                         yield {"type": "final", "result": {
                             "status": "answered", "pending_action": None,
@@ -758,7 +765,7 @@ class Agent:
             result.update(thread_id=thread_id, trace_id=trace.trace_id, totals=trace.totals(), mode=self.deps.router.mode)
             await trace_call(self.deps.traces.save, trace)
             if interrupted is None and result.get("intent") != "emergency":
-                self._start_shadow(trace, result.get("answer", ""))
+                self._start_shadow(trace, str(result.get("answer", "")))
             yield {"type": "final", "result": result}
 
     def _start_shadow(self, trace: Any, current_answer: str) -> None:

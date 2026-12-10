@@ -19,10 +19,10 @@ from typing import Any
 
 import yaml
 
+from evals.stats import bootstrap_rate_ci, slice_gate
 from sahay.config import get_settings
 from sahay.factory import build_agent
 from sahay.mcp_servers import servers
-from evals.stats import bootstrap_rate_ci, slice_gate
 
 HERE = Path(__file__).parent
 BASELINE = HERE / "baseline.json"

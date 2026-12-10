@@ -43,7 +43,7 @@ class AsyncInboundJobs:
                    FROM candidate WHERE j.msg_id=candidate.msg_id
                    RETURNING j.msg_id, j.phone, j.body, j.attempts""", (owner, lease_s))
             row = await cur.fetchone()
-            return dict(zip(('msg_id', 'phone', 'body', 'attempts'), row)) if row else None
+            return dict(zip(('msg_id', 'phone', 'body', 'attempts'), row, strict=False)) if row else None
 
     async def finish(self, msg_id: str, owner: str) -> bool:
         async with self.pool.connection() as conn:

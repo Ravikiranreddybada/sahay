@@ -8,10 +8,10 @@ from typing import Any
 
 import numpy as np
 
+from .artifacts import artifact_version
 from .chunker import Chunk
 from .embed import Embedder
 from .index import Hit
-from .artifacts import artifact_version
 
 
 class PostgresHybridIndex:

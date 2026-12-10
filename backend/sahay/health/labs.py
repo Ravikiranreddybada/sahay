@@ -10,8 +10,9 @@ This module states facts (value, range, direction). It never interprets them cli
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -89,7 +90,7 @@ def trend(analyte: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
         out["change"] = f"{first:g} -> {last:g} {a.unit} between {pts[0]['date']} and {pts[-1]['date']}"
         vals = [p["value"] for p in pts]
         # every step up, each one small: the drift no single report shows
-        out["steady_rise"] = len(vals) >= 3 and all(b > c for b, c in zip(vals[1:], vals[:-1]))
+        out["steady_rise"] = len(vals) >= 3 and all(b > c for b, c in zip(vals[1:], vals[:-1], strict=False))
     out["latest_flag"] = pts[-1]["flag"] if pts else None
     out["labs"] = sorted({p["lab"] for p in pts})
     return out

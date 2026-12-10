@@ -25,16 +25,20 @@ INTENTS = {
 def build(seed: int = 7) -> list[dict[str, object]]:
     rows = [{"text": text, "label": label, "synthetic": True} for label, texts in INTENTS.items() for text in texts]
     random.Random(seed).shuffle(rows)
-    for index, row in enumerate(rows): row["split"] = "dev" if index % 5 == 0 else "train"
+    for index, row in enumerate(rows):
+        row["split"] = "dev" if index % 5 == 0 else "train"
     return rows
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__); parser.add_argument("--output", type=Path, default=Path("models/intent/dataset.json"))
-    args = parser.parse_args(); args.output.parent.mkdir(parents=True, exist_ok=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=Path("models/intent/dataset.json"))
+    args = parser.parse_args()
+    args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(build(), ensure_ascii=False, indent=2) + "\n")
     print(f"wrote {len(build())} synthetic examples; accuracy not measured")
     return 0
 
 
-if __name__ == "__main__": raise SystemExit(main())
+if __name__ == "__main__":
+    raise SystemExit(main())

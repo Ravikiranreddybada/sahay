@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from typing import Type
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -61,5 +60,5 @@ async def _cursor_error(_request: Request, _exc: Exception) -> JSONResponse:
 
 def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(CursorError, _cursor_error)
-    app.add_exception_handler(SahayError, _sahay_error)
+    app.add_exception_handler(SahayError, _sahay_error)  # type: ignore[arg-type]  # narrower exception type
     app.add_exception_handler(Exception, _unknown_error)

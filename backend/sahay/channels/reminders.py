@@ -58,9 +58,10 @@ class ReminderService:
             if days < 0:
                 offset = OVERDUE
             else:
-                offset = next((o for o in OFFSETS if days <= o), None)
-                if offset is None:
+                upcoming = next((o for o in OFFSETS if days <= o), None)
+                if upcoming is None:
                     continue
+                offset = upcoming
             # a 1-day reminder supersedes an unsent 7-day one; never send both
             keys = [_key(r["child_id"], r["vaccine"], r["due_date"], o) for o in (offset, *[o for o in OFFSETS if o < offset])]
             if any(k in sent for k in keys):

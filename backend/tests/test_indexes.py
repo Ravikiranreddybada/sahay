@@ -2,7 +2,6 @@ from pathlib import Path
 
 from sahay.mcp_servers.store import SCHEMA
 
-
 USER_INDEXES = {
     "children": "user_id",
     "orders": "user_id",

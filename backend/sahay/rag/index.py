@@ -22,9 +22,9 @@ from pathlib import Path
 import numpy as np
 
 from ..obs.tracing import span
+from .artifacts import artifact_version
 from .chunker import Chunk, chunk_document, parse_doc
 from .embed import Embedder, HashingEmbedder, normalize_terms
-from .artifacts import artifact_version
 
 
 @dataclass
@@ -179,7 +179,7 @@ class HybridIndex:
                     scores = self.reranker.score(query, [chunks[i].embed_text for i, _ in selected])
                     if len(scores) != len(selected):
                         raise ValueError("reranker score count mismatch")
-                    ranked = sorted(zip((i for i, _ in selected), scores), key=lambda item: -item[1]) + ranked[len(selected):]
+                    ranked = sorted(zip((i for i, _ in selected), scores, strict=False), key=lambda item: -item[1]) + ranked[len(selected):]
                 except Exception as exc:
                     sp.set(rerank_fallback=type(exc).__name__)
             hits: list[Hit] = []

@@ -7,11 +7,9 @@ from importlib.metadata import version as package_version
 from fastapi import FastAPI
 from starlette.middleware import Middleware
 
+from . import auth  # noqa: F401 - re-exported
 from .api import _handlers
-from .api.routers import ROUTERS
-from . import auth
-from .config import Settings, get_settings
-from .api._handlers import (
+from .api._handlers import (  # noqa: F401 - public names of `sahay.main`, imported by tests and tooling
     RequestSizeLimitMiddleware,
     _ensure_accepting,
     _wait_for_drain,
@@ -22,6 +20,8 @@ from .api._handlers import (
     readyz,
     wa_verify,
 )
+from .api.routers import ROUTERS
+from .config import Settings, get_settings
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -36,9 +36,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     built.user_middleware = []
     for middleware in reversed(_handlers.app.user_middleware):
         options = dict(middleware.kwargs)
-        if middleware.cls.__name__ == "CORSMiddleware":
+        if getattr(middleware.cls, "__name__", "") == "CORSMiddleware":
             options["allow_origins"] = _handlers.cors_origins_for(selected)
-        built.user_middleware.insert(0, Middleware(middleware.cls, *middleware.args, **options))
+        built.user_middleware.insert(0, Middleware(middleware.cls, *middleware.args, **options))  # type: ignore[arg-type]
     for router in ROUTERS:
         built.router.routes.extend(router.routes)
     return built

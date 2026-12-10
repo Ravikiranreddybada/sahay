@@ -1,6 +1,6 @@
 # Sahay — Documentation Index
 
-Sahay is a grounded, multi-agent **care assistant** for a digital-healthcare platform in India:
+Sahay is a grounded, agentic **care assistant** for a digital-healthcare platform in India:
 query resolution (orders, lab reports, claims, refunds), plus personalised **vaccination** and
 **surgery** journeys. Built on LangGraph + MCP + hybrid RAG + evals, designed for **1 lakh (100,000)
 daily active users**, with a stress design for 1 lakh *concurrent* users.

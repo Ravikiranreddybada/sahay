@@ -1,12 +1,12 @@
 # Sahay — Grounded Care Assistant
 
-A multi-agent healthcare **care assistant** that is *reliably right instead of confidently wrong*: query
+An agentic healthcare **care assistant** that is *reliably right instead of confidently wrong*: query
 resolution for orders, lab reports, claims and refunds, plus personalised **vaccination** and **surgery**
 journeys. LangGraph + MCP + hybrid RAG + eval gate. Designed for **1 lakh daily active users**.
 
 ```
 guard_in ─► classify ─► plan_tools ⇄ confirm(HITL) ─► retrieve ─► answer ─► verify ─► finalize
-   │            ├─► handoff        (4 MCP servers)       │ cache hit ─────────────────▲
+   │            ├─► handoff        (5 MCP servers)       │ cache hit ─────────────────▲
    └─► emergency (no LLM)  └─► smalltalk                └────── regenerate once ◄──┘
 ```
 
@@ -46,7 +46,7 @@ and wired, not necessarily tested. The table below predates that plan and was no
 
 | Area | State |
 |---|---|
-| Backend, graph, MCP, RAG, safety, auth, channels, evals, web build | ✅ built; 123 tests pass (incl. real Postgres, Redis via fakeredis+Lua, remote MCP over HTTP) |
+| Backend, graph, MCP, RAG, safety, auth, channels, evals, web build | ✅ built; 361 tests, all passing with a pgvector Postgres on 2026-12-10 (Redis via fakeredis+Lua, remote MCP over HTTP) |
 | Golden 78/78, held-out 24/24, counterfactual 15/15 (141 runs) | ✅ offline engine — gates proven to fail when triage is broken or biased on purpose; caveats in [docs/06-evals/eval-strategy.md](docs/06-evals/eval-strategy.md) |
 | Medicine interaction table | ⚠️ small curated demo set with sources; not a clinical reference (production: licensed DDI source behind the same call, ADR-0018) |
 | Health tab in a browser | ⏳ typecheck + prod build pass; not yet clicked through in a browser |
@@ -63,7 +63,7 @@ The October 2026 audit (INC-009…016 in [docs/07-debugging/incident-log.md](doc
 ## Docs
 Start at [docs/README.md](docs/README.md): research (what we took from 30+ repos), tech stack, architecture,
 **system design for 1 lakh users** (capacity math, scaling, caching, degradation ladder, cost model ₹2.3/conversation),
-23 ADRs, eval strategy, failure-mode playbook + 19 real incidents, build guide, interview kit.
+23 ADRs, eval strategy, failure-mode playbook + 32 logged incidents, build guide, interview kit.
 
 ## Layout
 ```

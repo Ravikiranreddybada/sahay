@@ -6,8 +6,9 @@ import json
 import math
 import re
 from collections import Counter
+from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import Any
 
 
 class DistilledClassifier:
@@ -15,7 +16,7 @@ class DistilledClassifier:
         self.data = data
 
     @classmethod
-    def train(cls, examples: list[tuple[str, str]]) -> "DistilledClassifier":
+    def train(cls, examples: list[tuple[str, str]]) -> DistilledClassifier:
         labels: Counter[str] = Counter()
         terms: dict[str, Counter[str]] = {}
         vocabulary: set[str] = set()
@@ -33,11 +34,11 @@ class DistilledClassifier:
         return self.data
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "DistilledClassifier":
+    def from_dict(cls, data: dict[str, Any]) -> DistilledClassifier:
         return cls(data)
 
     @classmethod
-    def load(cls, path: Path) -> "DistilledClassifier":
+    def load(cls, path: Path) -> DistilledClassifier:
         return cls.from_dict(json.loads(path.read_text()))
 
     def predict(self, text: str) -> tuple[str, float]:
@@ -52,7 +53,7 @@ class DistilledClassifier:
             score = math.log(count / total_examples)
             score += sum(math.log((counts.get(token, 0) + 1) / denom) for token in tokens)
             scores[label] = score
-        best = max(scores, key=scores.get)
+        best = max(scores, key=lambda k: scores[k])
         max_score = scores[best]
         exp = {label: math.exp(score - max_score) for label, score in scores.items()}
         return best, exp[best] / sum(exp.values())

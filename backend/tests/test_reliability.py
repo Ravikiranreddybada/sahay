@@ -1,4 +1,3 @@
-import asyncio
 
 import pytest
 
@@ -10,17 +9,19 @@ from sahay.llm.base import LLMError, LLMResponse, ToolCall
 from sahay.llm.router import ModelRouter
 from sahay.llm.structured import structured
 from sahay.rag.embed import HashingEmbedder
+from sahay.reliability.admission import AdmissionController
 from sahay.reliability.breaker import CircuitBreaker
 from sahay.reliability.cache import SemanticCache
 from sahay.reliability.ratelimit import TokenBucket
-from sahay.reliability.admission import AdmissionController
 
 
 def test_breaker_opens_and_half_opens():
     b = CircuitBreaker("m", failure_threshold=2, reset_timeout_s=0.05)
-    b.record_failure(); b.record_failure()
+    b.record_failure()
+    b.record_failure()
     assert b.state == "open" and not b.allow()
-    import time; time.sleep(0.06)
+    import time
+    time.sleep(0.06)
     assert b.allow() and not b.allow()  # exactly one half-open probe
     b.record_success()
     assert b.state == "closed"

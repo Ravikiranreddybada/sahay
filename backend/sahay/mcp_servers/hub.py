@@ -28,9 +28,9 @@ from mcp.shared._httpx_utils import create_mcp_http_client
 from ..llm.base import ToolSpec
 from ..obs import metrics
 from ..obs.tracing import span
-from ..reliability.deadline import bounded_timeout, current_deadline
-from ..reliability.bulkhead import Bulkhead
 from ..reliability.breaker import CircuitBreaker
+from ..reliability.bulkhead import Bulkhead
+from ..reliability.deadline import bounded_timeout, current_deadline
 from .servers import SERVERS
 
 INJECTED = {"user_id", "idempotency_key"}
@@ -202,7 +202,7 @@ class MCPHub:
                     raise TimeoutError("insufficient turn deadline for tool call")
                 async with self._bulkheads[spec.server]:
                     res = await asyncio.wait_for(self.clients[spec.server].call_tool(tool, payload), timeout=timeout)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 breaker.record_failure()
                 metrics.TOOL_CALLS.labels(spec.server, tool, "timeout").inc()
                 sp.status = "error"

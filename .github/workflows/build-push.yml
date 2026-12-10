@@ -92,7 +92,8 @@ jobs:
           deploy_service "$MCP_SERVICE" "$MCP_IMAGE"
           aws ecs wait services-stable --cluster "$CLUSTER" --services "$API_SERVICE" "$MCP_SERVICE"
       - name: Require deployed build SHA
-        env: { OPS_BEARER_TOKEN: ${{ secrets.OPS_BEARER_TOKEN }} }
+        env:
+          OPS_BEARER_TOKEN: ${{ secrets.OPS_BEARER_TOKEN }}
         run: |
           actual=$(curl --fail --silent --show-error -H "Authorization: Bearer $OPS_BEARER_TOKEN" "$META_URL/v1/meta" | jq -r .build_sha)
           test "$actual" = "$IMAGE_TAG"

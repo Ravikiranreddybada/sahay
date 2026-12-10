@@ -12,7 +12,7 @@ from typing import Any
 
 import yaml
 
-from evals.run_evals import emergency_recall_by_language, run_case, run_counterfactual
+from evals.run_evals import run_case, run_counterfactual
 from sahay.config import get_settings
 from sahay.factory import build_agent
 

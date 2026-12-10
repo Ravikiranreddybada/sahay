@@ -183,3 +183,8 @@ A full code audit after v0.1, with every suspected flaw reproduced by a script *
 - The password field's accessible name included the Show button and hint; the hint is now `aria-describedby`.
 - Secondary text on the olive "Worth discussing first" card was below AA contrast; it uses the dark ink.
 - `e2e/fe5.spec.ts` still expected the old Hindi placeholder changed in e247433; it now expects "संदेश".
+
+## INC-032 — CI was red on `main`, and the trace endpoint skipped sign-out (2026-12-10)
+- **Symptom.** Every recent `ci` run failed at Ruff, so types, tests, the eval gate and the dependency audit did not run. `cd.yml` and `build-push.yml` were rejected as invalid on each push.
+- **Root cause.** 574 lint and 127 type findings had piled up. Behind them: the Postgres service image had no pgvector, the production lock installed no pytest, `pyjwt` 2.10.1 had known vulnerabilities, and `${{ }}` sat unquoted inside inline YAML maps. Type checking also showed that `GET /v1/traces/{id}` did not await `auth.ops` (ops-key requests crashed) and did not check token revocation (a signed-out OIDC token could still read that member's traces).
+- **Fix.** Findings fixed (line length is no longer linted), pgvector image, dev extras installed in CI, audit of `requirements.lock`, `pyjwt` 2.15.1, block-style YAML, and a regression test for the trace endpoint.

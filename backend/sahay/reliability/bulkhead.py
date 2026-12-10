@@ -12,7 +12,7 @@ class Bulkhead:
             raise ValueError("bulkhead limit must be positive")
         self._semaphore = asyncio.Semaphore(limit)
 
-    async def __aenter__(self) -> "Bulkhead":
+    async def __aenter__(self) -> Bulkhead:
         await self._semaphore.acquire()
         return self
 

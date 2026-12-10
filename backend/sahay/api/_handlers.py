@@ -5,12 +5,13 @@ from __future__ import annotations
 import asyncio
 import hmac
 import json
-from importlib.metadata import version as package_version
 import logging
 import uuid
+from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
+from importlib.metadata import version as package_version
 from pathlib import Path
-from typing import Any, AsyncIterator
+from typing import Any
 
 from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -19,17 +20,18 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, Field
 
 from .. import auth
+from ..agent.graph import Agent
 from ..auth import Principal
 from ..channels import whatsapp as wa
 from ..config import Settings, get_settings
-from ..factory import build_agent, build_channels, create_redis_client, redis_security_valid
 from ..errors import install_error_handlers
+from ..factory import build_agent, build_channels, create_redis_client, redis_security_valid
 from ..mcp_servers import servers
-from ..obs.otel import to_otlp
+from ..obs.cost import conversation_cost
 from ..obs.logging import configure_logging, request_context, set_context, user_hash
+from ..obs.otel import to_otlp
 from ..obs.sse import SSEReplayBuffer
 from ..obs.tracing import trace_call
-from ..obs.cost import conversation_cost
 from ..reliability.ratelimit import TokenBucket
 from ..safety.injection import rules_catalog
 from ..store.checkpoint import setup_checkpointer
@@ -130,7 +132,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             stack.push_async_callback(app.state.db_pool.close)
             from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
-            cp = await stack.enter_async_context(AsyncPostgresSaver.from_conn_string(s.database_url))
+            cp: Any = await stack.enter_async_context(AsyncPostgresSaver.from_conn_string(s.database_url))
             await setup_checkpointer(s.database_url, cp)
         else:
             from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
@@ -374,8 +376,8 @@ async def dev_signup(body: SignupIn, req: Request) -> dict[str, Any]:
     await _limit(req, f"login:{client_ip(req)}")
     try:
         account = await _demo_accounts(req).create(body.email, body.name, body.city, body.password)
-    except EmailTaken:
-        raise HTTPException(409, "An account with this email already exists. Log in instead.")
+    except EmailTaken as err:
+        raise HTTPException(409, "An account with this email already exists. Log in instead.") from err
     return _account_session(s, account)
 
 
@@ -624,7 +626,11 @@ async def get_trace(trace_id: str, req: Request) -> dict[str, Any]:
     # ops see every trace; a member may open the trace of their own turn (the chat side panel)
     s: Settings = req.app.state.settings
     tok = auth._bearer(req)
-    principal = await asyncio.to_thread(auth.verify_principal, s, tok) if tok else auth.ops(req)
+    if tok:
+        principal = await asyncio.to_thread(auth.verify_principal, s, tok)
+        await auth.check_jti_not_revoked(getattr(req.app.state, "redis", None), principal.jti)  # signed-out tokens stay out
+    else:
+        principal = await auth.ops(req)  # ops key, or 401
     t = await trace_call(_agent(req).deps.traces.get, trace_id)
     if not t or (principal.role == "member" and t["user_id"] != principal.sub):
         raise HTTPException(404, "trace not found")

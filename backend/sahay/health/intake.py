@@ -29,8 +29,9 @@ class DocumentIntake:
         if not data.startswith(b"%PDF-") or content_type not in {"application/pdf", "application/x-pdf", None}:
             raise ValueError("Only PDF documents are accepted.")
         try:
-            from pypdf import PdfReader
             import io
+
+            from pypdf import PdfReader
             reader = PdfReader(io.BytesIO(data))
             text = "\n".join((page.extract_text() or "") for page in reader.pages)[:50_000]
         except Exception as exc:

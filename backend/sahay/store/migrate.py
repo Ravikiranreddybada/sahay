@@ -7,7 +7,6 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-
 MIGRATION_LOCK_ID = 1_933_480_921
 
 

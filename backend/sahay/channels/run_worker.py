@@ -162,7 +162,7 @@ async def _main() -> None:
             # waiting survives a restart and any worker can resume it.
             from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
-            checkpointer = await stack.enter_async_context(AsyncPostgresSaver.from_conn_string(settings.database_url))
+            checkpointer: Any = await stack.enter_async_context(AsyncPostgresSaver.from_conn_string(settings.database_url))
             await setup_checkpointer(settings.database_url, checkpointer)
         else:
             from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
@@ -190,6 +190,7 @@ async def _main() -> None:
             return True
 
         async def retention() -> bool:
+            assert agent.deps.sql is not None
             await run_if_enabled(agent.deps.sql, settings, agent.flags)
             return False
 
@@ -197,7 +198,7 @@ async def _main() -> None:
             await retry_pending(agent)
             return False
 
-        loops = [
+        loops: list[Awaitable[None]] = [
             supervise("inbound", inbound, idle_s=1),
             supervise("outbound", worker.dispatch_once, idle_s=1),
             supervise("retention", retention, idle_s=settings.retention_interval_s),

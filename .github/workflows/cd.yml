@@ -58,5 +58,7 @@ jobs:
     environment: production
     steps:
       - uses: aws-actions/configure-aws-credentials@0a8f1f7a3b3db62f55da8e0bf098b4a40f7d44cd
-        with: { role-to-assume: ${{ secrets.AWS_ROLE_ARN }}, aws-region: ap-south-1 }
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ap-south-1
       - run: aws ecs update-service --cluster "${{ vars.PRODUCTION_ECS_CLUSTER }}" --service "${{ vars.PRODUCTION_API_SERVICE }}" --task-definition "$(aws ecs describe-services --cluster '${{ vars.PRODUCTION_ECS_CLUSTER }}' --services '${{ vars.PRODUCTION_API_SERVICE }}' --query 'services[0].deployments[1].taskDefinition' --output text)"

@@ -61,7 +61,7 @@ def redact(text: str) -> Redaction:
     out = Redaction(text=text)
     counters: dict[str, int] = {}
     for label, pat, check in PATTERNS:
-        def sub(m: re.Match[str]) -> str:
+        def sub(m: re.Match[str], label: str = label, check: object = check) -> str:
             raw = m.group(0)
             if check is not None and not check(raw):  # type: ignore[operator]
                 return raw
