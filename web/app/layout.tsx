@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Inter, JetBrains_Mono, Noto_Sans_Devanagari, Urbanist } from "next/font/google";
 import { connection } from "next/server";
+import { ServerWake } from "@/components/ServerWake";
 import "./globals.css";
 
 // Inter is the product UI face (--font-inter, read by globals.css). Geist stays
@@ -24,7 +25,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   await connection();
   return (
     <html lang="en" className={`${inter.variable} ${sans.variable} ${deva.variable} ${mono.variable} ${urbanist.variable}`}>
-      <body>{children}</body>
+      <body>{children}<ServerWake /></body>
     </html>
   );
 }

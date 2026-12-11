@@ -137,7 +137,7 @@ def test_viewer_whatsapp_is_limited_to_their_own_numbers(client):
     _, other = login(client, "ops")
     numbers = client.get("/v1/channels/whatsapp/numbers", headers=viewer).json()
     theirs = client.get("/v1/channels/whatsapp/numbers", headers=other).json()
-    assert len(numbers) == 3 and not {n["phone"] for n in numbers} & {n["phone"] for n in theirs}
+    assert len(numbers) == 4 and not {n["phone"] for n in numbers} & {n["phone"] for n in theirs}
 
     def send(phone, text, headers=viewer):
         return client.post("/v1/channels/whatsapp/simulate", headers=headers, json={"phone": phone, "text": text})
@@ -153,6 +153,36 @@ def test_viewer_whatsapp_is_limited_to_their_own_numbers(client):
     assert due and {row["user_id"] for row in due} == {f"U1003-{mine['visitor'].split('.')[0]}"}
     assert client.post("/v1/reminders/run", headers=viewer).json()["messages"] >= 1
     assert client.get("/v1/reminders/due", headers=other).json()
+
+
+def test_viewer_links_the_spare_number_with_a_code_and_unlinks_it(client):
+    seen, viewer = login(client, "ops")
+    _, member = login(client, "U1001", visitor=seen["visitor"])
+    spare = client.get("/v1/channels/whatsapp/numbers", headers=viewer).json()[-1]["phone"]
+
+    def send(text):
+        r = client.post("/v1/channels/whatsapp/simulate", headers=viewer, json={"phone": spare, "text": text})
+        assert r.status_code == 200, r.text
+        return r.json()["replies"][0]["body"]
+
+    assert "isn't linked" in send("Where is my order ORD-1042?")
+    assert any(row["recipient"] == spare for row in client.get("/v1/channels/outbox", headers=viewer).json())
+    code = client.post("/v1/me/whatsapp/link-code", headers=member).json()["send"]
+    assert "now linked" in send(code)
+    assert len(client.get("/v1/me/whatsapp", headers=member).json()["numbers"]) == 2
+    assert client.delete("/v1/me/whatsapp", headers=member).json() == {"unlinked": 2}
+    assert "isn't linked" in send("Where is my order ORD-1042?")
+
+
+def test_family_access_is_listed_and_can_be_withdrawn_in_the_demo(client):
+    _, h = login(client, "U1001")
+    listing = client.get("/v1/consents", headers=h).json()
+    assert [m["relation"] for m in listing["members"]] and "available" in listing
+    live = next(c for c in listing["consents"] if not c["revoked"])
+    assert client.post(f"/v1/consents/{live['consent_id']}/revoke", headers=h).status_code == 200
+    after = client.get("/v1/consents", headers=h).json()
+    assert all(c["revoked"] for c in after["consents"] if c["consent_id"] == live["consent_id"])
+    assert after["receipts"][0]["action"] == "revoke"
 
 
 def test_logout_ends_the_session(client):

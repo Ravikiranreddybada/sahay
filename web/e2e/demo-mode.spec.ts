@@ -30,6 +30,16 @@ async function ask(page: Page, message: string) {
   return answers.last();
 }
 
+test("a sleeping server is announced, and the notice goes away when it answers", async ({ page }) => {
+  let release: () => void = () => {};
+  const awake = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/readyz", async (route) => { await awake; await route.continue(); });
+  await page.goto("/");
+  await expect(page.getByRole("status").filter({ hasText: "Waking the server" })).toBeVisible({ timeout: 10_000 });
+  release();
+  await expect(page.getByRole("status").filter({ hasText: "Waking the server" })).toHaveCount(0);
+});
+
 test("the disclaimer is asked once, then the question is answered", async ({ page }) => {
   await openApp(page);
   await page.getByRole("textbox", { name: "Message" }).fill("Where is my order ORD-1042?");
@@ -97,7 +107,7 @@ test("the WhatsApp simulator works on the visitor's own number", async ({ page }
   await openApp(page);
   await ask(page, "Where is my order ORD-1042?");
   await page.locator("nav.nav").getByRole("tab", { name: "WhatsApp" }).click();
-  await expect(page.getByLabel("From number").locator("option")).toHaveCount(3);
+  await expect(page.getByLabel("From number").locator("option")).toHaveCount(4);
   await expect(page.getByLabel("From number")).toContainText("your copy");
   await page.getByLabel("WhatsApp message").fill("Where is my order ORD-1042?");
   await page.getByRole("button", { name: "Send" }).click();
@@ -109,6 +119,40 @@ test("the WhatsApp simulator works on the visitor's own number", async ({ page }
   await expect(page.locator(".wa-thread .wa-msg:not(.mine)").last()).toContainText(/cancelled/i);
   await page.getByRole("button", { name: /Run reminder sweep/ }).click();
   await expect(page.getByRole("status")).toContainText(/Reminders for/);
+});
+
+test("a number is linked with a one-time code, and can be unlinked", async ({ page }) => {
+  await openApp(page);
+  await page.locator("nav.nav").getByRole("tab", { name: "WhatsApp" }).click();
+  const mine = page.getByRole("region", { name: "Your numbers" });
+  await expect(mine.locator("li")).toHaveCount(1);
+  const spare = await page.getByLabel("From number").locator("option", { hasText: "Spare" }).getAttribute("value");
+  await mine.getByRole("button", { name: "Get a link code" }).click();
+  await mine.getByRole("button", { name: "Send it from the spare number" }).click();
+  await expect(page.getByLabel("From number")).toHaveValue(spare!);
+  await expect(page.locator(".wa-thread .wa-msg:not(.mine)").last()).toContainText("now linked");
+  await mine.getByRole("button", { name: "Refresh" }).click();
+  await expect(mine.locator("li")).toHaveCount(2);
+  await page.getByLabel("WhatsApp message").fill("Where is my order ORD-1042?");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.locator(".wa-thread .wa-msg:not(.mine)").last()).toContainText(/ORD-1042|notice|accept/i);
+  await mine.getByRole("button", { name: "Unlink all" }).click();
+  await expect(mine).toContainText("No number is linked");
+});
+
+test("family access can be seen and withdrawn, and the records close", async ({ page }) => {
+  await openApp(page);
+  await page.locator("nav.nav").getByRole("tab", { name: "Health" }).click();
+  const family = page.getByRole("region", { name: "Family access" });
+  await expect(family).toContainText("Shares");
+  await family.getByRole("button", { name: "Stop my access" }).click();
+  await family.getByRole("button", { name: "Yes, stop my access" }).click();
+  await expect(family.getByRole("status")).toContainText("Access stopped");
+  await expect(family).toContainText("Not sharing with you");
+  // no way to deliver a code in the public demo, so asking again is not offered
+  await expect(family.getByRole("button", { name: "Ask for access" })).toHaveCount(0);
+  await page.getByRole("tab", { name: /father/i }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Access closed" })).toBeVisible();
 });
 
 function pdf(text: string, padding: number): Buffer {

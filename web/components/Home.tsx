@@ -191,7 +191,7 @@ export default function Home() {
           <div className="keep" hidden={current !== "Chat"}><Chat key={activeUser} user={activeUser} demo={demoAuthEnabled} copy={copy} onMenu={() => setNavOpen(true)} /></div>
           {area === "office" && role === "viewer" && <OpsAccess onUnlocked={() => setRole("ops")} />}
           {current === "Health" && <Health user={activeUser} demo={demoAuthEnabled} />}
-          {current === "WhatsApp" && <Channels />}
+          {current === "WhatsApp" && <Channels user={activeUser} />}
           {current === "Traces" && <Traces key={role} />}
           {current === "Evals" && <Evals />}
           {current === "Knowledge" && <Knowledge key={role} readOnly={role === "viewer"} />}

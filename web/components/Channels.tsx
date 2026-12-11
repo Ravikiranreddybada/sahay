@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Phone, Refresh, Send } from "./Icons";
-import { getJSON, postJSON } from "@/lib/api";
+import { delJSON, getJSON, postJSON } from "@/lib/api";
 
 type Out = { id: string; channel: string; recipient: string; user_id: string | null; kind: string; body: string; status: string; error: string | null; created_at: number };
 type Due = { user_id: string; channel: string; child: string; vaccine: string; due_date: string; days: number; offset: number };
@@ -14,7 +14,43 @@ const confirmReply = (body: string) => {
 };
 const time = (s: number) => new Date(s * 1000).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
 
-export function Channels() {
+/** The signed-in member's linked numbers: get a one-time code, or unlink. */
+function Linking({ user, canTry, onTry }: { user: string; canTry: boolean; onTry: (text: string) => void }) {
+  const [numbers, setNumbers] = useState<string[] | null>(null);
+  const [code, setCode] = useState<{ send: string; expires_in_s: number } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const load = () => getJSON<{ numbers: string[] }>("v1/me/whatsapp", user)
+    .then((r) => { setNumbers(r.numbers); setErr(null); })
+    .catch((e) => setErr(String(e.message)));
+  useEffect(() => { setCode(null); setNumbers(null); load(); }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const act = (work: Promise<unknown>) => work.catch((e) => setErr(e instanceof Error ? e.message : String(e)));
+  return (
+    <section className="sheet" aria-label="Your numbers">
+      <div className="sheet-head">
+        <h3 className="label">Your numbers</h3>
+        <span className="spacer" />
+        <button className="btn ghost" onClick={load}><Refresh size={16} />Refresh</button>
+      </div>
+      {err && <div className="err" role="alert">{err}</div>}
+      {numbers && (numbers.length
+        ? <ul>{numbers.map((n) => <li key={n} className="mono">{n}</li>)}</ul>
+        : <p className="muted">No number is linked to your account.</p>)}
+      <div className="row">
+        <button className="btn primary" onClick={() => act(postJSON<{ send: string; expires_in_s: number }>("v1/me/whatsapp/link-code", {}, user).then(setCode))}>Get a link code</button>
+        {!!numbers?.length && <button className="btn" onClick={() => act(delJSON("v1/me/whatsapp", user).then(() => { setCode(null); return load(); }))}>Unlink all</button>}
+      </div>
+      {code && (
+        <p className="notice" role="status">
+          From the phone you want to link, send <b className="mono">{code.send}</b> within {Math.round(code.expires_in_s / 60)} minutes.
+          {canTry && <> This demo has no real WhatsApp number: <button type="button" className="chip" onClick={() => onTry(code.send)}>Send it from the spare number</button></>}
+        </p>
+      )}
+    </section>
+  );
+}
+
+export function Channels({ user }: { user: string }) {
   const [phones, setPhones] = useState<{ phone: string; who: string }[]>([]);
   const [phone, setPhone] = useState("");
   const [text, setText] = useState("");
@@ -35,13 +71,13 @@ export function Channels() {
       .catch((e) => setErr(String(e.message)));
   }, []);
 
-  async function send(t: string) {
-    if (!t.trim() || busy || !phone) return;
+  async function send(t: string, from: string = phone) {
+    if (!t.trim() || busy || !from) return;
     setBusy(true);
     setMsg(null);
     try {
-      setSent((s) => [...s, { phone, text: t, at: Date.now() / 1000 }]);
-      await postJSON("v1/channels/whatsapp/simulate", { phone, text: t });
+      setSent((s) => [...s, { phone: from, text: t, at: Date.now() / 1000 }]);
+      await postJSON("v1/channels/whatsapp/simulate", { phone: from, text: t });
       setText("");
       load();
     } catch (e) {
@@ -63,6 +99,10 @@ export function Channels() {
       setBusy(false);
     }
   }
+
+  // The unlinked entry the server lists for trying the linking step.
+  const spare = phones.find((p) => /not linked|unlinked/i.test(p.who))?.phone;
+  const tryLink = (t: string) => { if (spare) { setPhone(spare); send(t, spare); } };
 
   // Interleave what was typed here (this session) with Sahay's replies from the outbox.
   const thread = [
@@ -114,6 +154,7 @@ export function Channels() {
         </section>
 
         <div className="stack">
+          <Linking user={user} canTry={!!spare} onTry={tryLink} />
           <section className="sheet">
             <div className="sheet-head">
               <h3 className="label">Vaccine reminders due</h3>
