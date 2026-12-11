@@ -36,6 +36,9 @@ CREATE TABLE IF NOT EXISTS consents (consent_id TEXT PRIMARY KEY, member_id TEXT
 CREATE TABLE IF NOT EXISTS medications (med_id TEXT PRIMARY KEY, member_id TEXT, name TEXT, instructions TEXT, prescriber TEXT, specialty TEXT, started_on TEXT, status TEXT);
 CREATE TABLE IF NOT EXISTS lab_results (member_id TEXT, analyte TEXT, value REAL, unit TEXT, lab TEXT, collected_on TEXT, ref_low REAL, ref_high REAL);
 CREATE TABLE IF NOT EXISTS appointments (appointment_id TEXT PRIMARY KEY, member_id TEXT, doctor TEXT, specialty TEXT, time TEXT, mode TEXT);
+CREATE TABLE IF NOT EXISTS med_schedules (schedule_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, member TEXT NOT NULL, medicine TEXT NOT NULL, times TEXT NOT NULL, refill_on TEXT, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS med_schedules_user_idx ON med_schedules (user_id, member);
+CREATE TABLE IF NOT EXISTS med_doses (schedule_id TEXT NOT NULL, user_id TEXT NOT NULL, day TEXT NOT NULL, time TEXT NOT NULL, status TEXT NOT NULL, logged_at TEXT NOT NULL, PRIMARY KEY (schedule_id, day, time));
 CREATE INDEX IF NOT EXISTS children_user_idx ON children(user_id);
 CREATE INDEX IF NOT EXISTS orders_user_date_idx ON orders(user_id, placed_at);
 CREATE INDEX IF NOT EXISTS lab_bookings_user_date_idx ON lab_bookings(user_id, collected_at);

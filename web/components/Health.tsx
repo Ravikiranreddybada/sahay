@@ -5,6 +5,7 @@ import { FamilyConsent } from "./FamilyConsent";
 import { Onboarding } from "./Onboarding";
 import { Upload } from "./Upload";
 import { ConnectedApps } from "./ConnectedApps";
+import { MedicineReminders } from "./MedicineReminders";
 import { Stamp } from "./Stamp";
 import { delJSON, getJSON, postJSON, ReauthRequiredError } from "@/lib/api";
 import { getAccount, signOutLocal } from "@/lib/account";
@@ -210,6 +211,8 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
             {!!meds.stopped.length && <p className="muted small">Stopped: {meds.stopped.join(", ")}</p>}
           </section>
         )}
+
+        {meds && <MedicineReminders key={member} user={user} member={member} medicines={meds.medications.map((m) => m.name)} />}
 
         {meds && (
           <section className="block">

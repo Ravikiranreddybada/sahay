@@ -22,6 +22,9 @@ renumbered or reused.
 | `021` | demo email accounts (public demo sign-up) |
 | `022` | durable session revocations when Redis is unavailable |
 | `023` | per-visitor demo copies, daily model-call counts, per-account record-number keys |
+| `024` | reviews of thumbs-down answers |
+| `025` | outside MCP clients: registrations, consent requests, codes and tokens |
+| `026` | medicine reminders and taken or skipped doses |
 
 `013` and `014` were reserved before `015` and `016` shipped. The runner applies every file
 that has not been applied yet, so a database already at `016` picks them up.

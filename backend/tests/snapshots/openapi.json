@@ -220,6 +220,29 @@
         "title": "DocumentConfirmIn",
         "type": "object"
       },
+      "DoseIn": {
+        "properties": {
+          "status": {
+            "enum": [
+              "taken",
+              "skipped"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "time": {
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "title": "Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "time",
+          "status"
+        ],
+        "title": "DoseIn",
+        "type": "object"
+      },
       "FamilyIn": {
         "properties": {
           "born": {
@@ -506,6 +529,57 @@
           "receipt_id"
         ],
         "title": "ReceiptIn",
+        "type": "object"
+      },
+      "ReminderIn": {
+        "properties": {
+          "confirm": {
+            "const": true,
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "medicine": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Medicine",
+            "type": "string"
+          },
+          "member": {
+            "default": "self",
+            "maxLength": 40,
+            "pattern": "^[A-Za-z][A-Za-z .'-]*$",
+            "title": "Member",
+            "type": "string"
+          },
+          "refill_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refill On"
+          },
+          "times": {
+            "items": {
+              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+              "type": "string"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Times",
+            "type": "array"
+          }
+        },
+        "required": [
+          "medicine",
+          "times",
+          "confirm"
+        ],
+        "title": "ReminderIn",
         "type": "object"
       },
       "ReplyIn": {
@@ -2435,6 +2509,180 @@
           }
         },
         "summary": "Erase My History"
+      }
+    },
+    "/v1/me/med-reminders": {
+      "get": {
+        "operationId": "list_reminders_v1_me_med_reminders_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "member",
+            "required": false,
+            "schema": {
+              "default": "self",
+              "maxLength": 40,
+              "pattern": "^[A-Za-z][A-Za-z .'-]*$",
+              "title": "Member",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Reminders V1 Me Med Reminders Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Reminders"
+      },
+      "post": {
+        "operationId": "set_reminder_v1_me_med_reminders_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReminderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Set Reminder V1 Me Med Reminders Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Reminder"
+      }
+    },
+    "/v1/me/med-reminders/{schedule_id}": {
+      "delete": {
+        "operationId": "delete_reminder_v1_me_med_reminders__schedule_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schedule_id",
+            "required": true,
+            "schema": {
+              "title": "Schedule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Delete Reminder V1 Me Med Reminders  Schedule Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Reminder"
+      }
+    },
+    "/v1/me/med-reminders/{schedule_id}/doses": {
+      "post": {
+        "operationId": "log_dose_v1_me_med_reminders__schedule_id__doses_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schedule_id",
+            "required": true,
+            "schema": {
+              "title": "Schedule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DoseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Log Dose V1 Me Med Reminders  Schedule Id  Doses Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Log Dose"
       }
     },
     "/v1/me/sample-records": {

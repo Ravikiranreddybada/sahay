@@ -323,6 +323,26 @@ class McpConnections(UserStore):
                            "ON c.client_id=t.client_id WHERE t.user_id=? AND t.kind='refresh'", (ctx.user_id,))
 
 
+class MedicineReminders(UserStore):
+    """Reminder times the person chose, and what they marked as taken or skipped."""
+
+    name = "medicine_reminders"
+
+    async def erase(self, ctx: Context) -> StoreReport:
+        if not await ctx.sql.table_exists("domain", "med_schedules"):
+            return StoreReport(self.name, "erased", 0)
+        counts = await ctx.sql.transaction("domain", [("DELETE FROM med_doses WHERE user_id=?", (ctx.user_id,)),
+                                                      ("DELETE FROM med_schedules WHERE user_id=?", (ctx.user_id,))])
+        return StoreReport(self.name, "erased", sum(counts))
+
+    async def export(self, ctx: Context) -> Any:
+        return {"schedules": await _rows(ctx, "domain", "med_schedules",
+                                         "SELECT member, medicine, times, refill_on, created_at FROM med_schedules WHERE user_id=?",
+                                         (ctx.user_id,)),
+                "doses": await _rows(ctx, "domain", "med_doses",
+                                     "SELECT schedule_id, day, time, status FROM med_doses WHERE user_id=?", (ctx.user_id,))}
+
+
 class UploadedDocuments(UserStore):
     """Encrypted upload drafts and confirmed documents."""
 
@@ -372,6 +392,7 @@ class DomainRecords(UserStore):
 # the links that are still present.
 REGISTRY: tuple[UserStore, ...] = (
     Conversations(), Traces(), Handoffs(), OutboundMessages(), InboundMessages(), WriteReplays(), ReminderHistory(), McpConnections(),
+    MedicineReminders(),
     WhatsAppState(), AccessAudit(), ConsentRecords(), Disclaimers(), UploadedDocuments(), DomainRecords(),
 )
 

@@ -120,7 +120,7 @@ def _copy_statements(persona: str, visitor: str, seed: dict[str, list[dict[str, 
 # Every domain table holding rows for one account. Dependants are cleared before parents.
 _BY_MEMBER = ("medications", "lab_results", "appointments", "member_contacts")
 _BY_USER = ("reminders", "reminder_log", "children", "orders", "lab_bookings", "consults", "claims", "surgeries",
-            "disclaimer_acceptances", "whatsapp_links", "mcp_codes", "mcp_tokens", "users")
+            "disclaimer_acceptances", "whatsapp_links", "mcp_codes", "mcp_tokens", "med_doses", "med_schedules", "users")
 
 
 def _purge_statements(user_id: str) -> list[Statement]:
