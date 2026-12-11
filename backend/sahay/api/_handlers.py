@@ -292,9 +292,7 @@ class RequestSizeLimitMiddleware:
         await send({"type": "http.response.body", "body": body})
 
 
-# the public demo does not publish its API surface
-_hidden = {"docs_url": None, "redoc_url": None, "openapi_url": None} if get_settings().env == "demo" else {}
-app = FastAPI(title="Sahay API", version=package_version("sahay"), lifespan=lifespan, **_hidden)
+app = FastAPI(title="Sahay API", version=package_version("sahay"), lifespan=lifespan)
 install_error_handlers(app)
 _sse_replay = SSEReplayBuffer()
 def cors_origins_for(settings: Settings) -> list[str]:

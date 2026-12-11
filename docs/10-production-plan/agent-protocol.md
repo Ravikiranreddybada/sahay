@@ -24,6 +24,8 @@ Turn every `TODO` row in [tracker.md](tracker.md) into working code, quickly.
 (for example a gated model download), then continue.
 
 ## Say only what is true
+- Phases E and F are stricter (owner rule, 2026-12-11): `BUILT` needs a passing test and, if user-visible, a real
+  browser check; use `BLOCKED` with the exact need. This overrides the build-only rules for those phases.
 - `BUILT` means written and wired. Do not write "tested", "verified", "passing", "approved" or "production ready" unless that happened.
 - Do not invent numbers: no accuracy, latency, cost or load figure that was not measured. Write "not measured".
 - Synthetic data is fine for building and training. Label it synthetic. It is not clinical ground truth.

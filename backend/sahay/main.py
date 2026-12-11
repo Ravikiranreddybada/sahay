@@ -27,10 +27,15 @@ from .config import Settings, get_settings
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build an app with domain routers and settings-derived middleware."""
     selected = settings or get_settings()
+    # the public demo does not publish its API surface
+    public = selected.env != "demo"
     built = FastAPI(
         title="Sahay API",
         version=package_version("sahay"),
         lifespan=_handlers.lifespan,
+        docs_url="/docs" if public else None,
+        redoc_url="/redoc" if public else None,
+        openapi_url="/openapi.json" if public else None,
     )
     built.exception_handlers.update(_handlers.app.exception_handlers)
     built.user_middleware = []

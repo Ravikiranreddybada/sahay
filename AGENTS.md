@@ -5,7 +5,11 @@ Read this file first. It is short on purpose.
 ## What you work on
 Sahay: healthcare care assistant. Backend `backend/sahay`, web `web/`, infra `infra/terraform`, CI `.github`.
 Work is planned in **`docs/10-production-plan/`**. Start at its `README.md`.
-The plan is **build-only** since 2026-11-29 (ADR-0023).
+The plan is **build-only** since 2026-11-29 (ADR-0023), for phases A to D.
+
+**Phases E and F (owner rule, 2026-12-11) override rules 3 and 4:** an item is `BUILT` only when it is wired in, has a
+passing test and, if a user can see it, has been used in a real browser. If it needs a key, account, hardware or a
+person, mark it `BLOCKED` with the exact thing needed. Never mock it and call it done.
 
 ## Rules
 1. Read `docs/10-production-plan/agent-protocol.md` before you edit anything.

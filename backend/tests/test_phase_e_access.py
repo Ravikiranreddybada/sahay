@@ -233,6 +233,17 @@ def test_demo_mode_starts_without_a_database(monkeypatch):
     assert servers.store() is not None
 
 
+def test_demo_does_not_publish_the_api_surface():
+    from fastapi.testclient import TestClient
+
+    from sahay.main import create_app
+
+    paths = ("/docs", "/redoc", "/openapi.json")
+    for env, status in (("demo", 404), ("dev", 200)):
+        client = TestClient(create_app(get_settings().model_copy(update={"env": env})))  # no startup needed
+        assert [client.get(path).status_code for path in paths] == [status] * 3, env
+
+
 async def test_daily_call_cap_falls_back_to_the_offline_engine(agent):
     from sahay.llm.base import LLMResponse
     from sahay.store.usage import CallQuota
