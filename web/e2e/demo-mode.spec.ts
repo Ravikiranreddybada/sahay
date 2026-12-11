@@ -209,9 +209,12 @@ test("a large PDF uploads, and nothing is saved until confirmed", async ({ page 
   await openApp(page);
   await page.locator("nav.nav").getByRole("tab", { name: "Health" }).click();
   await page.getByLabel("Upload prescription or lab report").setInputFiles({ name: "rx.pdf", mimeType: "application/pdf", buffer: pdf("Paracetamol 650 mg twice daily", 2_000_000) });
-  await expect(page.getByText("Paracetamol 650 mg twice daily")).toBeVisible();
+  // the offline engine shows the text it read; a model shows rows to check
+  const row = page.getByLabel("Medicine 1", { exact: true });
+  await expect(page.getByText("Paracetamol 650 mg twice daily").or(row)).toBeVisible({ timeout: 90_000 });
+  if (await row.count()) await expect(row).toHaveValue(/paracetamol/i);
   await expect(page.getByRole("button", { name: "Delete account" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Save this reviewed document" }).click();
+  await page.getByRole("button", { name: /Save this reviewed document|Save these rows/ }).click();
   await expect(page.getByText("Saved after your confirmation.")).toBeVisible();
 });
 

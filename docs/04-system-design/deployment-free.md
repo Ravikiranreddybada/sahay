@@ -133,3 +133,7 @@ The earlier audit and specs (22 tests) passed in `dev` mode. Backend: 406 passed
 
 Later the same day, `main` at d395b8f: `demo-mode.spec.ts` 10 of 10 passed on the live site (adds the waking-server
 notice, WhatsApp number linking and family access).
+
+`main` at 8b60e46: `demo-mode.spec.ts` 12 of 12 on the live site, and `photo-records.spec.ts` passed with Gemini reading
+one synthetic prescription photo (not an accuracy measure). In an earlier live run the family access test timed out once
+waiting for "Access closed"; it passed alone and in the next full run. Cause not found.
