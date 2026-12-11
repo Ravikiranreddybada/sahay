@@ -47,7 +47,16 @@ export function choosePersona(id: string) {
   window.localStorage.setItem(PERSONA, JSON.stringify(id));
 }
 
+// Set once this page has signed out on purpose, until it loads again.
+let leaving = false;
+
+/** True after a deliberate sign-out: requests still in flight must not report an expired session. */
+export function isSigningOut(): boolean {
+  return leaving;
+}
+
 export function signOutLocal() {
+  leaving = true;
   window.localStorage.removeItem(ACCOUNT);
   window.localStorage.removeItem(PERSONA);
 }

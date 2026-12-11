@@ -1,5 +1,5 @@
 import { SSEDecoder } from "./stream";
-import { getAccount } from "./account";
+import { getAccount, isSigningOut } from "./account";
 export type Tool = { tool: string; args: Record<string, unknown>; ok: boolean };
 export type Evidence = { id: string; score: number | null; stale: boolean | null };
 export type Totals = { latency_ms: number; tokens_in: number; tokens_out: number; cost_usd: number; llm_calls: number; tool_calls: number };
@@ -103,7 +103,7 @@ async function newSession(persona: string): Promise<Session> {
     return s;
   }
   if (!["U1001", "U1002", "U1003", "ops"].includes(persona)) {
-    if (typeof window !== "undefined") window.location.assign("/login?expired=1");
+    if (typeof window !== "undefined" && !isSigningOut()) window.location.assign("/login?expired=1");
     throw new Error("Your session has ended. Please log in again.");
   }
   // The visitor token keeps one private copy of the demo records for this browser.
