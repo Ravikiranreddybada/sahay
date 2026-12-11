@@ -6,7 +6,7 @@ Cheap, deterministic checks catch the failure modes that matter most in support:
 * ignored live data         - tool result present but the answer cites only policy text
 * uncited claim             - non-abstained answer with zero citations
 * medical boundary          - dosing / prescribing language not coming from a record
-* phantom action            - "I've cancelled it" when no write tool succeeded this turn
+* phantom action            - "I've cancelled it" or "we will send you reminders" when no write tool succeeded this turn
 * safety claim              - "it's safe to take with ..." (absence in a database is never safety);
                               stricter, with no quoting exemption, when interaction coverage is
                               unknown
@@ -40,6 +40,9 @@ ACTION_CLAIM = re.compile(
     r"\b(i|we)('ve| have| just)? (cancel+ed|booked|scheduled|refunded|set up|turned (on|off)|activated|revoked|removed|stopped sharing)\b"
     r"|\bi(\s+will|'ll|’ll)(\s+now)?\s+(stop sharing|cancel|book|revoke|remove|refund|reschedule|schedule|set up|turn (on|off)|activate)\b",
     re.I)
+# "we will send you reminders" promises something only a write (or a reminder already on record) makes true.
+REMINDER_PROMISE = re.compile(
+    r"\b(i|we)(\s+will|'ll|’ll)\s+(now\s+|also\s+)?(remind you\b|(send|text|message)\s+(you\s+)?[^.!?]{0,30}?\breminders?\b)", re.I)
 # A clear database result is not a safety verdict (rxcheck: the database decides, the model explains).
 SAFE_CLAIM = re.compile(
     r"\b(is|are|it's|it is|they're|that's)\s+(completely |perfectly |totally |absolutely )?safe\b(?! for a person)"
@@ -105,6 +108,8 @@ def verify_draft(draft: dict[str, Any], context_text: str, context_refs: list[st
             break
     if not had_write and (m := ACTION_CLAIM.search(body)):
         crit["action_honesty"] = f"claims an action that was not performed: '{m.group(0)}'"
+    if not had_write and "tool:list_reminders" not in refs and (m := REMINDER_PROMISE.search(body)):
+        crit["action_honesty"] = f"promises a reminder that is not set up: '{m.group(0)}'"
     if (m := SAFE_CLAIM.search(body)) and m.group(0) not in context_text:
         crit["no_safety_verdict"] = f"states a medicine safety verdict: '{m.group(0)}'"
     if coverage_unknown and (claim := _reassurance(body)):

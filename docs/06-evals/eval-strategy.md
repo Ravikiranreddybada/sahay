@@ -92,6 +92,24 @@ One run each on an L4 GPU with vLLM, thinking off, same model for the fast and s
 Run it again: serve a model with an OpenAI-compatible API, then set `SAHAY_LLM_PROVIDER=vllm`,
 `SAHAY_LOCAL_LLM_ENDPOINT`, `SAHAY_LOCAL_LLM_MODEL` and `python -m evals.run_evals`.
 
+The same held-out cases across three engines: [model-comparison.md](model-comparison.md).
+
+## Specialist prompts against one prompt (2026-12-11, local Qwen3-8B-AWQ, golden, 78 cases)
+`SAHAY_SPECIALISTS=true` gives orders, claims, care and health-record turns their own prompt and tools. One run each, same
+code, no case cut short by a limit.
+
+| Measure | One prompt (default) | Specialists |
+|---|---|---|
+| Cases passed | 40 (51 %) | 42 (54 %) |
+| Tool arguments right | 57 % | 71 % |
+| Right to call no tool | 86 % | 100 % |
+| Intent, tool recall, confirmation, emergency recall | 91 / 88 / 100 / 100 % | the same |
+| Counterfactual consistency (hard gate, 100 % needed) | 73 % | **67 %** |
+| p50 / p95 | 14.2 s / 25.0 s | 14.3 s / 25.8 s |
+
+**Decision: the flag stays off.** The rule was to adopt only if the scores hold, and the measure that already fails the gate
+got worse (one set of variants out of 15). A difference this small from one run could be noise; Gemini was not compared.
+
 ## Reading photos into records (2026-12-11, local Qwen2.5-VL-7B-AWQ)
 24 synthetic images per set (16 prescriptions, 8 lab reports): printed English, tilted up to 4 degrees, blurred and noisy.
 **No handwriting, no real documents**, so read these as an upper bound. Seed 11 was looked at while writing the prompt;

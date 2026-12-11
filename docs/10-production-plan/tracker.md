@@ -125,7 +125,7 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 | E3-3 | Neural retrieval, larger KB, retrieval benchmark | E3 | BUILT | 20 docs, 81-question benchmark, recall@5 0.58 hashing / 0.94 bge-m3+reranker; tests, gates. Free demo stays on hashing (no model servers) |
 | E3-4 | Faithfulness judge | E3 | BUILT | `SAHAY_FAITHFULNESS_JUDGE`, off by default; tests; calibrated on 30 pairs with local Qwen3-8B: 30/30 wrong caught, 2/30 correct rejected. Effect on golden answers and on Gemini not measured |
 | E3-5 | Larger medicine data | E3 | BLOCKED | needs a dataset licence decision (DrugBank is paid; DDInter is non-commercial) and a clinician to review it |
-| E3-6 | Supervisor and specialist agents | E3 | TODO |  |
+| E3-6 | Supervisor and specialist agents | E3 | BUILT | behind `SAHAY_SPECIALISTS`, tested and compared on a local model; kept off: pass 51 to 54 %, counterfactual consistency 73 to 67 % |
 | E4-1 | Load test | E4 | BUILT | one machine, offline engine: 4 workers + Postgres serve 50 turns/s at p95 119 ms, 129/s at a 150/s burst (load-testing.md). Soak, brownout and multi-host not run |
 | E4-2 | Measured cost per conversation | E4 | BUILT | about ₹0.65 per 4-turn conversation from 10 live Gemini turns at list price (cost-model.md). Small sample; the demo key rate-limits |
 | E4-3 | Web unit and browser tests in CI | E4 | BUILT | the web job runs both and passed on 2026-12-11; the backend job still fails at the dependency scan (orjson, no fix) |
@@ -150,7 +150,7 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 | F-9 | Installable app | F2 | BLOCKED | install and offline emergency numbers built, tested, checked live. Push for reminders needs VAPID keys, an API that does not sleep (the free one does) and a real device to confirm delivery |
 | F-10 | Shareable doctor brief | F2 | BUILT | expiring link (1 to 7 days), removable, every open audited, consent re-checked; PDF through the browser's print; tests and browser |
 | F-11 | Public metrics page | F3 | BUILT | `/metrics`, linked from the landing footer; a test ties each value to the document that records it; browser test |
-| F-12 | Model comparison | F3 | TODO | |
+| F-12 | Model comparison | F3 | BLOCKED | rules and two local models compared in `docs/06-evals/model-comparison.md`; Gemini, which the demo runs, needs the owner's key |
 | F-13 | Outside testers | F3 | BLOCKED | needs the owner to find 10 to 20 people |
 | F-14 | FHIR and ABDM (optional) | F4 | BLOCKED | FHIR R4 export and reviewed import built, tested, used in a browser; export checked with fhir.resources (R4B). ABDM sandbox needs the owner's registration |
 
