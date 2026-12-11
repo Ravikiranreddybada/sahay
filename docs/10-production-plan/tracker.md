@@ -148,7 +148,7 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 | F-7 | Memory across chats | F2 | TODO | |
 | F-8 | Voice in Indian languages | F2 | TODO | |
 | F-9 | Installable app | F2 | TODO | manifest, icons and offline emergency numbers done and browser tested; push notifications come with F-6 |
-| F-10 | Shareable doctor brief | F2 | TODO | |
+| F-10 | Shareable doctor brief | F2 | BUILT | expiring link (1 to 7 days), removable, every open audited, consent re-checked; PDF through the browser's print; tests and browser |
 | F-11 | Public metrics page | F3 | BUILT | `/metrics`, linked from the landing footer; a test ties each value to the document that records it; browser test |
 | F-12 | Model comparison | F3 | TODO | |
 | F-13 | Outside testers | F3 | TODO | |

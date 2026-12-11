@@ -113,3 +113,10 @@ In-app only. The person chooses the times; the medicine must be on the current l
 | `POST /v1/me/med-reminders` | `{member, medicine, times: ["08:00"], refill_on?, confirm: true}` | `{id}`; replaces an earlier one for that medicine |
 | `POST /v1/me/med-reminders/{id}/doses` | `{time, status: "taken"\|"skipped"}` | |
 | `DELETE /v1/me/med-reminders/{id}` | | |
+
+## Shared visit brief
+| Path | Auth | Notes |
+|---|---|---|
+| `GET /v1/me/briefs`, `DELETE /v1/me/briefs/{id}` | member | own links, remove one |
+| `POST /v1/me/briefs` | member | `{member, days: 1-7, confirm: true}` returns `{id, token, expires_at}`; the token is shown once |
+| `POST /v1/briefs/open` | none, rate limited by address | `{token}` returns the brief, read live under the sharer's current consent; every open is audited |

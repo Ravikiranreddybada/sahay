@@ -517,6 +517,21 @@
         "title": "Medicine",
         "type": "object"
       },
+      "OpenIn": {
+        "properties": {
+          "token": {
+            "maxLength": 100,
+            "minLength": 20,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "OpenIn",
+        "type": "object"
+      },
       "ReceiptIn": {
         "properties": {
           "receipt_id": {
@@ -618,6 +633,34 @@
           }
         },
         "title": "ResolveIn",
+        "type": "object"
+      },
+      "ShareIn": {
+        "properties": {
+          "confirm": {
+            "const": true,
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "days": {
+            "default": 1,
+            "maximum": 7.0,
+            "minimum": 1.0,
+            "title": "Days",
+            "type": "integer"
+          },
+          "member": {
+            "default": "self",
+            "maxLength": 40,
+            "pattern": "^[A-Za-z][A-Za-z .'-]*$",
+            "title": "Member",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "title": "ShareIn",
         "type": "object"
       },
       "SigninIn": {
@@ -985,6 +1028,47 @@
           }
         },
         "summary": "Logout"
+      }
+    },
+    "/v1/briefs/open": {
+      "post": {
+        "description": "For the doctor holding the link: no sign-in. The token is in the body, so it never reaches an access log.",
+        "operationId": "open_share_v1_briefs_open_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Open Share V1 Briefs Open Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open Share"
       }
     },
     "/v1/channels/outbox": {
@@ -2186,6 +2270,105 @@
           }
         },
         "summary": "Delete Account"
+      }
+    },
+    "/v1/me/briefs": {
+      "get": {
+        "operationId": "list_shares_v1_me_briefs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Shares V1 Me Briefs Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Shares"
+      },
+      "post": {
+        "operationId": "create_share_v1_me_briefs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Create Share V1 Me Briefs Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Share"
+      }
+    },
+    "/v1/me/briefs/{share_id}": {
+      "delete": {
+        "operationId": "revoke_share_v1_me_briefs__share_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "share_id",
+            "required": true,
+            "schema": {
+              "title": "Share Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Revoke Share V1 Me Briefs  Share Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Share"
       }
     },
     "/v1/me/connections": {

@@ -30,6 +30,11 @@ patient documents: a provider contract that rules out training and retention, an
 A turn's trace keeps the redacted question and, so a thumbs-down can be reviewed, the first 800 redacted characters of the answer.
 Both are erased with the account.
 
+## Shared visit brief
+Anyone holding the link can read the brief until it expires or is removed. The token is 256-bit, stored hashed, carried after `#`
+so it stays out of access logs, and no health data is copied for the link. It stops working when the sharer's consent to a
+relative's records ends. The reader is not identified; the audit records that the link was opened, not by whom.
+
 ## Medicine reminders
 Stored per account with the dose log; included in data export and erasure. A relative's reminders are hidden when their consent ends.
 
