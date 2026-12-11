@@ -21,6 +21,9 @@ Auth: `Authorization: Bearer <token>`. **member** tokens carry the user id (the 
 | POST | `/v1/chat/confirm/stream` | member | same | SSE, as above |
 | GET | `/v1/threads/{thread_id}` | member | — | Own conversation only |
 | POST | `/v1/feedback` | member | `{trace_id, rating, comment?}` | ok (own traces only) |
+| GET | `/v1/feedback/review` | ops or demo viewer (own only) | | Thumbs-down turns not yet decided |
+| POST | `/v1/feedback/review/{trace_id}` | ops | `{decision, message, persona, intent, must_contain, must_not_contain}` | Approved or rejected; an approval returns the eval case |
+| GET | `/v1/feedback/cases` | ops | | Approved cases, pulled into `evals/feedback_cases.yaml` |
 | GET | `/v1/traces?limit=` | ops | — | Recent traces (summary rows) |
 | GET | `/v1/traces/{trace_id}` | ops, or member for own turn | — | Full span tree |
 | GET | `/v1/traces/{trace_id}/otlp` | ops, or member for own turn | — | The trace as OTLP/JSON (GenAI conventions, privacy allow-list) |

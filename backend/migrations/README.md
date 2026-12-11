@@ -13,6 +13,7 @@ renumbered or reused.
 | `010`-`012` | inbound jobs, indexes, typed dates |
 | `013` | append-only access audit |
 | `014` | consent grants, receipts and member contacts |
+| `024` | feedback reviews (eval cases from thumbs-down turns) |
 | `015`, `016` | trace indexes, pgvector |
 | `017` | outbox dedupe key, dead-letter and keyset indexes |
 | `018` | disclaimer acceptance |

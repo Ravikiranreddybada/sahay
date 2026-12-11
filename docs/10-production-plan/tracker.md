@@ -124,16 +124,16 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 | E3-2 | Stronger smart model | E3 | BLOCKED | raises spend on the owner's Gemini key: needs a yes, and a key to eval it |
 | E3-3 | Neural retrieval, larger KB, retrieval benchmark | E3 | BUILT | 20 docs, 81-question benchmark, recall@5 0.58 hashing / 0.94 bge-m3+reranker; tests, gates. Free demo stays on hashing (no model servers) |
 | E3-4 | Faithfulness judge | E3 | BUILT | `SAHAY_FAITHFULNESS_JUDGE`, off by default; tests; calibrated on 30 pairs with local Qwen3-8B: 30/30 wrong caught, 2/30 correct rejected. Effect on golden answers and on Gemini not measured |
-| E3-5 | Larger medicine data | E3 | TODO |  |
+| E3-5 | Larger medicine data | E3 | BLOCKED | needs a dataset licence decision (DrugBank is paid; DDInter is non-commercial) and a clinician to review it |
 | E3-6 | Supervisor and specialist agents | E3 | TODO |  |
-| E4-1 | Load test | E4 | TODO |  |
+| E4-1 | Load test | E4 | BUILT | one machine, offline engine: 4 workers + Postgres serve 50 turns/s at p95 119 ms, 129/s at a 150/s burst (load-testing.md). Soak, brownout and multi-host not run |
 | E4-2 | Measured cost per conversation | E4 | TODO |  |
 | E4-3 | Web unit and browser tests in CI | E4 | TODO |  |
 | E4-4 | Nightly CI without a key | E4 | TODO |  |
-| E4-5 | Redis on the demo | E4 | TODO |  |
-| E4-6 | Error tracking and uptime | E4 | TODO |  |
-| E4-7 | CD and Terraform apply | E4 | TODO |  |
-| E4-8 | WhatsApp real number and dedupe | E4 | TODO |  |
+| E4-5 | Redis on the demo | E4 | BLOCKED | needs a free Upstash (or other) Redis URL |
+| E4-6 | Error tracking and uptime | E4 | BLOCKED | needs a Sentry DSN and an uptime-monitor account |
+| E4-7 | CD and Terraform apply | E4 | BLOCKED | needs AWS spend approval and credentials |
+| E4-8 | WhatsApp real number and dedupe | E4 | BLOCKED | dedupe by message id exists and is tested; a real number needs a Meta developer app |
 | E4-9 | Split `_handlers.py` and `graph.py` | E4 | TODO |  |
 
 ## Phase F — Standout features
@@ -142,7 +142,7 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 | F-1 | Photos to records | F1 | BUILT | rows edited then saved, medicine check runs; tests, browser. Accuracy on synthetic printed images with a local Qwen2.5-VL-7B (eval-strategy.md); Gemini accuracy not measured |
 | F-2 | MCP server for outside clients | F1 | TODO | |
 | F-3 | Red-team report | F1 | TODO | |
-| F-4 | Feedback to eval loop | F1 | TODO | |
+| F-4 | Feedback to eval loop | F1 | BUILT | review queue, approve to `evals/feedback_cases.yaml` via `--pull`; tests, browser. No case from real feedback yet |
 | F-5 | Demo video and diagram | F1 | TODO | |
 | F-6 | Medicine reminders | F2 | TODO | |
 | F-7 | Memory across chats | F2 | TODO | |

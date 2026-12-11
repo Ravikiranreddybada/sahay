@@ -27,3 +27,5 @@ Reading an upload sends the picture (or the PDF's text) to the configured model 
 personal details in it are **not** redacted first, unlike chat text. The screen says so before the upload and asks for
 made-up documents only. The picture is not stored; the draft text and rows are encrypted per account. Before real
 patient documents: a provider contract that rules out training and retention, and explicit consent.
+A turn's trace keeps the redacted question and, so a thumbs-down can be reviewed, the first 800 redacted characters of the answer.
+Both are erased with the account.

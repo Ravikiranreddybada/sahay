@@ -48,6 +48,7 @@ from ..store.handoff import HandoffQueue
 from ..store.sql import SqlBackend
 from .judge import judge
 from .schemas import AnswerOut, IntentResult
+from .specialists import specialist_for
 from .state import TURN_RESET, AgentState
 from .verify import verify_draft
 
@@ -304,6 +305,14 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         tr = await hub.call(name, args, user_id=state["user_id"], thread_id=state["thread_id"])
         return tr.to_dict()
 
+    def system_for(intent: str, task: str) -> str:
+        name = specialist_for(intent) if s.specialists else None
+        if name is None:
+            return P["system"] + "\n\n" + P[task]
+        with span("agent.specialist", kind="node", agent=name, task=task):
+            pass
+        return P["system"] + "\n\n" + P[f"specialist_{name}"] + "\n\n" + P[task]
+
     # ------------------------------------------------------------------ plan_tools
     @node("plan_tools")
     async def plan_tools(state: AgentState) -> dict[str, Any]:
@@ -332,7 +341,7 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         )
         try:
             resp = await router.generate(
-                tier="smart", system=P["system"] + "\n\n" + P["plan"], messages=[{"role": "user", "content": content}],
+                tier="smart", system=system_for(intent, "plan"), messages=[{"role": "user", "content": content}],
                 task="plan_tools", tools=allowed, max_tokens=400,
                 hints={"intent": intent, "entities": state.get("entities", {}), "called_tools": [r["tool"] for r in results], "query": state["query"],
                        "profile": state.get("profile") or {}},
@@ -424,7 +433,7 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         tier = "fast" if tools_used and state["intent"] in FAST_ANSWER_INTENTS else "smart"
         try:
             out = await structured(
-                router, AnswerOut, tier=cast(Literal["fast", "smart"], tier), system=P["system"] + "\n\n" + P["answer"], messages=msgs, task="answer", max_tokens=600,
+                router, AnswerOut, tier=cast(Literal["fast", "smart"], tier), system=system_for(state["intent"], "answer"), messages=msgs, task="answer", max_tokens=600,
                 hints={"query": state["query"], "intent": state["intent"], "read_only": state.get("read_only", False), "evidence": [e for e in evidence if e["id"] in included], "tool_results": tools_used},
             )
             draft = out.model_dump()
@@ -529,7 +538,8 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
             # rolling summary: keep the facts later turns depend on (intents + entities), not prose
             summary = f"Earlier topics: {state.get('previous_intent')}, {intent}. Known entities: {json.dumps(state.get('entities', {}))}."
         if trace:
-            trace.meta.update(intent=intent, grounded=grounded, cache_hit=final["cache_hit"], abstained=final["abstained"])
+            trace.meta.update(intent=intent, grounded=grounded, cache_hit=final["cache_hit"], abstained=final["abstained"],
+                              answer=redact(text).text[:800])  # so a reviewer can judge a thumbs-down
         return {"final": final, "messages": new_msgs, "previous_intent": intent if intent not in {"chitchat", "emergency"} else state.get("previous_intent"),
                 "summary": summary, "route": "end"}
 

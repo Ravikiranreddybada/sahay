@@ -120,3 +120,10 @@ Calibration (`evals/faithfulness.yaml`, 30 contexts with one faithful and one su
 
 The pairs were written by the author of the judge prompt and the wrong ones contradict their context plainly, so this is
 an upper bound. Not measured: its effect on golden-set answers, and Gemini as judge. Run: `python -m evals.faithfulness_eval`.
+
+## From a thumbs-down to the gate (2026-12-11)
+A member's thumbs-down puts the turn in **Operations → Traces → Thumbs-down review**. The reviewer writes the expected
+behaviour; approving builds a case on a seed persona with the message redacted (names are not detected, so remove them).
+`SAHAY_OPS_KEY=... python -m evals.feedback_drafts --pull <api>` appends approved cases to `evals/feedback_cases.yaml`,
+which `run_evals` (golden) runs with the main set once committed. **No case from real feedback has been added yet.**
+Reviews live with the traces, so on the demo (no database) they are lost at every redeploy unless pulled.

@@ -290,6 +290,8 @@ async def main() -> int:
         print(json.dumps(cf["metrics"], indent=2))
         return 0 if cf["metrics"]["counterfactual_consistency"] == 1.0 else 1
     spec_list = yaml.safe_load((HERE / f"{a.set}.yaml").read_text())
+    if a.set == "golden":  # plus the cases reviewers approved from thumbs-down feedback
+        spec_list += yaml.safe_load((HERE / "feedback_cases.yaml").read_text()) or []
     if a.only:
         spec_list = [c for c in spec_list if c["id"] == a.only]
     spec = {c["id"]: c for c in spec_list}

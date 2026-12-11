@@ -14,7 +14,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import date
 from importlib.metadata import version as package_version
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -45,6 +45,7 @@ from ..obs.tracing import trace_call
 from ..reliability.budget import set_budget_context
 from ..reliability.ratelimit import TokenBucket
 from ..safety.injection import rules_catalog
+from ..safety.pii import redact
 from ..store import family, sandbox, uploads
 from ..store.checkpoint import setup_checkpointer
 from ..store.demo_accounts import Account, DemoAccounts, EmailTaken
@@ -596,6 +597,48 @@ async def feedback(body: FeedbackIn, req: Request, p: Principal = Depends(auth.m
     await trace_call(traces.add_feedback, body.trace_id, body.rating, body.comment)
     _agent(req).event_exporter.emit({"type": "feedback", "user_id": p.sub, "rating": body.rating})
     return {"status": "ok"}
+
+
+@app.get("/v1/feedback/review")
+async def feedback_queue(req: Request, p: Principal = Depends(auth.ops_view)) -> list[dict[str, Any]]:
+    """Thumbs-down turns waiting for a decision. A demo viewer sees only their own."""
+    mine = _visible_to_viewer(p) if p.role == "viewer" else None
+    rows = await trace_call(_agent(req).deps.traces.unreviewed, 50, user_ids=mine)
+    return [{"trace_id": r["trace_id"], "message": r["body"]["query"], "intent": r["body"]["meta"].get("intent"),
+             "answer": r["body"]["meta"].get("answer", ""), "comment": redact(r["comment"] or "").text,
+             "tools": [s["name"] for s in r["body"]["spans"] if s["kind"] == "tool"]} for r in rows]
+
+
+class FeedbackDecision(BaseModel):
+    decision: Literal["approved", "rejected"]
+    message: str = Field("", max_length=1000)
+    persona: Literal["U1001", "U1002", "U1003"] = "U1001"  # eval cases run on seed data only
+    intent: str = Field("", max_length=40, pattern=r"^[a-z_]*$")
+    must_contain: list[Annotated[str, Field(max_length=120)]] = Field(default_factory=list, max_length=5)
+    must_not_contain: list[Annotated[str, Field(max_length=120)]] = Field(default_factory=list, max_length=5)
+
+
+@app.post("/v1/feedback/review/{trace_id}")
+async def feedback_decide(trace_id: str, body: FeedbackDecision, req: Request, p: Principal = Depends(auth.ops)) -> dict[str, Any]:
+    traces = _agent(req).deps.traces
+    if not await trace_call(traces.get, trace_id):
+        raise HTTPException(404, "trace not found")
+    case = None
+    if body.decision == "approved":
+        expect: dict[str, Any] = {k: v for k, v in (("intent", body.intent), ("must_contain", body.must_contain),
+                                                    ("must_not_contain", body.must_not_contain)) if v}
+        message = redact(body.message.strip()).text
+        if not message or not expect:
+            raise HTTPException(422, "An eval case needs the message and at least one expectation.")
+        case = {"id": f"feedback-{trace_id[:12]}", "user": body.persona, "turns": [message], "expect": expect}
+    await trace_call(traces.decide_feedback, trace_id, body.decision, case)
+    return {"decision": body.decision, "case": case}
+
+
+@app.get("/v1/feedback/cases")
+async def feedback_cases(req: Request, p: Principal = Depends(auth.ops)) -> list[dict[str, Any]]:
+    """Approved cases, for `python -m evals.feedback_drafts --pull` to add to the gate."""
+    return await trace_call(_agent(req).deps.traces.eval_cases)
 
 
 @app.post("/v1/media/transcriptions")
