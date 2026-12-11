@@ -25,6 +25,7 @@
           "language": {
             "anyOf": [
               {
+                "pattern": "^[a-z]{2}$",
                 "type": "string"
               },
               {
@@ -3141,6 +3142,29 @@
           }
         },
         "summary": "Transcribe Media"
+      }
+    },
+    "/v1/media/voice": {
+      "get": {
+        "description": "Whether recordings can be sent here; without a speech service the browser's own recognition is used.",
+        "operationId": "voice_support_v1_media_voice_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Voice Support V1 Media Voice Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Voice Support"
       }
     },
     "/v1/meta": {

@@ -292,7 +292,7 @@ class RequestSizeLimitMiddleware:
             return
         settings = getattr(scope.get("app").state, "settings", None)
         limit = self.limit or (settings.max_request_bytes if settings else Settings().max_request_bytes)
-        if not self.limit and scope.get("path") == "/v1/health/documents/draft":
+        if not self.limit and scope.get("path") in ("/v1/health/documents/draft", "/v1/media/transcriptions"):
             limit = max(limit, (settings or Settings()).upload_max_request_bytes)
         if length > limit:
             await self._reject(send, 413, "Request body too large.")
@@ -733,11 +733,20 @@ async def decide_connection(request_id: str, body: ConnectionDecision, req: Requ
     return {"redirect_url": redirect}
 
 
+@app.get("/v1/media/voice")
+async def voice_support(req: Request, p: Principal = Depends(auth.member)) -> dict[str, bool]:
+    """Whether recordings can be sent here; without a speech service the browser's own recognition is used."""
+    s = req.app.state.settings
+    return {"server": bool(s.stt_endpoint or s.stt_fallback_endpoint)}
+
+
 @app.post("/v1/media/transcriptions")
-async def transcribe_media(req: Request, file: UploadFile = File(...), language: str | None = Form(None),
+async def transcribe_media(req: Request, file: UploadFile = File(...),
+                          language: str | None = Form(None, pattern=r"^[a-z]{2}$"),
                           p: Principal = Depends(auth.member)) -> dict[str, str]:
     """Transcribe an authenticated upload without retaining the raw recording."""
     _ensure_accepting(req)
+    await _limit(req, f"stt:{p.sub}")
     data = await file.read(req.app.state.settings.media_max_bytes + 1)
     if len(data) > req.app.state.settings.media_max_bytes:
         raise HTTPException(413, "Audio upload too large.")

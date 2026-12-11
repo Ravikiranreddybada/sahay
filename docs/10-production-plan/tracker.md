@@ -118,7 +118,7 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 | E2-3 | Family consent screens | E2 | BUILT | view, withdraw, request with code, receipts; tests, browser (`demo-mode`, `consent-dev`). The public demo cannot send a code, so it offers view and withdraw only |
 | E2-4 | WhatsApp linking screen | E2 | BUILT | link, list, unlink; demo uses a spare simulator number; tests, browser |
 | E2-5 | Ops reply and ticket status | E2 | BUILT | ops replies, member sees status and replies under the chat; honest demo wording; tests, browser. Web only: no WhatsApp or email notification |
-| E2-6 | Server voice wired or removed | E2 | TODO | replaced by F-8; do it there |
+| E2-6 | Server voice wired or removed | E2 | BUILT | transcription wired through F-8; `/v1/media/synthesize` is kept (Phase B M-15) and has no screen |
 | E2-7 | Warm-up and loading state | E2 | BUILT | readiness ping with a waking notice; browser test with a delayed API |
 | E3-1 | Real-model eval baseline | E3 | BUILT | local Qwen3-8B-AWQ: golden 50 %, gate failed; held-out 50 %; two safety bugs found and fixed with tests. Gemini baseline BLOCKED: needs a key in `.env` |
 | E3-2 | Stronger smart model | E3 | BLOCKED | raises spend on the owner's Gemini key: needs a yes, and a key to eval it |
@@ -146,7 +146,7 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 | F-5 | Demo video and diagram | F1 | BLOCKED | README diagram and two-minute script written; the video needs the owner to record it |
 | F-6 | Medicine reminders | F2 | BUILT | Health tab: times chosen by the person, confirm step, taken/skipped, refill date; consent checked; in export and erasure; tests and browser. In-app only, nothing is sent |
 | F-7 | Memory across chats | F2 | BUILT | notes the person adds and removes on the Health tab (not picked up from chat); used as preferences only; export, erasure; tests and browser |
-| F-8 | Voice in Indian languages | F2 | TODO | |
+| F-8 | Voice in Indian languages | F2 | BUILT | server transcription with a self-hosted service, text shown before sending, replies read by device voices; real run with Whisper small (synthetic speech, English and Hindi). The live demo has no speech service, so it keeps browser recognition |
 | F-9 | Installable app | F2 | TODO | manifest, icons and offline emergency numbers done and browser tested; push notifications come with F-6 |
 | F-10 | Shareable doctor brief | F2 | BUILT | expiring link (1 to 7 days), removable, every open audited, consent re-checked; PDF through the browser's print; tests and browser |
 | F-11 | Public metrics page | F3 | BUILT | `/metrics`, linked from the landing footer; a test ties each value to the document that records it; browser test |

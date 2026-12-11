@@ -40,7 +40,7 @@ async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> })
       }
     }
   }
-  const maxBytes = path.join("/") === "v1/health/documents/draft" ? MAX_UPLOAD_BYTES : MAX_REQUEST_BYTES;
+  const maxBytes = ["v1/health/documents/draft", "v1/media/transcriptions"].includes(path.join("/")) ? MAX_UPLOAD_BYTES : MAX_REQUEST_BYTES;
   const declaredLength = Number(req.headers.get("content-length") ?? "0");
   if (!Number.isFinite(declaredLength) || declaredLength > maxBytes) {
     return Response.json({ detail: "Request body is too large" }, { status: 413 });

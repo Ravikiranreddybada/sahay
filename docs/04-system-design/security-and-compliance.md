@@ -30,6 +30,10 @@ patient documents: a provider contract that rules out training and retention, an
 A turn's trace keeps the redacted question and, so a thumbs-down can be reviewed, the first 800 redacted characters of the answer.
 Both are erased with the account.
 
+## Voice
+With `SAHAY_STT_ENDPOINT` set, recordings go to that service and are not stored by Sahay. Without it, the browser's speech
+recognition runs, which in some browsers sends audio to the browser vendor.
+
 ## Saved notes
 Only what the person types; included in export and erasure. Never an input to emergency triage or to fact checking.
 
