@@ -21,3 +21,9 @@
 | Erasure and export | One registry (`store/erasure.py`) covers every member-keyed store; each reports `erased`, `retained` (with reason) or `failed`; failures are queued and retried. Erasure needs a recent sign-in. Backups are outside this (see `10-production-plan/erasure-backup-gap.md`) |
 | DPDP Act 2023 | Purpose limitation; disclaimer acceptance (`disclaimer_gate`, draft wording) and the retention job (`retention`, engineering defaults, not legal advice) are **off** by default and on in the public demo; breach runbook |
 | Supply chain | Pinned deps, `pip-audit` + Dependabot in CI, image scanning (ECR) |
+
+## Photos and documents sent to a model
+Reading an upload sends the picture (or the PDF's text) to the configured model provider as it is: names and other
+personal details in it are **not** redacted first, unlike chat text. The screen says so before the upload and asks for
+made-up documents only. The picture is not stored; the draft text and rows are encrypted per account. Before real
+patient documents: a provider contract that rules out training and retention, and explicit consent.

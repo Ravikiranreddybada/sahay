@@ -18,7 +18,12 @@ def _openai_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if not isinstance(raw, list):
             out.append({"role": message["role"], "content": str(raw)})
             continue
+        images = [{"type": "image_url", "image_url": {"url": f"data:{b['media_type']};base64,{b['data']}"}}
+                  for b in raw if b.get("type") == "image"]
         text = "\n".join(str(b.get("text", "")) for b in raw if b.get("type", "text") == "text")
+        if images:  # a message with a picture carries a list of parts
+            out.append({"role": message["role"], "content": [*images, {"type": "text", "text": text}]})
+            continue
         calls = [{"id": str(b["id"]), "type": "function",
                   "function": {"name": b["name"], "arguments": json.dumps(b.get("input", {}), default=str)}}
                  for b in raw if b.get("type") == "tool_use"]

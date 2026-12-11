@@ -17,6 +17,16 @@ import anthropic
 from .base import LLMError, LLMResponse, ToolCall, ToolSpec
 
 
+def _native(message: dict[str, Any]) -> dict[str, Any]:
+    """Our picture block in the shape the Messages API takes."""
+    content = message.get("content")
+    if not isinstance(content, list):
+        return message
+    return {**message, "content": [
+        {"type": "image", "source": {"type": "base64", "media_type": b["media_type"], "data": b["data"]}}
+        if b.get("type") == "image" else b for b in content]}
+
+
 class AnthropicLLM:
     name = "anthropic"
     # The Messages API version this SDK sends (2026-10-21) rejects `temperature`, `top_p` and
@@ -47,7 +57,7 @@ class AnthropicLLM:
             "model": model,
             "max_tokens": max_tokens,
             "system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
-            "messages": messages,
+            "messages": [_native(m) for m in messages],
         }
         if tools:
             kwargs["tools"] = [t.to_anthropic() for t in tools]

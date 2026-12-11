@@ -28,8 +28,8 @@ Auth: `Authorization: Bearer <token>`. **member** tokens carry the user id (the 
 | GET | `/v1/safety/rules` | ops | — | Threat rule pack: ids, OWASP category, weights, examples |
 | GET | `/v1/health/members` | member | — | Self + family on the account, with consent status, scopes, expiry |
 | GET | `/v1/health/overview?member=` | member | `member`: father / mother / first name | Medicines (molecules, duplicates, interactions), lab trends, visit brief — same MCP tools and consent checks as chat |
-| POST | `/v1/health/documents/draft` | member | PDF multipart file (up to 4 MB through the web proxy) | Encrypted extracted draft; no health record write |
-| POST | `/v1/health/documents/confirm` | member | `{document_id}` | Explicitly saves that member's draft |
+| POST | `/v1/health/documents/draft` | member | PDF or JPEG/PNG/WebP multipart file (up to 4 MB through the web proxy) | Encrypted draft with `rows` read by the model (null with the offline engine, which cannot read photos); no health record write |
+| POST | `/v1/health/documents/confirm` | member | `{document_id, medicines?, results?}` | Confirms the draft; rows given are saved to the member's own record and the medicine check is returned. Lab values with an unknown test or unit are not charted |
 | GET | `/v1/me/data` | member | — | Right of access (DPDP Act 2023): the account's records, plus `stores` (every registered store), `complete` and `failed_stores` |
 | DELETE | `/v1/me/history` | member, **recent sign-in** | — | Right to erasure for conversation data across every registered store: `{complete, retry_queued, stores[]}` with each store `erased`, `retained` (with the reason) or `failed` |
 | GET | `/v1/me/disclaimer` | member | — | `{required, accepted, …}` and the current wording version |

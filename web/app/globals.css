@@ -849,3 +849,7 @@ body { background: var(--bg); font-size: 15px; letter-spacing: 0; font-variant-n
 .care-requests ul { list-style: none; padding: 0; }
 .care-requests li { padding: 8px 0; border-top: 1px solid rgba(43, 29, 19, 0.1); }
 .care-reply { padding: 8px 12px; border-radius: 12px; background: rgba(155, 173, 105, 0.18); }
+
+.upload-row { flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.upload-row .cell-input { width: auto; flex: 1 1 110px; min-width: 90px; }
+.upload-row .cell-input:first-child { flex-basis: 200px; }
