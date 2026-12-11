@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { Download, Erase } from "./Icons";
 import { FamilyConsent } from "./FamilyConsent";
+import { Onboarding } from "./Onboarding";
 import { Stamp } from "./Stamp";
 import { delJSON, getJSON, postForm, postJSON, ReauthRequiredError } from "@/lib/api";
 import { getAccount, signOutLocal } from "@/lib/account";
@@ -183,6 +184,7 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
           <label className="btn file-pick"><input className="sr-only" aria-label="Upload prescription or lab PDF" type="file" accept="application/pdf" onChange={(e) => uploadDocument(e.target.files?.[0])} />Choose a PDF</label>
           {intake && <div className="notice"><p><b>{intake.filename}</b> · {intake.status}</p><pre className="small">{intake.text}</pre>{intake.status === "draft" ? <button className="btn" onClick={confirmDocument}>Save this reviewed document</button> : <p>Saved after your confirmation.</p>}</div>}
         </section>
+        {demo && /^M\d{6}$/.test(user) && <Onboarding user={user} empty={!members.some((m) => m.relation !== "self")} onChange={() => { setErr(null); setConsentChanges((n) => n + 1); }} />}
         {!data && !err && <p className="muted loading">Opening records…</p>}
         {blocked && (
           <section className="closed" role="alert">

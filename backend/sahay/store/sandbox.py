@@ -80,8 +80,9 @@ def _insert(table: str, row: dict[str, Any]) -> Statement:
     return f"INSERT INTO {table} ({columns}) VALUES ({marks})", tuple(row.values())
 
 
-def _copy_statements(persona: str, visitor: str, seed: dict[str, list[dict[str, Any]]]) -> list[Statement]:
-    me = sandbox_id(persona, visitor)
+def _copy_statements(persona: str, visitor: str, seed: dict[str, list[dict[str, Any]]],
+                     me: str | None = None) -> list[Statement]:
+    me = me or sandbox_id(persona, visitor)
 
     def mine(value: str) -> str:
         return f"{value}-{visitor}"

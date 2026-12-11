@@ -113,7 +113,7 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 | E1-6 | Cost-abuse limits | E1 | BLOCKED | daily call cap and per-visitor quota BUILT (tests). Bot check on sign-up needs Cloudflare Turnstile site and secret keys |
 | E1-7 | Retention and disclaimer gate on the demo | E1 | BUILT | `render.yaml` flags; maintenance loop; gate used in browser |
 | E1-8 | `demo` mode | E1 | BUILT | no API docs or fake OTP; strong secrets required; tests, browser |
-| E2-1 | Onboarding with sample records and family | E2 | TODO |  |
+| E2-1 | Onboarding with sample records and family | E2 | BUILT | email demo account: sample records, add parent or child; tests, browser. Child doses are a sample schedule |
 | E2-2 | Photo upload with OCR | E2 | TODO |  |
 | E2-3 | Family consent screens | E2 | BUILT | view, withdraw, request with code, receipts; tests, browser (`demo-mode`, `consent-dev`). The public demo cannot send a code, so it offers view and withdraw only |
 | E2-4 | WhatsApp linking screen | E2 | BUILT | link, list, unlink; demo uses a spare simulator number; tests, browser |

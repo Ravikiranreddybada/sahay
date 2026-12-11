@@ -177,6 +177,38 @@
         "title": "DocumentConfirmIn",
         "type": "object"
       },
+      "FamilyIn": {
+        "properties": {
+          "born": {
+            "format": "date",
+            "title": "Born",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "pattern": "^[^\\d<>{}\\[\\]]+$",
+            "title": "Name",
+            "type": "string"
+          },
+          "relation": {
+            "enum": [
+              "father",
+              "mother",
+              "child"
+            ],
+            "title": "Relation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "relation",
+          "born"
+        ],
+        "title": "FamilyIn",
+        "type": "object"
+      },
       "FeedbackIn": {
         "properties": {
           "comment": {
@@ -1852,6 +1884,48 @@
         "summary": "Accept Disclaimer"
       }
     },
+    "/v1/me/family": {
+      "post": {
+        "operationId": "add_family_v1_me_family_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FamilyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Add Family V1 Me Family Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Family"
+      }
+    },
     "/v1/me/handoffs": {
       "get": {
         "description": "The member's own requests: status and replies only, never the packet or the internal note.",
@@ -1895,6 +1969,28 @@
           }
         },
         "summary": "Erase My History"
+      }
+    },
+    "/v1/me/sample-records": {
+      "post": {
+        "operationId": "add_sample_v1_me_sample_records_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Add Sample V1 Me Sample Records Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Add Sample"
       }
     },
     "/v1/me/whatsapp": {
