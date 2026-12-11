@@ -123,7 +123,7 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 | E3-1 | Real-model eval baseline | E3 | BUILT | local Qwen3-8B-AWQ: golden 50 %, gate failed; held-out 50 %; two safety bugs found and fixed with tests. Gemini baseline BLOCKED: needs a key in `.env` |
 | E3-2 | Stronger smart model | E3 | BLOCKED | raises spend on the owner's Gemini key: needs a yes, and a key to eval it |
 | E3-3 | Neural retrieval, larger KB, retrieval benchmark | E3 | BUILT | 20 docs, 81-question benchmark, recall@5 0.58 hashing / 0.94 bge-m3+reranker; tests, gates. Free demo stays on hashing (no model servers) |
-| E3-4 | Faithfulness judge | E3 | TODO |  |
+| E3-4 | Faithfulness judge | E3 | BUILT | `SAHAY_FAITHFULNESS_JUDGE`, off by default; tests; calibrated on 30 pairs with local Qwen3-8B: 30/30 wrong caught, 2/30 correct rejected. Effect on golden answers and on Gemini not measured |
 | E3-5 | Larger medicine data | E3 | TODO |  |
 | E3-6 | Supervisor and specialist agents | E3 | TODO |  |
 | E4-1 | Load test | E4 | TODO |  |

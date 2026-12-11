@@ -83,6 +83,7 @@ class Settings(BaseSettings):
     tts_fallback_endpoint: str | None = None
     media_max_bytes: int = Field(12_000_000, ge=1)
     document_max_bytes: int = Field(12_000_000, ge=1)
+    faithfulness_judge: bool = False  # second model call per answer: does every claim follow from the context?
     ocr_endpoint: str | None = None  # OpenAI-compatible/local OCR service; unset means photos are unavailable
     query_normalizer_endpoint: str | None = None
     query_normalizer_enabled: bool = False

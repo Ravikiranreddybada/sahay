@@ -105,3 +105,18 @@ the score is from seed 99.
 Median 9 s per image on a shared L4. The person checks every row before it is saved, which these numbers show is needed.
 The demo reads photos with Gemini, which is **not measured**. Run it: `python evals/photo_set.py DIR 99` (needs Pillow),
 then `python -m evals.photo_benchmark DIR` with a vision model configured.
+
+## Faithfulness judge (2026-12-11)
+`SAHAY_FAITHFULNESS_JUDGE=true` adds one model call after the rule checks pass: does every claim follow from the
+context? A flagged answer is retried, then withheld. If the judge cannot answer, the rule result stands. Off by default
+because it spends a call per answer.
+
+Calibration (`evals/faithfulness.yaml`, 30 contexts with one faithful and one subtly wrong answer; local Qwen3-8B):
+
+| Check | Wrong answers caught | Faithful answers rejected |
+|---|---|---|
+| Rule checks | 0 of 30 | not applicable (the pairs were built to pass them) |
+| Judge | 30 of 30 | 2 of 30 |
+
+The pairs were written by the author of the judge prompt and the wrong ones contradict their context plainly, so this is
+an upper bound. Not measured: its effect on golden-set answers, and Gemini as judge. Run: `python -m evals.faithfulness_eval`.
