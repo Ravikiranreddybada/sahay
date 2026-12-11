@@ -192,7 +192,7 @@ export default function Home() {
           {area === "office" && role === "viewer" && <OpsAccess onUnlocked={() => setRole("ops")} />}
           {current === "Health" && <Health user={activeUser} demo={demoAuthEnabled} />}
           {current === "WhatsApp" && <Channels user={activeUser} />}
-          {current === "Traces" && <Traces key={role} />}
+          {current === "Traces" && <Traces key={role} readOnly={role === "viewer"} />}
           {current === "Evals" && <Evals />}
           {current === "Knowledge" && <Knowledge key={role} readOnly={role === "viewer"} />}
         </>}

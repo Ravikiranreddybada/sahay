@@ -853,3 +853,5 @@ body { background: var(--bg); font-size: 15px; letter-spacing: 0; font-variant-n
 .upload-row { flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .upload-row .cell-input { width: auto; flex: 1 1 110px; min-width: 90px; }
 .upload-row .cell-input:first-child { flex-basis: 200px; }
+
+.review { border-top: 1px solid var(--line, #ddd); padding: 12px 0; }

@@ -168,6 +168,7 @@ class TraceStore:
             """CREATE TABLE IF NOT EXISTS feedback (
                 trace_id TEXT, rating INTEGER, comment TEXT, created_at REAL)"""
         )
+        self._db.execute("CREATE TABLE IF NOT EXISTS feedback_reviews (trace_id TEXT PRIMARY KEY, decision TEXT, eval_case TEXT, decided_at REAL)")
         self._db.commit()
         self.exporter: Any | None = None  # OTLPExporter when SAHAY_OTLP_ENDPOINT is set
 
@@ -236,6 +237,7 @@ class TraceStore:
         with self._lock:
             ids = [r[0] for r in self._db.execute("SELECT trace_id FROM traces WHERE user_id=?", (user_id,)).fetchall()]
             self._db.executemany("DELETE FROM feedback WHERE trace_id=?", [(i,) for i in ids])
+            self._db.executemany("DELETE FROM feedback_reviews WHERE trace_id=?", [(i,) for i in ids])
             self._db.execute("DELETE FROM traces WHERE user_id=?", (user_id,))
             self._db.commit()
         return len(ids)
@@ -244,6 +246,27 @@ class TraceStore:
         with self._lock:
             self._db.execute("INSERT INTO feedback VALUES (?,?,?,?)", (trace_id, rating, comment, time.time()))
             self._db.commit()
+
+    def unreviewed(self, limit: int = 50, *, user_ids: builtins.list[str] | None = None) -> builtins.list[dict[str, Any]]:
+        """Thumbs-down turns nobody has decided on yet, newest first."""
+        only = f"AND t.user_id IN ({','.join('?' * len(user_ids))})" if user_ids is not None else ""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT t.trace_id, t.body, MAX(f.comment), MAX(f.created_at) FROM feedback f JOIN traces t ON t.trace_id=f.trace_id "
+                f"WHERE f.rating < 0 AND f.trace_id NOT IN (SELECT trace_id FROM feedback_reviews) {only} "
+                "GROUP BY t.trace_id ORDER BY MAX(f.created_at) DESC LIMIT ?", (*(user_ids or []), limit)).fetchall()
+        return [{"trace_id": r[0], "body": json.loads(r[1]), "comment": r[2]} for r in rows]
+
+    def decide_feedback(self, trace_id: str, decision: str, eval_case: dict[str, Any] | None) -> None:
+        with self._lock:
+            self._db.execute("INSERT OR REPLACE INTO feedback_reviews VALUES (?,?,?,?)",
+                             (trace_id, decision, json.dumps(eval_case) if eval_case else None, time.time()))
+            self._db.commit()
+
+    def eval_cases(self) -> builtins.list[dict[str, Any]]:
+        with self._lock:
+            rows = self._db.execute("SELECT eval_case FROM feedback_reviews WHERE decision='approved' ORDER BY decided_at").fetchall()
+        return [json.loads(r[0]) for r in rows]
 
 
 # Bridge the synchronous local stores and the asynchronous Postgres stores.
@@ -371,3 +394,25 @@ class AsyncPostgresTraceStore:
         await self.flush()  # read your own queued writes
         async with self.pool.connection() as conn:
             await conn.execute("INSERT INTO feedback (trace_id, rating, comment) VALUES (%s,%s,%s)", (trace_id, rating, comment))
+
+    async def unreviewed(self, limit: int = 50, *, user_ids: builtins.list[str] | None = None) -> builtins.list[dict[str, Any]]:
+        await self.flush()
+        only, params = ("AND t.user_id = ANY(%s)", [user_ids]) if user_ids is not None else ("", [])
+        async with self.pool.connection() as conn:
+            cur = await conn.execute(
+                "SELECT t.trace_id, t.body, MAX(f.comment) FROM feedback f JOIN traces t ON t.trace_id=f.trace_id "
+                f"WHERE f.rating < 0 AND f.trace_id NOT IN (SELECT trace_id FROM feedback_reviews) {only} "
+                "GROUP BY t.trace_id, t.body ORDER BY MAX(f.created_at) DESC LIMIT %s", (*params, limit))
+            return [{"trace_id": r[0], "body": r[1], "comment": r[2]} for r in await cur.fetchall()]
+
+    async def decide_feedback(self, trace_id: str, decision: str, eval_case: dict[str, Any] | None) -> None:
+        async with self.pool.connection() as conn:
+            await conn.execute(
+                """INSERT INTO feedback_reviews (trace_id, decision, eval_case) VALUES (%s,%s,%s::jsonb)
+                   ON CONFLICT (trace_id) DO UPDATE SET decision=EXCLUDED.decision, eval_case=EXCLUDED.eval_case, decided_at=now()""",
+                (trace_id, decision, json.dumps(eval_case) if eval_case else None))
+
+    async def eval_cases(self) -> builtins.list[dict[str, Any]]:
+        async with self.pool.connection() as conn:
+            cur = await conn.execute("SELECT eval_case FROM feedback_reviews WHERE decision='approved' ORDER BY decided_at")
+            return [r[0] for r in await cur.fetchall()]

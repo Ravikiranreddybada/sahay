@@ -2,9 +2,10 @@
 import { useEffect, useState } from "react";
 import { Alert } from "./Icons";
 import { Waterfall } from "./Waterfall";
+import { FeedbackReview } from "./FeedbackReview";
 import { getJSON, type Trace, type TraceRow } from "@/lib/api";
 
-export function Traces() {
+export function Traces({ readOnly = false }: { readOnly?: boolean }) {
   const [rows, setRows] = useState<TraceRow[]>([]);
   const [sel, setSel] = useState<Trace | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -17,6 +18,7 @@ export function Traces() {
         <p className="sub">Every turn is a trace; every node, LLM call, tool call and retrieval is a span. Start debugging here, not in the prompt.</p>
       </div>
       {err && <div className="err" role="alert">{err}</div>}
+      <FeedbackReview readOnly={readOnly} />
       <div className="split wide">
         <section className="sheet flush">
           <table className="table dense">

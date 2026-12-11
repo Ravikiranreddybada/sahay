@@ -239,6 +239,64 @@
         "title": "FamilyIn",
         "type": "object"
       },
+      "FeedbackDecision": {
+        "properties": {
+          "decision": {
+            "enum": [
+              "approved",
+              "rejected"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "intent": {
+            "default": "",
+            "maxLength": 40,
+            "pattern": "^[a-z_]*$",
+            "title": "Intent",
+            "type": "string"
+          },
+          "message": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Message",
+            "type": "string"
+          },
+          "must_contain": {
+            "items": {
+              "maxLength": 120,
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Must Contain",
+            "type": "array"
+          },
+          "must_not_contain": {
+            "items": {
+              "maxLength": 120,
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Must Not Contain",
+            "type": "array"
+          },
+          "persona": {
+            "default": "U1001",
+            "enum": [
+              "U1001",
+              "U1002",
+              "U1003"
+            ],
+            "title": "Persona",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "FeedbackDecision",
+        "type": "object"
+      },
       "FeedbackIn": {
         "properties": {
           "comment": {
@@ -1547,6 +1605,105 @@
           }
         },
         "summary": "Feedback"
+      }
+    },
+    "/v1/feedback/cases": {
+      "get": {
+        "description": "Approved cases, for `python -m evals.feedback_drafts --pull` to add to the gate.",
+        "operationId": "feedback_cases_v1_feedback_cases_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Feedback Cases V1 Feedback Cases Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Feedback Cases"
+      }
+    },
+    "/v1/feedback/review": {
+      "get": {
+        "description": "Thumbs-down turns waiting for a decision. A demo viewer sees only their own.",
+        "operationId": "feedback_queue_v1_feedback_review_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Feedback Queue V1 Feedback Review Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Feedback Queue"
+      }
+    },
+    "/v1/feedback/review/{trace_id}": {
+      "post": {
+        "operationId": "feedback_decide_v1_feedback_review__trace_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trace_id",
+            "required": true,
+            "schema": {
+              "title": "Trace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Feedback Decide V1 Feedback Review  Trace Id  Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Feedback Decide"
       }
     },
     "/v1/handoffs": {

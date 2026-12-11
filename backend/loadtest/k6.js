@@ -18,9 +18,12 @@ function pick() {
   for (const [w, qs] of MIX) { if ((r -= w) < 0) return qs[Math.floor(Math.random() * qs.length)]; }
   return MIX[0][1][0];
 }
+// -e HOLD=60s measures one steady rate (to find capacity) instead of the full baseline-and-burst shape.
+const STEADY = __ENV.HOLD && { executor: "constant-arrival-rate", rate: RATE, timeUnit: "1s", duration: __ENV.HOLD, preAllocatedVUs: 200, maxVUs: 1000 };
 export const options = {
+  summaryTrendStats: ["med", "p(95)", "p(99)", "max"],
   scenarios: {
-    baseline: { executor: "ramping-arrival-rate", startRate: 5, timeUnit: "1s", preAllocatedVUs: 200, maxVUs: 1000,
+    baseline: STEADY || { executor: "ramping-arrival-rate", startRate: 5, timeUnit: "1s", preAllocatedVUs: 200, maxVUs: 1000,
       stages: [{ target: RATE, duration: "2m" }, { target: RATE, duration: "10m" }, { target: RATE * 3, duration: "1m" }, { target: RATE * 3, duration: "3m" }, { target: 0, duration: "1m" }] },
   },
   thresholds: { http_req_failed: ["rate<0.005"], "http_req_duration{expected_response:true}": ["p(95)<4000"] },
