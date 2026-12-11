@@ -3,6 +3,13 @@ import { resolve } from "node:path";
 import { tmpdir } from "node:os";
 
 const backend = resolve(process.cwd(), "../backend");
+// Override when something else on the machine holds the usual ports.
+const apiPort = process.env.PW_API_PORT ?? "8000";
+const webPort = process.env.PW_WEB_PORT ?? "3000";
+const api = `http://127.0.0.1:${apiPort}`;
+const web = `http://127.0.0.1:${webPort}`;
+// CI installs the backend into its own interpreter, not ../.venv.
+const python = process.env.PW_PYTHON ?? "../.venv/bin/python";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -13,7 +20,7 @@ export default defineConfig({
   workers: 1,
   reporter: "list",
   use: {
-    baseURL: "http://127.0.0.1:3000",
+    baseURL: web,
     browserName: "chromium",
     headless: true,
     screenshot: "only-on-failure",
@@ -21,9 +28,9 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: "../.venv/bin/python -m uvicorn sahay.main:app --host 127.0.0.1 --port 8000",
+      command: `${python} -m uvicorn sahay.main:app --host 127.0.0.1 --port ${apiPort}`,
       cwd: backend,
-      url: "http://127.0.0.1:8000/healthz",
+      url: `${api}/healthz`,
       reuseExistingServer: false,
       timeout: 120_000,
       env: {
@@ -39,11 +46,11 @@ export default defineConfig({
       },
     },
     {
-      command: process.env.PW_NEXT_COMMAND ?? "npm run dev -- --hostname 127.0.0.1",
-      url: "http://127.0.0.1:3000",
+      command: process.env.PW_NEXT_COMMAND ?? `npx next dev -p ${webPort} --hostname 127.0.0.1`,
+      url: web,
       reuseExistingServer: false,
       timeout: 120_000,
-      env: { ...process.env, NEXT_PUBLIC_DEMO_AUTH: "true", BACKEND_URL: "http://127.0.0.1:8000" },
+      env: { ...process.env, NEXT_PUBLIC_DEMO_AUTH: "true", BACKEND_URL: api },
     },
   ],
 });

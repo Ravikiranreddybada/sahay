@@ -24,6 +24,7 @@ test("test_fe3_emergency_path_shows_urgent_guidance", async ({ page }) => {
   await page.getByRole("textbox", { name: "Message" }).fill("My father has chest pain and can't breathe");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Emergency" })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText(/call 112/i)).toBeVisible({ timeout: 20_000 });
+  // inside the conversation: the footer under the composer always says "call 112"
+  await expect(page.locator(".entries").getByText(/call 112/i).first()).toBeVisible({ timeout: 20_000 });
   expect(consoleErrors).toEqual([]);
 });
