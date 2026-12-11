@@ -29,15 +29,23 @@ from ..channels import whatsapp as wa
 from ..config import Settings, get_settings
 from ..errors import install_error_handlers
 from ..factory import build_agent, build_channels, create_redis_client, redis_security_valid
+from ..health.extract import (
+    ExtractionUnavailable,
+    LabValue,
+    Medicine,
+    can_read_photos,
+    extract,
+)
 from ..mcp_servers import servers
 from ..obs.cost import conversation_cost
 from ..obs.logging import configure_logging, request_context, set_context, user_hash
 from ..obs.otel import to_otlp
 from ..obs.sse import SSEReplayBuffer
 from ..obs.tracing import trace_call
+from ..reliability.budget import set_budget_context
 from ..reliability.ratelimit import TokenBucket
 from ..safety.injection import rules_catalog
-from ..store import family, sandbox
+from ..store import family, sandbox, uploads
 from ..store.checkpoint import setup_checkpointer
 from ..store.demo_accounts import Account, DemoAccounts, EmailTaken
 from ..store.erasure import Context as ErasureContext
@@ -101,6 +109,9 @@ class SynthesizeIn(BaseModel):
 
 class DocumentConfirmIn(BaseModel):
     document_id: str = Field(min_length=12, max_length=64, pattern=r"^[a-f0-9]+$")
+    # the rows as the person left them after checking; absent, only the document text is kept
+    medicines: list[Medicine] | None = Field(None, max_length=30)
+    results: list[LabValue] | None = Field(None, max_length=40)
 
 
 def check_settings(s: Settings) -> None:
@@ -625,18 +636,44 @@ async def synthesize_media(body: SynthesizeIn, req: Request, p: Principal = Depe
 @app.post("/v1/health/documents/draft")
 async def document_draft(req: Request, file: UploadFile = File(...), p: Principal = Depends(auth.member)) -> dict[str, Any]:
     data = await file.read(req.app.state.settings.document_max_bytes + 1)
+    agent = _agent(req)
+    intake = agent.document_intake
     try:
-        return await asyncio.to_thread(_agent(req).document_intake.draft, p.sub, file.filename or "document.pdf", file.content_type, data)
+        kind = intake.kind_of(file.content_type, data)
+        found = None
+        if can_read_photos(agent.deps.router):
+            set_budget_context(p.sub, emergency=False)  # a read counts against the same daily limits as a chat
+            try:
+                if kind == "image":
+                    found = await extract(agent.deps.router, image=(file.content_type or "image/jpeg", data))
+                else:
+                    found = await extract(agent.deps.router, text=await asyncio.to_thread(intake.pdf_text, data))
+            except ExtractionUnavailable as exc:
+                if kind == "image":
+                    raise HTTPException(503, "The photo could not be read just now. Please try a PDF, or try later.") from exc
+        return await asyncio.to_thread(intake.draft, p.sub, file.filename or "document.pdf", file.content_type, data, found)
     except ValueError as exc:
         raise HTTPException(400 if len(data) <= req.app.state.settings.document_max_bytes else 413, str(exc)) from exc
 
 
 @app.post("/v1/health/documents/confirm")
 async def document_confirm(body: DocumentConfirmIn, req: Request, p: Principal = Depends(auth.member)) -> dict[str, Any]:
+    agent = _agent(req)
     try:
-        return await asyncio.to_thread(_agent(req).document_intake.confirm, p.sub, body.document_id)
+        out = await asyncio.to_thread(agent.document_intake.confirm, p.sub, body.document_id)
     except KeyError as exc:
         raise HTTPException(404, "Document draft not found") from exc
+    if not (body.medicines or body.results):
+        return out
+    known = await agent.deps.sql.fetch("domain", "SELECT name, city FROM users WHERE user_id=? UNION ALL "
+                                       "SELECT name, city FROM demo_accounts WHERE id=?", (p.sub, p.sub))
+    saved = await uploads.save_confirmed(agent.deps.sql, p.sub, known[0]["name"] if known else "You",
+                                         known[0]["city"] if known else "", body.document_id,
+                                         body.medicines or [], body.results or [])
+    # the same database check the chat uses, on the record as it now stands
+    check = await agent.deps.hub.call("get_medication_list", {}, user_id=p.sub, thread_id="ui-health")
+    keys = ("duplicates", "interactions", "interaction_coverage", "coverage_note", "unchecked_medicines")
+    return {**out, **saved, "safety": {k: check.result[k] for k in keys if k in check.result} if check.result else None}
 
 
 # ------------------------------------------------------------------------------- health records (member)

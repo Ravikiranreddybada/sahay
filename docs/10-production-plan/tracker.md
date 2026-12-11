@@ -114,11 +114,11 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 | E1-7 | Retention and disclaimer gate on the demo | E1 | BUILT | `render.yaml` flags; maintenance loop; gate used in browser |
 | E1-8 | `demo` mode | E1 | BUILT | no API docs or fake OTP; strong secrets required; tests, browser |
 | E2-1 | Onboarding with sample records and family | E2 | BUILT | email demo account: sample records, add parent or child; tests, browser. Child doses are a sample schedule |
-| E2-2 | Photo upload with OCR | E2 | TODO |  |
+| E2-2 | Photo upload with OCR | E2 | BUILT | done as F-1 |
 | E2-3 | Family consent screens | E2 | BUILT | view, withdraw, request with code, receipts; tests, browser (`demo-mode`, `consent-dev`). The public demo cannot send a code, so it offers view and withdraw only |
 | E2-4 | WhatsApp linking screen | E2 | BUILT | link, list, unlink; demo uses a spare simulator number; tests, browser |
 | E2-5 | Ops reply and ticket status | E2 | BUILT | ops replies, member sees status and replies under the chat; honest demo wording; tests, browser. Web only: no WhatsApp or email notification |
-| E2-6 | Server voice wired or removed | E2 | TODO |  |
+| E2-6 | Server voice wired or removed | E2 | TODO | replaced by F-8; do it there |
 | E2-7 | Warm-up and loading state | E2 | BUILT | readiness ping with a waking notice; browser test with a delayed API |
 | E3-1 | Real-model eval baseline | E3 | BUILT | local Qwen3-8B-AWQ: golden 50 %, gate failed; held-out 50 %; two safety bugs found and fixed with tests. Gemini baseline BLOCKED: needs a key in `.env` |
 | E3-2 | Stronger smart model | E3 | BLOCKED | raises spend on the owner's Gemini key: needs a yes, and a key to eval it |
@@ -139,7 +139,7 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 ## Phase F — Standout features
 | ID | Title | Batch | Status | Note |
 |---|---|---|---|---|
-| F-1 | Photos to records | F1 | TODO | |
+| F-1 | Photos to records | F1 | BUILT | rows edited then saved, medicine check runs; tests, browser. Accuracy on synthetic printed images with a local Qwen2.5-VL-7B (eval-strategy.md); Gemini accuracy not measured |
 | F-2 | MCP server for outside clients | F1 | TODO | |
 | F-3 | Red-team report | F1 | TODO | |
 | F-4 | Feedback to eval loop | F1 | TODO | |

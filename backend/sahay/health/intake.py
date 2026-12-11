@@ -10,6 +10,8 @@ from typing import Any
 
 from cryptography.fernet import Fernet
 
+from .extract import Extraction, as_text
+
 
 class DocumentIntake:
     def __init__(self, root: Path, secret: str, max_bytes: int, ocr_endpoint: str | None = None) -> None:
@@ -48,7 +50,8 @@ class DocumentIntake:
             f.unlink(missing_ok=True)
         return len(files)
 
-    def draft(self, user_id: str, filename: str, content_type: str | None, data: bytes) -> dict[str, Any]:
+    def kind_of(self, content_type: str | None, data: bytes) -> str:
+        """'pdf' or 'image', by declared type and magic bytes; anything else is refused."""
         if len(data) > self.max_bytes:
             raise ValueError("Document upload too large.")
         is_pdf = data.startswith(b"%PDF-") and content_type in {"application/pdf", "application/x-pdf", None}
@@ -56,26 +59,35 @@ class DocumentIntake:
             content_type == "image/jpeg" and data.startswith(b"\xff\xd8\xff"))
         if not is_pdf and not is_image:
             raise ValueError("Upload a PDF or a JPEG, PNG, or WebP photo.")
-        if is_image:
-            text = self._read_photo(content_type, data)
-        else:
-            try:
-                import io
+        return "image" if is_image else "pdf"
 
-                from pypdf import PdfReader
-                reader = PdfReader(io.BytesIO(data))
-                text = "\n".join((page.extract_text() or "") for page in reader.pages)[:50_000]
-            except Exception as exc:
-                raise ValueError("The PDF could not be read.") from exc
+    def pdf_text(self, data: bytes) -> str:
+        try:
+            import io
+
+            from pypdf import PdfReader
+            reader = PdfReader(io.BytesIO(data))
+            return "\n".join((page.extract_text() or "") for page in reader.pages)[:50_000]
+        except Exception as exc:
+            raise ValueError("The PDF could not be read.") from exc
+
+    def draft(self, user_id: str, filename: str, content_type: str | None, data: bytes,
+              found: Extraction | None = None) -> dict[str, Any]:
+        """`found` is what a model read from it; the picture itself is never stored."""
+        if self.kind_of(content_type, data) == "pdf":
+            text = self.pdf_text(data)
+        else:
+            text = as_text(found) if found else self._read_photo(content_type, data)
         if not text.strip():
             raise ValueError("No readable text was found in this document.")
         doc_id = hashlib.sha256(data).hexdigest()[:24]
         record = {"id": doc_id, "filename": Path(filename or "document.pdf").name, "text": text,
-                  "status": "draft", "kind": "lab_or_prescription"}
+                  "status": "draft", "kind": found.kind if found else "lab_or_prescription"}
         target = self._path(user_id, doc_id)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(self._box(user_id).encrypt(json.dumps(record).encode()))
         return {"id": doc_id, "filename": record["filename"], "text": text, "status": "draft",
+                "rows": found.model_dump() if found else None,
                 "notice": "Review this extracted draft. It is not saved to your health record until you confirm."}
 
     def confirm(self, user_id: str, doc_id: str) -> dict[str, Any]:

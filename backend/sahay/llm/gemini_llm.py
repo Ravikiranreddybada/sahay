@@ -38,7 +38,9 @@ class GeminiLLM:
             parts: list[dict[str, Any]] = []
             for block in blocks:
                 kind = block.get("type", "text")
-                if kind == "text":
+                if kind == "image":
+                    parts.append({"inlineData": {"mimeType": block["media_type"], "data": block["data"]}})
+                elif kind == "text":
                     parts.append({"text": str(block.get("text", ""))})
                 elif kind == "tool_use":
                     call_id = str(block["id"])

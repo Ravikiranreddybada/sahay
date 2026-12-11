@@ -208,7 +208,7 @@ function pdf(text: string, padding: number): Buffer {
 test("a large PDF uploads, and nothing is saved until confirmed", async ({ page }) => {
   await openApp(page);
   await page.locator("nav.nav").getByRole("tab", { name: "Health" }).click();
-  await page.getByLabel("Upload prescription or lab PDF").setInputFiles({ name: "rx.pdf", mimeType: "application/pdf", buffer: pdf("Paracetamol 650 mg twice daily", 2_000_000) });
+  await page.getByLabel("Upload prescription or lab report").setInputFiles({ name: "rx.pdf", mimeType: "application/pdf", buffer: pdf("Paracetamol 650 mg twice daily", 2_000_000) });
   await expect(page.getByText("Paracetamol 650 mg twice daily")).toBeVisible();
   await expect(page.getByRole("button", { name: "Delete account" })).toHaveCount(0);
   await page.getByRole("button", { name: "Save this reviewed document" }).click();

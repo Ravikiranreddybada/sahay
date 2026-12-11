@@ -3,8 +3,9 @@ import { useEffect, useState } from "react";
 import { Download, Erase } from "./Icons";
 import { FamilyConsent } from "./FamilyConsent";
 import { Onboarding } from "./Onboarding";
+import { Upload } from "./Upload";
 import { Stamp } from "./Stamp";
-import { delJSON, getJSON, postForm, postJSON, ReauthRequiredError } from "@/lib/api";
+import { delJSON, getJSON, postJSON, ReauthRequiredError } from "@/lib/api";
 import { getAccount, signOutLocal } from "@/lib/account";
 import { persona } from "@/lib/personas";
 
@@ -15,7 +16,6 @@ type Inter = { between: string[]; products: string[]; severity: "major" | "moder
 type Point = { date: string; value: number; unit: string; lab: string; flag: string; reported_as?: string; conversion?: string };
 type Trend = { analyte: string; unit: string; points: Point[]; reference_range: string | null; direction?: string; change?: string; steady_rise?: boolean; latest_flag: string | null; labs: string[] };
 type Err = { error: string };
-type IntakeDraft = { id: string; filename: string; text: string; status: "draft" | "confirmed"; notice?: string };
 type Coverage = "known_interaction" | "known_none" | "unknown";
 type Erasure = { threads_erased: number; traces_erased: number; complete: boolean; retry_queued: boolean; stores: { store: string; status: "erased" | "retained" | "failed" }[] };
 type Overview = {
@@ -37,7 +37,6 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
   const [confirmErase, setConfirmErase] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [reauth, setReauth] = useState(false);
-  const [intake, setIntake] = useState<IntakeDraft | null>(null);
   const [consentChanges, setConsentChanges] = useState(0);
 
   useEffect(() => {
@@ -97,18 +96,6 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
       else setErr(e instanceof Error ? e.message : String(e));
       setConfirmDelete(false);
     }
-  }
-  async function uploadDocument(file: File | undefined) {
-    if (!file) return;
-    setErr(null); setIntake(null);
-    if (file.size > 4_000_000) { setErr("That file is too large. Please upload a PDF under 4 MB."); return; }
-    try { const form = new FormData(); form.set("file", file); setIntake(await postForm<IntakeDraft>("v1/health/documents/draft", form, user)); }
-    catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
-  }
-  async function confirmDocument() {
-    if (!intake) return;
-    try { setIntake(await postJSON<IntakeDraft>("v1/health/documents/confirm", { document_id: intake.id }, user)); }
-    catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
   }
 
   const meds = data && !isErr(data.medications) ? data.medications : null;
@@ -178,12 +165,7 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
         {rights && <p className="notice" role="status">{rights}</p>}
         {reauth && <p className="notice" role="alert">Please <a href="/auth/login?reauth=1">sign in again</a> to confirm it is you, then try again.</p>}
         {err && <div className="err" role="alert">{err}</div>}
-        <section className="block">
-          <h3 className="section-head">Add a prescription or lab PDF</h3>
-          <p className="muted small">We read it, show you a draft, and save nothing until you confirm.</p>
-          <label className="btn file-pick"><input className="sr-only" aria-label="Upload prescription or lab PDF" type="file" accept="application/pdf" onChange={(e) => uploadDocument(e.target.files?.[0])} />Choose a PDF</label>
-          {intake && <div className="notice"><p><b>{intake.filename}</b> · {intake.status}</p><pre className="small">{intake.text}</pre>{intake.status === "draft" ? <button className="btn" onClick={confirmDocument}>Save this reviewed document</button> : <p>Saved after your confirmation.</p>}</div>}
-        </section>
+        <Upload key={user} user={user} onSaved={() => setConsentChanges((n) => n + 1)} />
         {demo && /^M\d{6}$/.test(user) && <Onboarding user={user} empty={!members.some((m) => m.relation !== "self")} onChange={() => { setErr(null); setConsentChanges((n) => n + 1); }} />}
         {!data && !err && <p className="muted loading">Opening records…</p>}
         {blocked && (

@@ -91,3 +91,17 @@ One run each on an L4 GPU with vLLM, thinking off, same model for the fast and s
 
 Run it again: serve a model with an OpenAI-compatible API, then set `SAHAY_LLM_PROVIDER=vllm`,
 `SAHAY_LOCAL_LLM_ENDPOINT`, `SAHAY_LOCAL_LLM_MODEL` and `python -m evals.run_evals`.
+
+## Reading photos into records (2026-12-11, local Qwen2.5-VL-7B-AWQ)
+24 synthetic images per set (16 prescriptions, 8 lab reports): printed English, tilted up to 4 degrees, blurred and noisy.
+**No handwriting, no real documents**, so read these as an upper bound. Seed 11 was looked at while writing the prompt;
+the score is from seed 99.
+
+| Part | Rows found | Extra rows | Fields right | Values filled in that were not on the page |
+|---|---|---|---|---|
+| Lab reports | 29 of 29 | 0 | 139 of 142 | 0 |
+| Prescriptions | 55 of 59 | 4 | 37 of 46 | 4 |
+
+Median 9 s per image on a shared L4. The person checks every row before it is saved, which these numbers show is needed.
+The demo reads photos with Gemini, which is **not measured**. Run it: `python evals/photo_set.py DIR 99` (needs Pillow),
+then `python -m evals.photo_benchmark DIR` with a vision model configured.

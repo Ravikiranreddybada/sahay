@@ -33,6 +33,15 @@ class BudgetExceeded(Exception):
     """The user has reached the configured daily LLM allowance."""
 
 
+IMAGE_CHARS = 6000  # about 1,500 tokens: a picture is not billed by the length of its base64
+
+
+def _content_chars(content: Any) -> int:
+    if not isinstance(content, list):
+        return len(str(content))
+    return sum(IMAGE_CHARS if b.get("type") == "image" else len(str(b)) for b in content)
+
+
 class ModelRouter:
     def __init__(self, settings: Settings, provider: LLM | None = None, degradation: DegradationController | None = None,
                  budget: UserBudget | None = None, local_provider: LLM | None = None) -> None:
@@ -136,7 +145,7 @@ class ModelRouter:
             chain.insert(0, (self.s.local_llm_model, self.local_provider))
         budget_user, emergency = current_budget_context()
         reservation: Reservation | None = None
-        input_estimate = max(1, (len(system) + sum(len(str(m.get("content", ""))) for m in messages)) // 4)
+        input_estimate = max(1, (len(system) + sum(_content_chars(m.get("content", "")) for m in messages)) // 4)
         estimate_tokens = input_estimate + max_tokens
         estimate_cost = cost_usd(primary, input_estimate, max_tokens)
         if budget_user and self.provider.name != "offline":
