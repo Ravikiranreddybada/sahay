@@ -124,3 +124,12 @@ In-app only. The person chooses the times; the medicine must be on the current l
 ## Memory across chats
 `GET /v1/me/memory`, `POST /v1/me/memory` `{text}` (3 to 200 characters, 10 notes), `DELETE /v1/me/memory/{id}`; member only.
 A note that reads as an emergency or as an instruction to change the assistant's rules is refused; personal numbers are masked.
+
+## Voice
+`GET /v1/media/voice` says whether a speech service is configured (`SAHAY_STT_ENDPOINT`). With one, the chat records and
+`POST /v1/media/transcriptions` (`file`, `language` as two letters, rate limited, about 4 MB) returns `{text, language}`; the
+person reads it and presses send. Without one, the browser's own recognition is used. Replies are read aloud by the device's
+voices; `/v1/media/synthesize` has no screen. A service to run: `backend/scripts/stt_server.py` (faster-whisper).
+
+Checked on 2026-12-11 with Whisper `small` on CPU and synthetic speech: the English question came back word for word; in the
+Hindi one the word "order" was wrong. No real speaker or Indian accent was tested.

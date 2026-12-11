@@ -6,7 +6,8 @@ import { Disclaimer } from "./Disclaimer";
 import { CareMark, Check, Cross, Menu, Mic, More, Panel, PicCalendar, PicCapsule, PicParcel, PicShield, Plane, Plus, Stop, ThumbDown, ThumbUp } from "./Icons";
 import { Stamp } from "./Stamp";
 import { Waterfall } from "./Waterfall";
-import { getJSON, postJSON, streamChat, streamConfirm, type Trace, type TurnResult } from "@/lib/api";
+import { getJSON, postJSON, streamChat, streamConfirm, postForm, type Trace, type TurnResult } from "@/lib/api";
+import { record, speak, type Recording } from "@/lib/voice";
 import { initials as initialsOf, persona } from "@/lib/personas";
 import { canConfirm } from "@/lib/confirm";
 import { scorecardSummary } from "@/lib/scorecard";
@@ -142,12 +143,41 @@ export function Chat({ user, demo, copy, onMenu }: { user: string; demo: boolean
   const [lang, setLang] = useState<"en-IN" | "hi-IN">("en-IN");
   const [canSpeak, setCanSpeak] = useState(false);
   const [rated, setRated] = useState<Record<string, number>>({});
-  useEffect(() => { setCanSpeak(!!speechCtor()); }, []);
+  const [serverVoice, setServerVoice] = useState(false);
+  const [canRead, setCanRead] = useState(false);
+  const recording = useRef<Recording | null>(null);
+  useEffect(() => { setCanSpeak(!!speechCtor()); setCanRead("speechSynthesis" in window); }, []);
+  useEffect(() => {
+    getJSON<{ server: boolean }>("v1/media/voice", user)
+      .then((v) => { setServerVoice(v.server && "MediaRecorder" in window); if (v.server && "MediaRecorder" in window) setCanSpeak(true); })
+      .catch(() => setServerVoice(false));
+  }, [user]);
 
   // A new member gets a fresh sheet.
   useEffect(() => { setThread(newThread()); setMsgs([]); setFocus(null); setError(null); setGroup(0); }, [user]);
 
+  /** The server writes down the recording; the person reads it and presses send. */
+  async function toggleServerMic() {
+    if (listening) { recording.current?.stop(); return; }
+    setError(null);
+    try {
+      recording.current = await record((audio) => {
+        setListening(false);
+        const form = new FormData();
+        form.append("file", audio, "speech.webm");
+        form.append("language", lang.slice(0, 2));
+        postForm<{ text: string }>("v1/media/transcriptions", form, user)
+          .then((r) => setInput(r.text))
+          .catch((e) => setError(String(e.message)));
+      });
+      setListening(true);
+    } catch {
+      setError("The microphone could not be used. Check the browser's permission.");
+    }
+  }
+
   function toggleMic() {
+    if (serverVoice) { void toggleServerMic(); return; }
     const Ctor = speechCtor();
     if (!Ctor) return;
     if (listening) { rec.current?.stop(); return; }
@@ -350,6 +380,7 @@ export function Chat({ user, demo, copy, onMenu }: { user: string; demo: boolean
                       {m.result.degraded && <span className="warn">Basic mode, short answer</span>}
                     </span>
                     <span className="rate">
+                      {canRead && <button className="btn ghost" onClick={(e) => { e.stopPropagation(); speak(m.result.answer ?? ""); }}>Read aloud</button>}
                       <button className="icon-btn" aria-pressed={rated[m.result.trace_id] === 1} onClick={(e) => { e.stopPropagation(); rate(m.result.trace_id, 1); }} aria-label="Helpful"><ThumbUp size={16} /></button>
                       <button className="icon-btn" aria-pressed={rated[m.result.trace_id] === -1} onClick={(e) => { e.stopPropagation(); rate(m.result.trace_id, -1); }} aria-label="Not helpful"><ThumbDown size={16} /></button>
                     </span>
