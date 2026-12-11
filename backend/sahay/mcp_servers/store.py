@@ -74,6 +74,13 @@ CREATE TABLE IF NOT EXISTS whatsapp_confirm_nonces (user_id TEXT NOT NULL, threa
 -- demo email accounts (migration 021)
 CREATE TABLE IF NOT EXISTS demo_accounts (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, city TEXT NOT NULL DEFAULT '', salt TEXT NOT NULL, pw_hash TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS revoked_sessions (jti TEXT PRIMARY KEY, expires_at REAL NOT NULL);
+--- outside MCP clients (migration 025)
+CREATE TABLE IF NOT EXISTS mcp_clients (client_id TEXT PRIMARY KEY, info TEXT NOT NULL, created_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS mcp_requests (request_id TEXT PRIMARY KEY, client_id TEXT NOT NULL, params TEXT NOT NULL, expires_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS mcp_codes (code_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, data TEXT NOT NULL, expires_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS mcp_tokens (token_hash TEXT PRIMARY KEY, kind TEXT NOT NULL, grant_id TEXT NOT NULL, client_id TEXT NOT NULL, user_id TEXT NOT NULL, scopes TEXT NOT NULL, created_at REAL NOT NULL, expires_at REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS mcp_tokens_user_idx ON mcp_tokens (user_id);
+CREATE INDEX IF NOT EXISTS mcp_tokens_grant_idx ON mcp_tokens (grant_id);
 -- per-visitor demo copies and model-call quotas (migration 023)
 CREATE TABLE IF NOT EXISTS demo_sandboxes (user_id TEXT PRIMARY KEY, persona TEXT NOT NULL, visitor TEXT NOT NULL, created_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS llm_usage (day TEXT NOT NULL, subject TEXT NOT NULL, calls INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, subject));

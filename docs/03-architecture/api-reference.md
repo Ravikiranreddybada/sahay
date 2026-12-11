@@ -90,3 +90,16 @@ Routes that need no sign-in are limited per client address (`SAHAY_IP_RATE_LIMIT
 
 ## Interaction coverage
 Medicine tool results carry `interaction_coverage`. `coverage_note` and `unchecked_medicines` appear when part of the check is unknown. A pair the source does not list is **unknown**, never "no interaction".
+
+## Outside MCP clients (read-only)
+On when `SAHAY_MCP_PUBLIC_URL` is set; `SAHAY_WEB_PUBLIC_URL` is where the person approves.
+
+| Path | Auth | Returns |
+|---|---|---|
+| `/.well-known/oauth-protected-resource/mcp-gateway`, `/.well-known/oauth-authorization-server` | none | discovery |
+| `/register`, `/authorize`, `/token`, `/revoke` | OAuth 2.1, PKCE (S256), rate limited by address | dynamic registration and tokens (1 h access, 30 d refresh, rotated) |
+| `/mcp-gateway` | bearer access token | MCP over Streamable HTTP: the read tools the token's scopes allow |
+| `GET /v1/me/connections`, `DELETE /v1/me/connections/{id}` | member | apps connected to this account; remove one |
+| `GET`, `POST /v1/me/connections/requests/{id}` | member | what is being asked; `{approve}` returns the redirect |
+
+Scopes: `orders:read`, `care_services:read`, `claims:read`, `care_journeys:read`, `health_records:read`.

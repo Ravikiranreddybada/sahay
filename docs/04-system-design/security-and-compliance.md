@@ -29,3 +29,10 @@ made-up documents only. The picture is not stored; the draft text and rows are e
 patient documents: a provider contract that rules out training and retention, and explicit consent.
 A turn's trace keeps the redacted question and, so a thumbs-down can be reviewed, the first 800 redacted characters of the answer.
 Both are erased with the account.
+
+## Outside apps (MCP gateway)
+- Read tools only. The account comes from the token; no tool takes a user id. The internal MCP servers stay unexposed.
+- A signed-in member approves each app and can remove it in Health → Connected apps. Account erasure removes it too.
+- Codes and tokens are stored hashed. Calls are rate limited per account and written to the access audit.
+- Registration is open, as the protocol expects, so **an app's name is whatever it claims**; the approval screen says so.
+- What an app reads leaves Sahay's control: the outside assistant's own privacy terms apply to it.

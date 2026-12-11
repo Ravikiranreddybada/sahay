@@ -140,8 +140,8 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 | ID | Title | Batch | Status | Note |
 |---|---|---|---|---|
 | F-1 | Photos to records | F1 | BUILT | rows edited then saved, medicine check runs; tests, browser. Accuracy on synthetic printed images with a local Qwen2.5-VL-7B (eval-strategy.md); Gemini accuracy not measured |
-| F-2 | MCP server for outside clients | F1 | TODO | |
-| F-3 | Red-team report | F1 | TODO | |
+| F-2 | MCP server for outside clients | F1 | BUILT | read-only, OAuth 2.1 + PKCE, scopes, revoke screen; tests, browser, MCP SDK client. Not yet tried from Claude Desktop (needs the owner's machine) |
+| F-3 | Red-team report | F1 | BUILT | 40 attacks, red-team.md: rules only 40/40, local Qwen3-8B 35/40, misses listed; harness tests. Gemini not attacked (BLOCKED: needs a key) |
 | F-4 | Feedback to eval loop | F1 | BUILT | review queue, approve to `evals/feedback_cases.yaml` via `--pull`; tests, browser. No case from real feedback yet |
 | F-5 | Demo video and diagram | F1 | TODO | |
 | F-6 | Medicine reminders | F2 | TODO | |

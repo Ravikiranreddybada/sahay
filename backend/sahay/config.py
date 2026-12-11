@@ -154,6 +154,8 @@ class Settings(BaseSettings):
     llm_daily_call_limit: int = Field(0, ge=0)
     llm_daily_call_limit_per_user: int = Field(0, ge=0)
     ops_key: str | None = None  # optional static key for ops endpoints (CI, dashboards)
+    mcp_public_url: str | None = None  # public base URL of this API; set to offer MCP to outside clients
+    web_public_url: str = "http://127.0.0.1:3000"  # where a person approves such a connection
     # Production identities are issued and verified by an OIDC provider.  The API accepts
     # only access tokens for this issuer/audience; it never exchanges a browser identity
     # for an application-signed token.
