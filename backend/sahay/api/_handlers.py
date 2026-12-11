@@ -93,8 +93,10 @@ class DocumentConfirmIn(BaseModel):
 
 def check_settings(s: Settings) -> None:
     if s.env == "demo":
-        if not s.dev_login or not s.database_url:
-            raise RuntimeError("demo requires database-backed public demo login")
+        if not s.dev_login:
+            raise RuntimeError("demo requires the public demo login (SAHAY_DEV_LOGIN=true)")
+        if not s.database_url:
+            log.warning("demo is running on SQLite: accounts, records and logouts are lost when the disk is reset")
         if s.auth_secret == Settings.model_fields["auth_secret"].default or len(s.auth_secret) < 32:
             raise RuntimeError("SAHAY_AUTH_SECRET must be set to a strong secret in demo")
         if s.ops_key and len(s.ops_key) < 24:
