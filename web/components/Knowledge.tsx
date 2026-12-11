@@ -7,7 +7,7 @@ type Doc = { doc_id: string; title: string; version: string; review_by: string |
 type KB = { kb_version: string; embedder: string; files: string[]; indexed_docs: Doc[]; scheduled?: string[] };
 type Ticket = { ticket_id: string; user_id: string; priority: string; reason: string; status: string; created_at: number; packet: Record<string, unknown> };
 
-export function Knowledge() {
+export function Knowledge({ readOnly = false }: { readOnly?: boolean }) {
   const [kb, setKb] = useState<KB | null>(null);
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
@@ -49,7 +49,7 @@ export function Knowledge() {
             <h3 className="label">Knowledge base</h3>
             <span className="mono muted">kb {kb.kb_version} · {kb.embedder} · {kb.files.length} files → {kb.indexed_docs.length} indexed</span>
             <span className="spacer" />
-            <button className="btn ghost" onClick={reindex} disabled={busy}><Refresh size={16} />{busy ? "Re-indexing…" : "Re-index"}</button>
+            {!readOnly && <button className="btn ghost" onClick={reindex} disabled={busy}><Refresh size={16} />{busy ? "Re-indexing…" : "Re-index"}</button>}
           </div>
           <table className="table dense">
             <thead><tr><th>Document</th><th>Version</th><th>Review by</th><th>Status</th><th className="num">Chunks</th><th>Sections</th></tr></thead>
@@ -82,7 +82,7 @@ export function Knowledge() {
                 <td>{t.reason}</td>
                 <td className="mono">{t.user_id}</td>
                 <td><details><summary className="mono">{JSON.stringify(t.packet).slice(0, 90)}…</summary><pre className="attrs">{JSON.stringify(t.packet, null, 2)}</pre></details></td>
-                <td>{t.status === "open" ? <button className="btn ghost" onClick={() => resolve(t.ticket_id)}>Resolve</button> : <span className="muted">resolved</span>}</td>
+                <td>{t.status === "open" && !readOnly ? <button className="btn ghost" onClick={() => resolve(t.ticket_id)}>Resolve</button> : <span className="muted">{t.status}</span>}</td>
               </tr>
             ))}
             {!tickets.length && <tr><td colSpan={6} className="muted">No handoffs yet.</td></tr>}

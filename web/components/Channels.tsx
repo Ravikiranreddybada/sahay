@@ -6,12 +6,6 @@ import { getJSON, postJSON } from "@/lib/api";
 type Out = { id: string; channel: string; recipient: string; user_id: string | null; kind: string; body: string; status: string; error: string | null; created_at: number };
 type Due = { user_id: string; channel: string; child: string; vaccine: string; due_date: string; days: number; offset: number };
 
-const PHONES = [
-  { phone: "919800000001", who: "Ananya (U1001)" },
-  { phone: "919800000002", who: "Rahul (U1002)" },
-  { phone: "919800000003", who: "Fatima (U1003)" },
-  { phone: "911111111111", who: "Unlinked number" },
-];
 const QUICK = ["Where is my order ORD-1042?", "Cancel order ORD-1043", "NO", "Remind me about Aarav's vaccines on WhatsApp", "Seene mein dard ho raha hai"];
 /** A write is confirmed only with the fresh code printed in that prompt. */
 const confirmReply = (body: string) => {
@@ -21,7 +15,8 @@ const confirmReply = (body: string) => {
 const time = (s: number) => new Date(s * 1000).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
 
 export function Channels() {
-  const [phone, setPhone] = useState(PHONES[0].phone);
+  const [phones, setPhones] = useState<{ phone: string; who: string }[]>([]);
+  const [phone, setPhone] = useState("");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [outbox, setOutbox] = useState<Out[]>([]);
@@ -34,10 +29,14 @@ export function Channels() {
     getJSON<Out[]>("v1/channels/outbox?limit=60").then((o) => { setOutbox(o); setErr(null); }).catch((e) => setErr(String(e.message)));
     getJSON<Due[]>("v1/reminders/due").then(setDue).catch(() => undefined);
   };
-  useEffect(load, []);
+  useEffect(() => {
+    getJSON<{ phone: string; who: string }[]>("v1/channels/whatsapp/numbers")
+      .then((list) => { setPhones(list); setPhone(list[0]?.phone ?? ""); load(); })
+      .catch((e) => setErr(String(e.message)));
+  }, []);
 
   async function send(t: string) {
-    if (!t.trim() || busy) return;
+    if (!t.trim() || busy || !phone) return;
     setBusy(true);
     setMsg(null);
     try {
@@ -58,6 +57,8 @@ export function Channels() {
       const r = await postJSON<{ messages: number; doses: number; date: string }>("v1/reminders/run", {});
       setMsg(`Reminders for ${r.date}: ${r.messages} ${r.messages === 1 ? "message" : "messages"} covering ${r.doses} ${r.doses === 1 ? "dose" : "doses"}. Running it again sends nothing new, because each reminder goes out once.`);
       load();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
@@ -84,7 +85,7 @@ export function Channels() {
             <h3 className="label">Simulator</h3>
             <span className="spacer" />
             <select value={phone} onChange={(e) => setPhone(e.target.value)} className="select" aria-label="From number">
-              {PHONES.map((p) => <option key={p.phone} value={p.phone}>+{p.phone} · {p.who}</option>)}
+              {phones.map((p) => <option key={p.phone} value={p.phone}>+{p.phone} · {p.who}</option>)}
             </select>
           </div>
           <div className="wa-thread" aria-live="polite">

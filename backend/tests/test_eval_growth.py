@@ -36,3 +36,22 @@ def test_m6_slice_report_includes_per_language_emergency_recall() -> None:
         {"emergency-en": {"language": "en", "expect": {"emergency": True}}},
     )
     assert result == {"en": 1.0}
+
+
+def test_phase_e_emergency_report_lists_misses_and_false_alarms_by_language() -> None:
+    from evals.emergency_report import report
+
+    rows = report([
+        {"id": "miss", "language": "te", "text": "hello", "emergency": True},
+        {"id": "alarm", "language": "te", "text": "chest pain", "emergency": False},
+    ])
+    assert rows["te"]["missed"] == ["miss"] and rows["te"]["false_alarms"] == ["alarm"]
+
+
+def test_phase_e_emergency_dev_set_has_no_misses_or_false_alarms() -> None:
+    import yaml
+
+    from evals.emergency_report import CASES, report
+
+    rows = report(yaml.safe_load(CASES.read_text())["cases"])
+    assert not any(row["missed"] or row["false_alarms"] for row in rows.values()), rows

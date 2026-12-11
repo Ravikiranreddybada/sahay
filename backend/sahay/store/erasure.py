@@ -11,6 +11,7 @@ records, consent receipts, emergency tickets, disclaimer acceptances) are report
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from dataclasses import asdict, dataclass
@@ -304,6 +305,19 @@ class Disclaimers(UserStore):
                            (ctx.user_id,))
 
 
+class UploadedDocuments(UserStore):
+    """Encrypted upload drafts and confirmed documents."""
+
+    name = "uploaded_documents"
+
+    async def erase(self, ctx: Context) -> StoreReport:
+        count = await asyncio.to_thread(ctx.agent.document_intake.erase, ctx.user_id)
+        return StoreReport(self.name, "erased", count)
+
+    async def export(self, ctx: Context) -> Any:
+        return await asyncio.to_thread(ctx.agent.document_intake.export, ctx.user_id)
+
+
 class DomainRecords(UserStore):
     """The account's own records. Family members' records belong to them."""
 
@@ -340,7 +354,7 @@ class DomainRecords(UserStore):
 # the links that are still present.
 REGISTRY: tuple[UserStore, ...] = (
     Conversations(), Traces(), Handoffs(), OutboundMessages(), InboundMessages(), WriteReplays(), ReminderHistory(),
-    WhatsAppState(), AccessAudit(), ConsentRecords(), Disclaimers(), DomainRecords(),
+    WhatsAppState(), AccessAudit(), ConsentRecords(), Disclaimers(), UploadedDocuments(), DomainRecords(),
 )
 
 

@@ -19,6 +19,8 @@ renumbered or reused.
 | `019` | WhatsApp ownership and confirmation codes |
 | `020` | erasure bookkeeping |
 | `021` | demo email accounts (public demo sign-up) |
+| `022` | durable session revocations when Redis is unavailable |
+| `023` | per-visitor demo copies, daily model-call counts, per-account record-number keys |
 
 `013` and `014` were reserved before `015` and `016` shipped. The runner applies every file
 that has not been applied yet, so a database already at `016` picks them up.

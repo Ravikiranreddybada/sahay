@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Download, Erase } from "./Icons";
 import { Stamp } from "./Stamp";
 import { delJSON, getJSON, postForm, postJSON, ReauthRequiredError } from "@/lib/api";
+import { getAccount, signOutLocal } from "@/lib/account";
 import { persona } from "@/lib/personas";
 
 type Member = { member: string; relation: string; consent?: "active" | "expired" | "none"; consent_scopes?: string[]; consent_expires?: string };
@@ -32,6 +33,7 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
   const [err, setErr] = useState<string | null>(null);
   const [rights, setRights] = useState<string | null>(null);
   const [confirmErase, setConfirmErase] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [reauth, setReauth] = useState(false);
   const [intake, setIntake] = useState<IntakeDraft | null>(null);
 
@@ -40,6 +42,7 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
     setRights(null);
     setErr(null);
     setConfirmErase(false);
+    setConfirmDelete(false);
     setReauth(false);
     getJSON<{ members: Member[] }>("v1/health/members", user).then((r) => setMembers(r.members)).catch((e) => setErr(String(e.message)));
   }, [user]);
@@ -76,9 +79,23 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
       setConfirmErase(false);
     }
   }
+  async function deleteAccount() {
+    setErr(null);
+    setReauth(false);
+    try {
+      await delJSON("v1/me/account", user);
+      signOutLocal();
+      window.location.assign("/?account=deleted");
+    } catch (e) {
+      if (e instanceof ReauthRequiredError) setReauth(true);
+      else setErr(e instanceof Error ? e.message : String(e));
+      setConfirmDelete(false);
+    }
+  }
   async function uploadDocument(file: File | undefined) {
     if (!file) return;
     setErr(null); setIntake(null);
+    if (file.size > 4_000_000) { setErr("That file is too large. Please upload a PDF under 4 MB."); return; }
     try { const form = new FormData(); form.set("file", file); setIntake(await postForm<IntakeDraft>("v1/health/documents/draft", form, user)); }
     catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
   }
@@ -94,6 +111,7 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
   const blocked = data && isErr(data.medications) ? data.medications.error : null;
   const sel = members.find((m) => (m.relation === "self" ? "self" : m.relation) === member);
   const me = demo ? persona(user) : null;
+  const isAccount = demo && getAccount()?.sub === user;
   // The one big number: the latest value that is out of range, else the one rising on every report.
   const lead = labs?.trends.find((t) => t.latest_flag && t.latest_flag !== "in_range") ?? labs?.trends.find((t) => t.steady_rise);
   const leadPt = lead?.points.at(-1);
@@ -115,6 +133,12 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
                 <button className="btn ghost" onClick={() => setConfirmErase(false)}>Keep it</button>
               </span>
             ) : <button className="btn ghost" onClick={() => setConfirmErase(true)}><Erase size={16} />Erase chat history</button>}
+            {isAccount && (confirmDelete ? (
+              <span className="row">
+                <button className="btn danger" onClick={deleteAccount}>Delete my account for good</button>
+                <button className="btn ghost" onClick={() => setConfirmDelete(false)}>Keep it</button>
+              </span>
+            ) : <button className="btn ghost" onClick={() => setConfirmDelete(true)}>Delete account</button>)}
           </div>
         </header>
 
@@ -146,7 +170,7 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
         </dl>
 
         {rights && <p className="notice" role="status">{rights}</p>}
-        {reauth && <p className="notice" role="alert">Please <a href="/auth/login?reauth=1">sign in again</a> to confirm it is you, then erase your history.</p>}
+        {reauth && <p className="notice" role="alert">Please <a href="/auth/login?reauth=1">sign in again</a> to confirm it is you, then try again.</p>}
         {err && <div className="err" role="alert">{err}</div>}
         <section className="block">
           <h3 className="section-head">Add a prescription or lab PDF</h3>

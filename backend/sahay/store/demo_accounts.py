@@ -71,3 +71,7 @@ class DemoAccounts:
         if not hmac.compare_digest(got.hex(), row["pw_hash"]):
             return None
         return Account(row["id"], row["email"], row["name"], row["city"])
+
+    async def delete(self, account_id: str) -> bool:
+        """Remove the credential record after the cross-store erasure workflow succeeds."""
+        return bool(await self.sql.execute("domain", "DELETE FROM demo_accounts WHERE id=?", (account_id,)))

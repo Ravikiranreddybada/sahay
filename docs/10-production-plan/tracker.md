@@ -1,18 +1,22 @@
 # Tracker
 
 Rules: [agent-protocol.md](agent-protocol.md). `TODO` -> `BUILT` (written and wired, **not** a test or approval claim), or `SKIPPED` with a reason.
+Phases E and F are stricter (owner rule, 2026-12-11): `BUILT` there means wired in, a passing test, and used in a real
+browser if a user can see it. `BLOCKED` names the key, account or person needed.
 `DEFERRED` rows block nothing ([deferred.md](deferred.md)). History up to 2026-11-28: [archive/tracker-2026-11-28.md](archive/tracker-2026-11-28.md).
 
-## Summary (2026-11-29)
-| Group | TODO | BUILT | DEFERRED |
-|---|---:|---:|---:|
-| A Core | 0 | 20 | 0 |
-| B Models | 0 | 13 | 0 |
-| C Platform | 0 | 11 | 0 |
-| D Features | 0 | 8 | 0 |
-| Already built | 0 | 78 | 0 |
-| No build work | 0 | 0 | 8 |
-| **Total work items** | **0** | **130** | **8** |
+## Summary (2026-12-11)
+| Group | TODO | BUILT | BLOCKED | DEFERRED |
+|---|---:|---:|---:|---:|
+| A Core | 0 | 20 | 0 | 0 |
+| B Models | 0 | 13 | 0 | 0 |
+| C Platform | 0 | 11 | 0 | 0 |
+| D Features | 0 | 8 | 0 | 0 |
+| Already built | 0 | 78 | 0 | 0 |
+| No build work | 0 | 0 | 0 | 8 |
+| E Next level | 23 | 9 | 2 | 0 |
+| F Standout | 14 | 0 | 0 | 0 |
+| **Total work items** | **37** | **139** | **2** | **8** |
 
 Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 
@@ -84,6 +88,62 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 | SDE-8 | Cost per conversation | D2 | BUILT | trace token/price/cache-hit cost endpoint |
 | SDE-12 | README for interviewers | D3 | BUILT | interviewer walkthrough and run guide |
 | SDE-13 | DSA explanations | D3 | BUILT | RRF, BM25, Luhn/Verhoeff and bounded-loop notes |
+
+## Phase E — Next level
+| ID | Title | Batch | Status | Note |
+|---|---|---|---|---|
+| E0-1 | Wider deterministic emergency triage and raise-only model check | E0 | BUILT | `test_phase_e_safety.py`, browser. Model check covered with a stub only; no key here |
+| E0-2 | History and paperwork false alarms | E0 | BUILT | only the literal heart attack / stroke match is excused, never when a present symptom word appears |
+| E0-3 | Held-out emergency set written separately | E0 | TODO | `evals/emergency_dev.yaml` is a development set: 28/28, but rules were edited with it in view (first rules: 6/28). Clinician review BLOCKED: needs a clinician |
+| E0-4 | Telugu, Tamil and other scripts | E0 | BUILT | Telugu/Tamil red flags; other scripts get a 112 notice; tests, browser |
+| E1-1 | Operations access on the public demo | E1 | BUILT | read-only `viewer`, own activity only; `SAHAY_OPS_KEY` unlocks; tests, browser |
+| E1-2 | Private copy of the demo data per visitor | E1 | BUILT | migration 023; tests, browser |
+| E1-3 | Logout and deletion revoke sessions | E1 | BUILT | migration 022; fails closed; tests |
+| E1-4 | Delete account | E1 | BUILT | kept if erasure is incomplete; uploads covered; tests, browser |
+| E1-5 | Email verification and password reset | E1 | BLOCKED | needs a mail provider API key and a verified sender address |
+| E1-6 | Cost-abuse limits | E1 | BLOCKED | daily call cap and per-visitor quota BUILT (tests). Bot check on sign-up needs Cloudflare Turnstile site and secret keys |
+| E1-7 | Retention and disclaimer gate on the demo | E1 | BUILT | `render.yaml` flags; maintenance loop; gate used in browser |
+| E1-8 | `demo` mode | E1 | BUILT | no API docs or fake OTP; strong secrets required; tests, browser |
+| E2-1 | Onboarding with sample records and family | E2 | TODO |  |
+| E2-2 | Photo upload with OCR | E2 | TODO |  |
+| E2-3 | Family consent screens | E2 | TODO |  |
+| E2-4 | WhatsApp linking screen | E2 | TODO |  |
+| E2-5 | Ops reply and ticket status | E2 | TODO |  |
+| E2-6 | Server voice wired or removed | E2 | TODO |  |
+| E2-7 | Warm-up and loading state | E2 | TODO |  |
+| E3-1 | Real-model eval baseline | E3 | TODO |  |
+| E3-2 | Stronger smart model | E3 | TODO |  |
+| E3-3 | Neural retrieval, larger KB, retrieval benchmark | E3 | TODO |  |
+| E3-4 | Faithfulness judge | E3 | TODO |  |
+| E3-5 | Larger medicine data | E3 | TODO |  |
+| E3-6 | Supervisor and specialist agents | E3 | TODO |  |
+| E4-1 | Load test | E4 | TODO |  |
+| E4-2 | Measured cost per conversation | E4 | TODO |  |
+| E4-3 | Web unit and browser tests in CI | E4 | TODO |  |
+| E4-4 | Nightly CI without a key | E4 | TODO |  |
+| E4-5 | Redis on the demo | E4 | TODO |  |
+| E4-6 | Error tracking and uptime | E4 | TODO |  |
+| E4-7 | CD and Terraform apply | E4 | TODO |  |
+| E4-8 | WhatsApp real number and dedupe | E4 | TODO |  |
+| E4-9 | Split `_handlers.py` and `graph.py` | E4 | TODO |  |
+
+## Phase F — Standout features
+| ID | Title | Batch | Status | Note |
+|---|---|---|---|---|
+| F-1 | Photos to records | F1 | TODO | |
+| F-2 | MCP server for outside clients | F1 | TODO | |
+| F-3 | Red-team report | F1 | TODO | |
+| F-4 | Feedback to eval loop | F1 | TODO | |
+| F-5 | Demo video and diagram | F1 | TODO | |
+| F-6 | Medicine reminders | F2 | TODO | |
+| F-7 | Memory across chats | F2 | TODO | |
+| F-8 | Voice in Indian languages | F2 | TODO | |
+| F-9 | Installable app | F2 | TODO | |
+| F-10 | Shareable doctor brief | F2 | TODO | |
+| F-11 | Public metrics page | F3 | TODO | |
+| F-12 | Model comparison | F3 | TODO | |
+| F-13 | Outside testers | F3 | TODO | |
+| F-14 | FHIR and ABDM (optional) | F4 | TODO | |
 
 ## Already built
 Areas: [phase-built.md](phase-built.md).

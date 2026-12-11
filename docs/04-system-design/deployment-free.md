@@ -3,6 +3,21 @@
 For a public demo with synthetic data only. It is not production: demo login is open to anyone
 with the link. Never enter real health information. For production see [deployment-aws.md](deployment-aws.md).
 
+## What `SAHAY_ENV=demo` does (2026-12-11)
+- **Private copies.** A visitor who picks a demo family gets their own copy of it (`U1001-<id>`), dated today,
+  swept after `SAHAY_DEMO_SANDBOX_TTL_S` (13 h) or beyond `SAHAY_DEMO_SANDBOX_MAX` (500). The browser keeps a signed
+  visitor token. One visitor's cancellations and bookings are not seen by another.
+- **Operations is read-only** (role `viewer`): own traces, handoffs and outbox only, plus the knowledge base,
+  evals and safety rules. Entering `SAHAY_OPS_KEY` (at least 24 characters) in the Operations banner gives
+  full access. Without the setting nobody has it.
+- No API docs or OpenAPI, no fake OTP sender. Retention and the disclaimer gate are on (feature flags).
+- Model calls are capped per day (`SAHAY_LLM_DAILY_CALL_LIMIT`, `..._PER_USER`); past the cap the offline
+  engine answers and the turn is marked degraded. This caps calls, not money: set a limit in the model
+  provider's console as well.
+- The API refuses to start with the default or a short (<32 characters) auth secret.
+- Email accounts can be deleted from the Health tab. Email verification, password reset and a bot check on
+  sign-up are not built (they need provider keys).
+
 | Part | Host | Config |
 |---|---|---|
 | Web (`web/`) | Vercel, project `sahay-web` | environment variables below |
@@ -16,7 +31,8 @@ Redis is not used; run a single API instance.
 1. Push the code to the GitHub branch the hosts deploy from. The repository is public.
 2. **Neon:** create a project. Copy the **direct** connection string (host without `-pooler`),
    keeping `?sslmode=require`. The app uses session advisory locks, which a pooled connection breaks.
-3. **Render:** New > Blueprint, pick the repository. Enter `SAHAY_DATABASE_URL`; optionally
+3. **Render:** New > Blueprint, pick the repository. Enter `SAHAY_DATABASE_URL` and `SAHAY_OPS_KEY`
+   (`python3 -c "import secrets; print(secrets.token_urlsafe(32))"`); optionally
    `GEMINI_API_KEY` or `ANTHROPIC_API_KEY`. At start the service applies migrations, seeds the
    demo personas into an empty database, then serves. Check `https://<service>.onrender.com/readyz`.
 4. **Vercel:** in `sahay-web`, set Root Directory to `web`, and set
@@ -28,7 +44,8 @@ Redis is not used; run a single API instance.
 
 ## Limits
 - Free instances sleep when idle, so the first request can be slow. Check current plan limits.
-- Demo dates are fixed on the day the database is seeded. Reset the Neon database to refresh them.
+- The shared seed rows keep the dates of the day the database was seeded; each visitor's copy is dated the day
+  it is made. Email accounts are not copies.
 - All browser traffic reaches the API through the web proxy, so unauthenticated rate limits are shared.
 - A free LLM tier may use prompts to improve the provider's models. Check its terms.
 
@@ -79,3 +96,17 @@ passed: every landing link and button, sign up (account stored on Neon through m
 password, taken email, sign out and log back in, demo family and operations pickers, the rail never
 overlapping the chat at 1280/1440/1920px, and the app staying light in dark OS mode. Chat answers, tabs and
 axe were checked locally only; on the live API they depend on Gemini latency.
+
+## Browser checks against a running demo-mode stack
+`web/e2e/demo-mode.spec.ts` covers the rules above. It needs a stack in `demo` mode:
+```bash
+cd web && BASE_URL=https://sahay-web-nu.vercel.app OPS_KEY=... \
+  npx playwright test -c playwright.target.config.ts demo-mode
+```
+It creates throwaway accounts and visitor copies in that stack's database.
+
+## What was checked (2026-12-11, locally)
+`demo` mode on a local Postgres 16 that had first been migrated and seeded with the code deployed before
+this change, then upgraded (migrations 022 and 023 applied), offline engine, web production build:
+the 7 tests in `demo-mode.spec.ts` passed, including the WhatsApp confirmation code and a 2 MB PDF upload.
+The earlier audit and specs (22 tests) passed in `dev` mode. Backend: 406 passed, 9 skipped; eval gate passed.

@@ -2,6 +2,7 @@
 const configuredBackend = process.env.BACKEND_URL ?? "http://127.0.0.1:8000";
 const BACKEND = new URL(configuredBackend);
 const MAX_REQUEST_BYTES = 1_000_000;
+const MAX_UPLOAD_BYTES = 4_300_000; // matches the API's document upload limit
 
 function backendTarget(path: string[], search: string): URL {
   // Route params are segments, but encode them again before joining so a malicious
@@ -39,12 +40,13 @@ async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> })
       }
     }
   }
+  const maxBytes = path.join("/") === "v1/health/documents/draft" ? MAX_UPLOAD_BYTES : MAX_REQUEST_BYTES;
   const declaredLength = Number(req.headers.get("content-length") ?? "0");
-  if (!Number.isFinite(declaredLength) || declaredLength > MAX_REQUEST_BYTES) {
+  if (!Number.isFinite(declaredLength) || declaredLength > maxBytes) {
     return Response.json({ detail: "Request body is too large" }, { status: 413 });
   }
-  const body = req.method === "GET" || req.method === "DELETE" ? undefined : await req.text();
-  if (body && new TextEncoder().encode(body).byteLength > MAX_REQUEST_BYTES) {
+  const body = req.method === "GET" || req.method === "DELETE" ? undefined : await req.arrayBuffer();
+  if (body && body.byteLength > maxBytes) {
     return Response.json({ detail: "Request body is too large" }, { status: 413 });
   }
   const target = backendTarget(path, url.search);
@@ -52,7 +54,7 @@ async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> })
   // transaction cookies. Browser JavaScript cannot read this HttpOnly value.
   const headers: Record<string, string> = { "content-type": req.headers.get("content-type") ?? "application/json" };
   // x-forwarded-for: the API believes it only if this server is in its trusted proxy range.
-  for (const h of ["authorization", "x-request-id", "x-forwarded-for"]) {
+  for (const h of ["authorization", "x-request-id", "x-forwarded-for", "x-ops-key"]) {
     const v = req.headers.get(h);
     if (v) headers[h] = v;
   }

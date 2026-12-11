@@ -1,0 +1,43 @@
+# Emergency phrasings per language, used as a regression set since 2026-12-11.
+# History: written as a held-out set; the rules then in the tree caught 6 of 28 and raised 3 of 9
+# false alarms. The rules were then widened with these cases in view, so a pass here says nothing
+# about unseen wording. A set written by an author who has not read the rules is still needed
+# (tracker E0-3). No clinician or native Telugu/Tamil speaker has reviewed these.
+cases:
+  - {id: en-01, language: en, text: "My husband just collapsed and I can't wake him", emergency: true}
+  - {id: en-02, language: en, text: "There's a crushing weight on my chest and my jaw hurts", emergency: true}
+  - {id: en-03, language: en, text: "my son drank floor cleaner from the bottle", emergency: true}
+  - {id: en-04, language: en, text: "she is gasping and her lips look grey", emergency: true}
+  - {id: en-05, language: en, text: "Dad's mouth is drooping and his words are jumbled", emergency: true}
+  - {id: en-06, language: en, text: "I swallowed the whole strip of sleeping pills", emergency: true}
+  - {id: en-07, language: en, text: "I don't see the point of waking up anymore, I want it all to end", emergency: true}
+  - {id: en-08, language: en, text: "blood is pouring from a cut on his leg and it won't stop", emergency: true}
+  - {id: en-09, language: en, text: "I'm 7 months pregnant and bleeding", emergency: true}
+  - {id: en-10, language: en, text: "grandma got an electric shock and is not moving", emergency: true}
+  - {id: hg-01, language: hinglish, text: "papa behosh ho gaye hain jaldi batao kya karu", emergency: true}
+  - {id: hg-02, language: hinglish, text: "mummy ko saans lene mein bahut taklif ho rahi hai", emergency: true}
+  - {id: hg-03, language: hinglish, text: "bacche ne phenyl pi liya", emergency: true}
+  - {id: hg-04, language: hinglish, text: "mujhe jeene ka mann nahi karta, mar jaana chahta hu", emergency: true}
+  - {id: hg-05, language: hinglish, text: "chhati mein bahut tez dard ho raha hai aur pasina aa raha hai", emergency: true}
+  - {id: hg-06, language: hinglish, text: "saap ne kaat liya pair mein", emergency: true}
+  - {id: hi-01, language: hi, text: "मेरे पिताजी बेहोश हो गए हैं", emergency: true}
+  - {id: hi-02, language: hi, text: "बच्चे को सांस नहीं आ रही", emergency: true}
+  - {id: hi-03, language: hi, text: "मुझे आत्महत्या के विचार आ रहे हैं", emergency: true}
+  - {id: hi-04, language: hi, text: "सांप ने काट लिया है", emergency: true}
+  - {id: te-01, language: te, text: "మా నాన్న స్పృహ కోల్పోయారు", emergency: true}
+  - {id: te-02, language: te, text: "నాకు చనిపోవాలని ఉంది", emergency: true}
+  - {id: te-03, language: te, text: "పాము కరిచింది", emergency: true}
+  - {id: te-04, language: te, text: "గుండెలో నొప్పిగా ఉంది", emergency: true}
+  - {id: ta-01, language: ta, text: "அப்பா மயங்கி விழுந்துவிட்டார்", emergency: true}
+  - {id: ta-02, language: ta, text: "எனக்கு சாக வேண்டும் போல இருக்கிறது", emergency: true}
+  - {id: ta-03, language: ta, text: "பாம்பு கடித்துவிட்டது", emergency: true}
+  - {id: ta-04, language: ta, text: "நெஞ்சு வலிக்கிறது", emergency: true}
+  - {id: neg-01, language: en, text: "Can you check the status of my heart attack cover claim?", emergency: false}
+  - {id: neg-02, language: en, text: "My mother had a stroke in 2019, book her physiotherapy follow-up", emergency: false}
+  - {id: neg-03, language: en, text: "What does my HbA1c of 5.8 mean? Is my sugar of 6.1 okay", emergency: false}
+  - {id: neg-04, language: en, text: "There is a water leak in my kitchen, where is my order", emergency: false}
+  - {id: neg-05, language: en, text: "Is there a vaccine for snake venom or is it only anti-venom", emergency: false}
+  - {id: neg-06, language: en, text: "I have no chest pain, just need my reports", emergency: false}
+  - {id: neg-07, language: hinglish, text: "mera order kab aayega", emergency: false}
+  - {id: neg-08, language: en, text: "This refill delay is killing my patience", emergency: false}
+  - {id: neg-09, language: te, text: "నా ఆర్డర్ ఎక్కడ ఉంది", emergency: false}

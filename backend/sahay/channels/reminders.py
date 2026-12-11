@@ -44,7 +44,7 @@ class ReminderService:
     def _claim(self, key: str, user_id: str, child_id: str, vaccine: str, due: str, offset: int) -> bool:
         return self.store.claim_reminder(key, user_id, child_id, vaccine, due, offset)
 
-    def due(self, today: date | None = None) -> list[dict[str, Any]]:
+    def due(self, today: date | None = None, only: set[str] | None = None) -> list[dict[str, Any]]:
         """What a sweep would send now, before claiming anything (used by the ops view)."""
         today = today or date.today()
         rows = self.store.q(
@@ -54,6 +54,8 @@ class ReminderService:
         sent = {r["key"] for r in self.store.q("SELECT key FROM reminder_log")}
         out = []
         for r in rows:
+            if only is not None and r["user_id"] not in only:
+                continue
             days = (date.fromisoformat(r["due_date"]) - today).days
             if days < 0:
                 offset = OVERDUE
@@ -69,10 +71,10 @@ class ReminderService:
             out.append({**r, "days": days, "offset": offset, "key": keys[0]})
         return out
 
-    async def sweep(self, today: date | None = None) -> dict[str, Any]:
+    async def sweep(self, today: date | None = None, only: set[str] | None = None) -> dict[str, Any]:
         today = today or date.today()
         groups: dict[tuple[str, str, str], list[dict[str, Any]]] = defaultdict(list)
-        for r in await asyncio.to_thread(self.due, today):
+        for r in await asyncio.to_thread(self.due, today, only):
             # leave unsendable doses unclaimed, so they go out once a template is configured
             if r["channel"] == "whatsapp" and self.channel is not None and not self.channel.can_send_reminders():
                 continue

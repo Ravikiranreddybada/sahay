@@ -38,6 +38,7 @@ class ModelRouter:
                  budget: UserBudget | None = None, local_provider: LLM | None = None) -> None:
         self.s = settings
         self.degradation = degradation or DegradationController()
+        self.quota: Any | None = None  # database call quota; the factory sets it when a cap is configured
         self.budget = budget or UserBudget(None, daily_tokens=settings.daily_user_token_budget,
                                            daily_cost_usd=settings.daily_user_cost_budget_usd)
         if provider is not None:
@@ -110,6 +111,13 @@ class ModelRouter:
         fallback = self._fallback_model()
         if await self.degradation.get_level() >= 4:
             with span(f"llm.{task}", kind="llm", model="offline", tier=tier, degraded=True, degradation_level=4):
+                return await self._offline.generate(model="offline", system=system, messages=messages, tools=tools,
+                                                   tool_choice=tool_choice, max_tokens=max_tokens, task=task, hints=hints,
+                                                   temperature=temperature)
+        if self.quota and self.provider.name != "offline" and not await self.quota.take(current_budget_context()[0]):
+            with span(f"llm.{task}", kind="llm", model="offline", tier=tier, degraded=True, quota_exhausted=True):
+                if trace := current_trace():
+                    trace.meta["degraded"] = True
                 return await self._offline.generate(model="offline", system=system, messages=messages, tools=tools,
                                                    tool_choice=tool_choice, max_tokens=max_tokens, task=task, hints=hints,
                                                    temperature=temperature)

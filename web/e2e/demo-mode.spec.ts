@@ -1,0 +1,164 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/**
+ * What a visitor sees of the public demo's privacy and safety rules (SAHAY_ENV=demo):
+ * private copies of the demo families, a read-only operations view, the disclaimer,
+ * emergencies, uploads and account deletion.
+ */
+test.skip(!process.env.BASE_URL, "needs a demo-mode stack: set BASE_URL");
+
+async function openApp(page: Page) {
+  await page.goto("/app");
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+}
+
+/** Send a message and return the reply, accepting the disclaimer the first time it is asked. */
+async function ask(page: Page, message: string) {
+  const answers = page.locator(".entry-a");
+  const before = await answers.count();
+  await page.getByRole("textbox", { name: "Message" }).fill(message);
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(answers).toHaveCount(before + 1, { timeout: 90_000 });
+  // A finished reply has a footer; a reply held for the notice has the accept button instead.
+  const accept = answers.last().locator(".sign button.primary", { hasText: /accept/i });
+  await expect(answers.last().locator(".entry-foot").or(accept)).toBeVisible({ timeout: 90_000 });
+  if (await accept.count()) {
+    await accept.click();
+    await expect(answers).toHaveCount(before + 2, { timeout: 90_000 });
+    await expect(answers.last().locator(".entry-foot")).toBeVisible({ timeout: 90_000 });
+  }
+  return answers.last();
+}
+
+test("the disclaimer is asked once, then the question is answered", async ({ page }) => {
+  await openApp(page);
+  await page.getByRole("textbox", { name: "Message" }).fill("Where is my order ORD-1042?");
+  await page.getByRole("button", { name: "Send" }).click();
+  const accept = page.locator(".entry-a .sign button.primary");
+  await expect(accept).toBeVisible();
+  await accept.click();
+  await expect(page.locator(".entry-a .answer").last()).toContainText("ORD-1042", { timeout: 90_000 });
+  await expect(await ask(page, "Where is my order ORD-1043?")).toContainText("ORD-1043");
+});
+
+test("one visitor's cancellation is not seen by another", async ({ browser }) => {
+  const [a, b] = [await browser.newContext(), await browser.newContext()];
+  const [one, two] = [await a.newPage(), await b.newPage()];
+  await openApp(one);
+  await ask(one, "Cancel order ORD-1043");
+  await one.getByRole("button", { name: "Yes, go ahead" }).click();
+  await expect(one.locator(".entry-a .answer").last()).toContainText(/cancel/i, { timeout: 90_000 });
+  await expect(await ask(one, "Where is my order ORD-1043?")).toContainText(/cancel/i);
+  await openApp(two);
+  await expect(await ask(two, "Where is my order ORD-1043?")).toContainText(/packed/i);
+  await a.close();
+  await b.close();
+});
+
+test("emergencies, unsupported scripts and Telugu are handled", async ({ page }) => {
+  await openApp(page);
+  await ask(page, "Where is my order ORD-1042?");
+  await expect((await ask(page, "పాము కరిచింది")).getByRole("alert")).toBeVisible();
+  await expect(await ask(page, "I had a heart attack last year and now I have chest pain")).toContainText("112");
+  await expect(await ask(page, "നിങ്ങൾക്ക് എന്നെ സഹായിക്കാമോ")).toContainText("I can't understand this language yet");
+});
+
+test("operations is read-only and shows only your own activity until unlocked", async ({ page }) => {
+  await openApp(page);
+  const mine = `Where is my order ORD-1044? ref ${Date.now().toString(36)}`;
+  await ask(page, mine);
+  await ask(page, "I have severe chest pain");  // opens a handoff ticket
+  await page.getByRole("tab", { name: "Operations" }).click();
+  const banner = page.getByRole("region", { name: "Operations access" });
+  await expect(banner).toContainText("Read-only view");
+  await expect(page.locator("table.dense tbody")).toContainText("ORD-1044");
+  const users = await page.locator("table.dense tbody .cell-sub").allInnerTexts();
+  expect(new Set(users.map((u) => u.split(" · ")[0].split("-")[1])).size).toBe(1);
+
+  await page.locator("nav.nav").getByRole("tab", { name: "Knowledge" }).click();
+  await expect(page.getByRole("heading", { name: "Knowledge base" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Re-index/ })).toHaveCount(0);
+  await expect(page.getByRole("cell", { name: "P1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Resolve" })).toHaveCount(0);
+
+  await banner.getByLabel("Operations key").fill("not-the-key");
+  await banner.getByRole("button", { name: "Unlock" }).click();
+  await expect(banner.getByRole("alert")).toContainText("not right");
+  if (process.env.OPS_KEY) {
+    await banner.getByLabel("Operations key").fill(process.env.OPS_KEY);
+    await banner.getByRole("button", { name: "Unlock" }).click();
+    await expect(banner).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Re-index/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Resolve" }).first()).toBeVisible();
+  }
+});
+
+test("the WhatsApp simulator works on the visitor's own number", async ({ page }) => {
+  await openApp(page);
+  await ask(page, "Where is my order ORD-1042?");
+  await page.locator("nav.nav").getByRole("tab", { name: "WhatsApp" }).click();
+  await expect(page.getByLabel("From number").locator("option")).toHaveCount(3);
+  await expect(page.getByLabel("From number")).toContainText("your copy");
+  await page.getByLabel("WhatsApp message").fill("Where is my order ORD-1042?");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.locator(".wa-thread .wa-msg:not(.mine)").last()).toContainText(/ORD-1042|notice|accept/i);
+  // a write is confirmed only with the one-time code from the prompt
+  await page.getByLabel("WhatsApp message").fill("Cancel order ORD-1043");
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Yes, go ahead" }).last().click();
+  await expect(page.locator(".wa-thread .wa-msg:not(.mine)").last()).toContainText(/cancelled/i);
+  await page.getByRole("button", { name: /Run reminder sweep/ }).click();
+  await expect(page.getByRole("status")).toContainText(/Reminders for/);
+});
+
+function pdf(text: string, padding: number): Buffer {
+  const stream = `BT /F1 12 Tf 72 720 Td (${text}) Tj ET`;
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  const parts = [Buffer.from("%PDF-1.4\n%\xff\xfe\xfd\n", "latin1")];
+  const offsets: number[] = [];
+  let size = parts[0].length;
+  const push = (b: (typeof parts)[number]) => { parts.push(b); size += b.length; };
+  objects.forEach((body, i) => { offsets.push(size); push(Buffer.from(`${i + 1} 0 obj\n${body}\nendobj\n`, "latin1")); });
+  // a binary filler object: a text round trip anywhere on the way would corrupt it
+  const filler = Buffer.alloc(padding, 0xff);
+  offsets.push(size);
+  push(Buffer.concat([Buffer.from(`6 0 obj\n<< /Length ${padding} >>\nstream\n`), filler, Buffer.from("\nendstream\nendobj\n")]));
+  const xref = size;
+  push(Buffer.from(`xref\n0 7\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`));
+  return Buffer.concat(parts);
+}
+
+test("a large PDF uploads, and nothing is saved until confirmed", async ({ page }) => {
+  await openApp(page);
+  await page.locator("nav.nav").getByRole("tab", { name: "Health" }).click();
+  await page.getByLabel("Upload prescription or lab PDF").setInputFiles({ name: "rx.pdf", mimeType: "application/pdf", buffer: pdf("Paracetamol 650 mg twice daily", 2_000_000) });
+  await expect(page.getByText("Paracetamol 650 mg twice daily")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Delete account" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Save this reviewed document" }).click();
+  await expect(page.getByText("Saved after your confirmation.")).toBeVisible();
+});
+
+test("an account can be deleted, and then cannot log in", async ({ page }) => {
+  const email = `delete-${Date.now()}@example.com`;
+  await page.goto("/signup");
+  await page.getByLabel("Your name").fill("Delete Me");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill("care-pass-123");
+  await page.getByRole("button", { name: /Create account/ }).click();
+  await expect(page).toHaveURL(/\/app$/);
+  await page.locator("nav.nav").getByRole("tab", { name: "Health" }).click();
+  await page.getByRole("button", { name: "Delete account" }).click();
+  await page.getByRole("button", { name: "Delete my account for good" }).click();
+  await expect(page).toHaveURL(/account=deleted/);
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill("care-pass-123");
+  await page.getByRole("button", { name: /^Log in/ }).click();
+  await expect(page.locator("form").getByRole("alert")).toContainText("don't match");
+});

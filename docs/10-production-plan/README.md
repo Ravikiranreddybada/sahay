@@ -14,6 +14,8 @@ Everything that used to gate progress is kept in [deferred.md](deferred.md). Do 
 | B Models | [phase-b-models.md](phase-b-models.md) | Install ML libraries, serve models, wire them in, train | 0 | GPU (this machine has an L4) |
 | C Platform | [phase-c-platform.md](phase-c-platform.md) | Terraform, CI/CD, runbooks | 0 | AWS apply is deferred |
 | D Features | [phase-d-features.md](phase-d-features.md) | Document intake, reminders queue, warehouse export, Java MCP server, portfolio docs | 0 (8 built, SDE-2 skipped) | JDK 21 and Maven for the Java server |
+| E Next level | [phase-e-next-level.md](phase-e-next-level.md) | Flaws found on 2026-12-10: safety, privacy, product, AI quality, proof | 23 (9 built and tested, 2 blocked) | Keys and accounts listed in the file |
+| F Standout | [phase-f-standout.md](phase-f-standout.md) | New features: photo records, outside MCP access, red-team report, reminders, voice, proof | 14 | Phase E first; keys listed in the file |
 | Built | [phase-built.md](phase-built.md) | Index of work already in the tree | 0 | - |
 
 Status of every ID: [tracker.md](tracker.md). How to work: [agent-protocol.md](agent-protocol.md).

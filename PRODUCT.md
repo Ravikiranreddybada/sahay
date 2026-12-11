@@ -19,14 +19,14 @@ Sahay is a grounded care assistant: query resolution for orders, lab reports, cl
 
 ## Positioning
 
-The model never decides facts. Live data comes from scoped MCP tools, policy from versioned SOPs, medicine interactions from a database; the model only explains. A deterministic verifier scores every answer against tool data and evidence, emergencies bypass the model entirely, and every write waits for the member's explicit Yes.
+The model never decides facts. Live data comes from scoped MCP tools, policy from versioned SOPs, medicine interactions from a database; the model only explains. A deterministic verifier scores every answer against tool data and evidence, emergencies matched by the rules are answered without any model, and every write waits for the member's explicit Yes.
 
 ## Operating Context
 
 - Patient side: Chat (with live pipeline, confirm cards, citations, grounding scorecard, voice en-IN / hi-IN), Health (family switcher, consent state, medicines resolved to molecules, interaction and duplicate flags, lab trends with reference bands, visit brief, DPDP data rights), WhatsApp simulator and vaccine reminders.
 - Ops side ("under the hood"): trace waterfall, eval dashboard (golden / held-out / counterfactual, hard gates), knowledge base freshness, handoff queue.
 - The two sides are separate areas of one product: patient experience first, a clear switch into the ops console. Same brand; ops is denser.
-- Demo personas: Ananya Rao (U1001, Bangalore, parent of Aarav, caregiver for father Venkat), Rahul Mehta (U1002, Mumbai, cataract surgery), Fatima Shaikh (U1003, Hyderabad, parent of Zoya, mother's consent expired). Ops role signs in separately.
+- Demo personas: Ananya Rao (U1001, Bangalore, parent of Aarav, caregiver for father Venkat), Rahul Mehta (U1002, Mumbai, cataract surgery), Fatima Shaikh (U1003, Hyderabad, parent of Zoya, mother's consent expired). Ops role signs in separately; on the public demo it is read-only without the operations key, and each visitor gets a private copy of a family.
 - Desktop-first; phone width must work but is secondary.
 
 ## Capabilities and Constraints

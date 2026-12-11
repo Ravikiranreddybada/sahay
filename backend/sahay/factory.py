@@ -37,6 +37,7 @@ from .store.consent_grants import ConsentGrants
 from .store.demo_accounts import DemoAccounts
 from .store.handoff import AsyncPostgresHandoffQueue, HandoffQueue
 from .store.sql import PostgresSql, SqliteSql
+from .store.usage import CallQuota
 
 log = logging.getLogger(__name__)
 
@@ -129,6 +130,8 @@ async def build_agent(settings: Settings | None = None, *, provider: LLM | None 
             prompts=load_prompts(),
             sql=sql,
         )
+        if s.llm_daily_call_limit or s.llm_daily_call_limit_per_user:
+            deps.router.quota = CallQuota(sql, total=s.llm_daily_call_limit, per_user=s.llm_daily_call_limit_per_user)
         if s.otlp_endpoint:
             from .obs.otel import OTLPExporter
 
@@ -145,7 +148,7 @@ async def build_agent(settings: Settings | None = None, *, provider: LLM | None 
         agent.whatsapp_ownership = WhatsAppOwnership(sql, secret=s.auth_secret, link_ttl_s=s.whatsapp_link_code_ttl_s,
                                                      nonce_ttl_s=s.whatsapp_nonce_ttl_s)
         agent.demo_accounts = DemoAccounts(sql)
-        agent.document_intake = DocumentIntake(d / "documents", s.auth_secret, s.document_max_bytes)
+        agent.document_intake = DocumentIntake(d / "documents", s.auth_secret, s.document_max_bytes, s.ocr_endpoint)
         agent.event_exporter = LocalEventExporter(s.event_export_path or d / "events.ndjson", s.auth_secret,
                                                   enabled=s.event_export_enabled)
         if redis is not None:

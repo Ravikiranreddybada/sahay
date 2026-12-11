@@ -218,8 +218,8 @@ class WhatsAppChannel:
                 {"type": "reply", "reply": {"id": "confirm_no", "title": "No"}},
             ]}},
         }
-        # Outside dev the readable log never holds a live confirmation code.
-        logged = text if self.s.env == "dev" else text.replace(nonce, "******")
+        # Outside dev and the synthetic demo (whose simulator reads this log) the code is never stored readably.
+        logged = text if self.s.env in {"dev", "demo"} else text.replace(nonce, "******")
         return await self._deliver(to, user_id, "confirm", logged, payload, dedupe_key=dedupe_key)
 
     async def deliver_outbox(self, message: dict[str, Any]) -> None:

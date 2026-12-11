@@ -18,12 +18,12 @@ CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS users (user_id TEXT PRIMARY KEY, name TEXT, city TEXT, plan TEXT, phone TEXT, language TEXT);
 CREATE TABLE IF NOT EXISTS children (child_id TEXT PRIMARY KEY, user_id TEXT, name TEXT, dob TEXT);
 CREATE TABLE IF NOT EXISTS vaccine_doses (child_id TEXT, vaccine TEXT, due_date TEXT, given_on TEXT);
-CREATE TABLE IF NOT EXISTS orders (order_id TEXT PRIMARY KEY, user_id TEXT, items TEXT, status TEXT, amount REAL, placed_at TEXT, eta TEXT);
-CREATE TABLE IF NOT EXISTS lab_bookings (booking_id TEXT PRIMARY KEY, user_id TEXT, test TEXT, status TEXT, collected_at TEXT, report_eta TEXT);
+CREATE TABLE IF NOT EXISTS orders (order_id TEXT, user_id TEXT, items TEXT, status TEXT, amount REAL, placed_at TEXT, eta TEXT, PRIMARY KEY (user_id, order_id));
+CREATE TABLE IF NOT EXISTS lab_bookings (booking_id TEXT, user_id TEXT, test TEXT, status TEXT, collected_at TEXT, report_eta TEXT, PRIMARY KEY (user_id, booking_id));
 CREATE TABLE IF NOT EXISTS lab_catalog (code TEXT PRIMARY KEY, name TEXT, price INTEGER, fasting INTEGER, tat_hours INTEGER);
 CREATE TABLE IF NOT EXISTS slots (slot_id TEXT PRIMARY KEY, doctor TEXT, specialty TEXT, city TEXT, time TEXT, fee INTEGER, mode TEXT, booked_by TEXT);
 CREATE TABLE IF NOT EXISTS consults (booking_id TEXT PRIMARY KEY, user_id TEXT, slot_id TEXT, created_at TEXT);
-CREATE TABLE IF NOT EXISTS claims (claim_id TEXT PRIMARY KEY, user_id TEXT, hospital TEXT, status TEXT, claimed REAL, approved REAL, pending_docs TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS claims (claim_id TEXT, user_id TEXT, hospital TEXT, status TEXT, claimed REAL, approved REAL, pending_docs TEXT, updated_at TEXT, PRIMARY KEY (user_id, claim_id));
 CREATE TABLE IF NOT EXISTS hospitals (name TEXT, city TEXT, specialties TEXT, cashless INTEGER);
 CREATE TABLE IF NOT EXISTS surgeries (user_id TEXT, procedure TEXT, hospital TEXT, stage TEXT, next_step TEXT, admission_date TEXT);
 CREATE TABLE IF NOT EXISTS idempotency (key TEXT PRIMARY KEY, result TEXT, created_at TEXT);
@@ -73,13 +73,17 @@ CREATE TABLE IF NOT EXISTS whatsapp_link_codes (user_id TEXT PRIMARY KEY, code_h
 CREATE TABLE IF NOT EXISTS whatsapp_confirm_nonces (user_id TEXT NOT NULL, thread_id TEXT NOT NULL, nonce_hash TEXT NOT NULL, action_hash TEXT NOT NULL, expires_at TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, thread_id));
 -- demo email accounts (migration 021)
 CREATE TABLE IF NOT EXISTS demo_accounts (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, city TEXT NOT NULL DEFAULT '', salt TEXT NOT NULL, pw_hash TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS revoked_sessions (jti TEXT PRIMARY KEY, expires_at REAL NOT NULL);
+-- per-visitor demo copies and model-call quotas (migration 023)
+CREATE TABLE IF NOT EXISTS demo_sandboxes (user_id TEXT PRIMARY KEY, persona TEXT NOT NULL, visitor TEXT NOT NULL, created_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS llm_usage (day TEXT NOT NULL, subject TEXT NOT NULL, calls INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, subject));
 -- erasure bookkeeping (migration 020)
 CREATE TABLE IF NOT EXISTS idempotency_owners (key TEXT PRIMARY KEY, user_id TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idempotency_owners_user_idx ON idempotency_owners(user_id);
 CREATE TABLE IF NOT EXISTS erasure_requests (user_id TEXT PRIMARY KEY, pending TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, requested_at TEXT NOT NULL, next_attempt_at TEXT NOT NULL);
 """
 # Bump when the schema or seed shape changes; a dev DB from an older shape is rebuilt.
-SCHEMA_VERSION = "6"
+SCHEMA_VERSION = "7"
 
 
 class DomainRepository(Protocol):

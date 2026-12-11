@@ -229,6 +229,19 @@
             "description": "U1001 | U1002 | U1003 | ops",
             "title": "Persona",
             "type": "string"
+          },
+          "visitor": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "signed demo visitor token from an earlier login",
+            "title": "Visitor"
           }
         },
         "required": [
@@ -495,6 +508,7 @@
     },
     "/v1/auth/dev-login": {
       "post": {
+        "description": "Public demo sign-in. Members are synthetic families; \"ops\" is read-only without the ops key.",
         "operationId": "dev_login_v1_auth_dev_login_post",
         "requestBody": {
           "content": {
@@ -756,6 +770,32 @@
           }
         },
         "summary": "Outbox Dead"
+      }
+    },
+    "/v1/channels/whatsapp/numbers": {
+      "get": {
+        "description": "Numbers the simulator may send from.",
+        "operationId": "wa_numbers_v1_channels_whatsapp_numbers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  "title": "Response Wa Numbers V1 Channels Whatsapp Numbers Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Wa Numbers"
       }
     },
     "/v1/channels/whatsapp/simulate": {
@@ -1637,6 +1677,27 @@
           }
         },
         "summary": "Me"
+      }
+    },
+    "/v1/me/account": {
+      "delete": {
+        "description": "Close an email account: conversations, records, uploads, then the name, email and password.",
+        "operationId": "delete_account_v1_me_account_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Delete Account V1 Me Account Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Delete Account"
       }
     },
     "/v1/me/data": {
