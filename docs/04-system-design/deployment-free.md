@@ -25,7 +25,12 @@ with the link. Never enter real health information. For production see [deployme
 |---|---|---|
 | Web (`web/`) | Vercel, project `sahay-web` | environment variables below |
 | API (`backend/`) | Render, free web service | [`render.yaml`](../../render.yaml) |
-| Database | Neon Postgres | one connection string |
+| Database | Neon Postgres (optional, **not set up on the live service**) | one connection string |
+
+**The live service has no database** (checked 2026-12-11: no `SAHAY_DATABASE_URL`, and `/v1/meta` reports SQLite).
+It was not created from the blueprint, so it runs the image's default command with no migrate or seed step. Earlier
+notes below that mention account storage on Neon were wrong. To add Neon, set `SAHAY_DATABASE_URL` on the service and
+set its Docker command to the one in `render.yaml`.
 
 No GPU or model server is needed. Without an LLM key the offline engine answers.
 Redis is not used; run a single API instance.
@@ -113,3 +118,14 @@ It creates throwaway accounts and visitor copies in that stack's database.
 this change, then upgraded (migrations 022 and 023 applied), offline engine, web production build:
 the 7 tests in `demo-mode.spec.ts` passed, including the WhatsApp confirmation code and a 2 MB PDF upload.
 The earlier audit and specs (22 tests) passed in `dev` mode. Backend: 406 passed, 9 skipped; eval gate passed.
+
+## Live deploy and check (2026-12-11)
+`main` at 5ffd706 deployed to Render and Vercel, with `SAHAY_ENV=demo`, `SAHAY_OPS_KEY` and the limits from
+`render.yaml` set on the service. Against the live site:
+- `demo-mode.spec.ts`: 7 of 7 passed (Gemini mode).
+- `/docs` and `/openapi.json` return 404; `ops` without the key is `viewer`, with the key `ops`.
+- Three emergencies the keyword rules miss were escalated by the model check, in about 1.5 s each; an old-surgery
+  insurance request, an order and a vaccine question were answered normally (3 to 6 s). Six messages, not a benchmark.
+- Not checked: restart behaviour, the daily call cap, the maintenance sweep.
+- CI: every step passes except `pip-audit`, which reports four `orjson` advisories with no fixed release
+  (PYSEC-2026-4403 to 4406). The gate is left failing.

@@ -20,6 +20,14 @@ browser if a user can see it. `BLOCKED` names the key, account or person needed.
 
 Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 
+## Where things stand (2026-12-11)
+- E0 and E1 are on `main` and live (5ffd706); live checks are in `docs/04-system-design/deployment-free.md`.
+- Next: E3-1 to E3-3, then the rest of E2, E3, E4, then phase F in its file's order.
+- Live demo has **no database** (SQLite, wiped on restart). Needs `SAHAY_DATABASE_URL` from the owner.
+- CI is red only on `pip-audit`: `orjson` advisories PYSEC-2026-4403 to 4406 have no fixed release. Re-check when a
+  new `orjson` ships; owner decides whether to ignore them meanwhile.
+- The live ops key is in `~/.config/sahay/demo-ops-key` on the development machine (not in git).
+
 ## Phase A — Core
 | ID | Title | Batch | Status | Note |
 |---|---|---|---|---|
@@ -92,7 +100,7 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 ## Phase E — Next level
 | ID | Title | Batch | Status | Note |
 |---|---|---|---|---|
-| E0-1 | Wider deterministic emergency triage and raise-only model check | E0 | BUILT | `test_phase_e_safety.py`, browser. Model check covered with a stub only; no key here |
+| E0-1 | Wider deterministic emergency triage and raise-only model check | E0 | BUILT | `test_phase_e_safety.py`, browser. Model check: stub test, and on live Gemini it caught 3 of 3 probes the rules missed (2026-12-11) |
 | E0-2 | History and paperwork false alarms | E0 | BUILT | only the literal heart attack / stroke match is excused, never when a present symptom word appears |
 | E0-3 | Held-out emergency set written separately | E0 | TODO | `evals/emergency_dev.yaml` is a development set: 28/28, but rules were edited with it in view (first rules: 6/28). Clinician review BLOCKED: needs a clinician |
 | E0-4 | Telugu, Tamil and other scripts | E0 | BUILT | Telugu/Tamil red flags; other scripts get a 112 notice; tests, browser |
