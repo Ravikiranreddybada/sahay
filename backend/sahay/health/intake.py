@@ -11,6 +11,7 @@ from typing import Any
 from cryptography.fernet import Fernet
 
 from .extract import Extraction, as_text
+from .fhir import is_bundle
 
 
 class DocumentIntake:
@@ -51,14 +52,16 @@ class DocumentIntake:
         return len(files)
 
     def kind_of(self, content_type: str | None, data: bytes) -> str:
-        """'pdf' or 'image', by declared type and magic bytes; anything else is refused."""
+        """'pdf', 'image' or 'fhir', by declared type and content; anything else is refused."""
         if len(data) > self.max_bytes:
             raise ValueError("Document upload too large.")
+        if content_type in {"application/fhir+json", "application/json"} and is_bundle(data):
+            return "fhir"
         is_pdf = data.startswith(b"%PDF-") and content_type in {"application/pdf", "application/x-pdf", None}
         is_image = (content_type, data[:4]) in {("image/png", b"\x89PNG"), ("image/webp", b"RIFF")} or (
             content_type == "image/jpeg" and data.startswith(b"\xff\xd8\xff"))
         if not is_pdf and not is_image:
-            raise ValueError("Upload a PDF or a JPEG, PNG, or WebP photo.")
+            raise ValueError("Upload a PDF, a JPEG, PNG, or WebP photo, or a FHIR bundle (.json).")
         return "image" if is_image else "pdf"
 
     def pdf_text(self, data: bytes) -> str:
@@ -74,7 +77,10 @@ class DocumentIntake:
     def draft(self, user_id: str, filename: str, content_type: str | None, data: bytes,
               found: Extraction | None = None) -> dict[str, Any]:
         """`found` is what a model read from it; the picture itself is never stored."""
-        if self.kind_of(content_type, data) == "pdf":
+        kind = self.kind_of(content_type, data)
+        if kind == "fhir":
+            text = as_text(found) if found else ""
+        elif kind == "pdf":
             text = self.pdf_text(data)
         else:
             text = as_text(found) if found else self._read_photo(content_type, data)

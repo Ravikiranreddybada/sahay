@@ -15,6 +15,7 @@ from ..health.extract import (
     can_read_photos,
     extract,
 )
+from ..health.fhir import export_bundle, parse_bundle
 from ..reliability.budget import set_budget_context
 from ..store import uploads
 from ..store.erasure import Context as ErasureContext
@@ -74,7 +75,9 @@ async def document_draft(req: Request, file: UploadFile = File(...), p: Principa
     try:
         kind = intake.kind_of(file.content_type, data)
         found = None
-        if can_read_photos(agent.deps.router):
+        if kind == "fhir":  # parsed by code, not read by a model
+            found = await asyncio.to_thread(parse_bundle, data)
+        elif can_read_photos(agent.deps.router):
             set_budget_context(p.sub, emergency=False)  # a read counts against the same daily limits as a chat
             try:
                 if kind == "image":
@@ -129,6 +132,15 @@ async def health_overview(req: Request, member: str | None = HEALTH_MEMBER, p: P
         tr = await hub.call(tool, args, user_id=p.sub, thread_id="ui-health")
         out[key] = tr.result if tr.result is not None else {"error": tr.error}
     return out
+
+
+@app.get("/v1/me/fhir")
+async def my_fhir(req: Request, response: Response, p: Principal = Depends(auth.member)) -> dict[str, Any]:
+    """The member's own records, and their children's vaccines, as a FHIR R4 bundle."""
+    await _limit(req, f"export:{p.sub}")
+    response.headers["Content-Disposition"] = 'attachment; filename="sahay-records.fhir.json"'
+    response.headers["Cache-Control"] = "no-store"
+    return await export_bundle(_agent(req).deps.sql, p.sub)
 
 
 @app.get("/v1/me/data")

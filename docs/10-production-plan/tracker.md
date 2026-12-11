@@ -152,7 +152,7 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 | F-11 | Public metrics page | F3 | BUILT | `/metrics`, linked from the landing footer; a test ties each value to the document that records it; browser test |
 | F-12 | Model comparison | F3 | TODO | |
 | F-13 | Outside testers | F3 | TODO | |
-| F-14 | FHIR and ABDM (optional) | F4 | TODO | |
+| F-14 | FHIR and ABDM (optional) | F4 | BLOCKED | FHIR R4 export and reviewed import built, tested, used in a browser; export checked with fhir.resources (R4B). ABDM sandbox needs the owner's registration |
 
 ## Already built
 Areas: [phase-built.md](phase-built.md).

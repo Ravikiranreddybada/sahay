@@ -45,6 +45,7 @@ flowchart LR
 | Medicine reminders | Dose times the person sets (never read from a prescription), confirmed before saving, taken/skipped log, refill date; in-app only |
 | Doctor brief link | Expiring, removable, audited; printable to PDF; no health data copied |
 | Memory across chats | Only what the person saves, viewable and removable; never evidence, never read by emergency triage |
+| FHIR R4 | Export of own records; import reviewed row by row before saving; no ABDM link |
 | Family health records | Caregiver view of a parent's records under **scoped, expiring consent** (checked in the MCP server); brands → molecules incl. combination products; same molecule from two prescribers; recorded interactions with source (**the database decides, the model explains**); lab trends across labs and units with the conversion cited; visit brief with the questions worth asking |
 | Auth | Signed session tokens; user identity never from the request body; `ops` role for traces, handoffs, KB, evals, channels (read-only `viewer` on the public demo); revocable sessions |
 | Reliability | Model tiers, retries, circuit breaker, fallback model, **offline-engine degradation** on full outage, crash → handoff (never a 500), Redis limiter + semantic cache keyed by prompt+KB version |

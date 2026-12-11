@@ -133,3 +133,9 @@ voices; `/v1/media/synthesize` has no screen. A service to run: `backend/scripts
 
 Checked on 2026-12-11 with Whisper `small` on CPU and synthetic speech: the English question came back word for word; in the
 Hindi one the word "order" was wrong. No real speaker or Indian accent was tested.
+
+## FHIR R4
+`GET /v1/me/fhir` (member, rate limited): a `collection` bundle of the member's medicines (`MedicationStatement`), lab results
+(`Observation`) and their children's given vaccines (`Immunization`). Names are text; no terminology codes.
+`POST /v1/health/documents/draft` also takes a bundle (`application/json` or `application/fhir+json`): current medicines and
+numeric results are parsed (no model) into the same rows a person reviews before saving. Other resources are ignored.

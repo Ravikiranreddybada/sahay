@@ -71,6 +71,16 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
     URL.revokeObjectURL(url);
     setRights("Downloaded everything Sahay holds about you (right of access).");
   }
+  async function exportFhir() {
+    const d = await getJSON<Record<string, unknown>>("v1/me/fhir", user);
+    const url = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: "application/fhir+json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "sahay-records.fhir.json";
+    a.click();
+    URL.revokeObjectURL(url);
+    setRights("Downloaded your records, and your children's vaccines, in the FHIR format other health systems read.");
+  }
   async function erase() {
     setErr(null);
     setReauth(false);
@@ -124,6 +134,7 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
           </div>
           <div className="report-actions">
             <button className="btn ghost" onClick={exportData}><Download size={16} />Download my data</button>
+            <button className="btn ghost" onClick={exportFhir}><Download size={16} />Records as FHIR</button>
             {confirmErase ? (
               <span className="row">
                 <button className="btn danger" onClick={erase}>Erase chat history</button>
