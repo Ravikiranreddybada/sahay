@@ -14,17 +14,17 @@ browser if a user can see it. `BLOCKED` names the key, account or person needed.
 | D Features | 0 | 8 | 0 | 0 |
 | Already built | 0 | 78 | 0 | 0 |
 | No build work | 0 | 0 | 0 | 8 |
-| E Next level | 23 | 9 | 2 | 0 |
-| F Standout | 14 | 0 | 0 | 0 |
-| **Total work items** | **37** | **139** | **2** | **8** |
+| E Next level | 0 | 25 | 9 | 0 |
+| F Standout | 0 | 9 | 5 | 0 |
+| **Total work items** | **0** | **164** | **14** | **8** |
 
 Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 
 ## Where things stand (2026-12-11)
-- E0 and E1 are on `main` and live (5ffd706); live checks are in `docs/04-system-design/deployment-free.md`.
-- E2-3, E2-4, E2-7, E3-1 and E3-3 are built; E3-2 waits for the owner. Next: E2-1, E2-2 (with F-1), E2-5, E2-6, then
-  E3-4 to E3-6, E4, and phase F in its file's order.
-- Live demo has **no database** (SQLite, wiped on restart). Needs `SAHAY_DATABASE_URL` from the owner.
+- **No `TODO` item is left.** Every phase E and F item is `BUILT` or `BLOCKED`; each blocked row says what unblocks it.
+- Live demo (Vercel web, Render API) runs `main`. It has **no database** (SQLite, wiped on each deploy), no model server
+  and no speech service, so voice there uses the browser.
+- Biggest unmeasured thing: Gemini, which the demo runs, has no eval, red-team or comparison run (needs a key).
 - CI is red only on `pip-audit`: `orjson` advisories PYSEC-2026-4403 to 4406 have no fixed release. Re-check when a
   new `orjson` ships; owner decides whether to ignore them meanwhile.
 - The live ops key is in `~/.config/sahay/demo-ops-key` on the development machine (not in git).
