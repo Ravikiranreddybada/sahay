@@ -42,7 +42,8 @@ from ..safety.consent import CONSENT_REQUIRED_TEXT
 from ..safety.guardrail import SAFE_REFUSAL, Guardrail
 from ..safety.injection import injection_score
 from ..safety.pii import redact
-from ..safety.triage import EMERGENCY_MESSAGES, triage
+from ..safety.triage import EMERGENCY_MESSAGES, UNSUPPORTED_LANGUAGE_MESSAGE, triage, unsupported_script
+from ..safety.urgency import model_raises_urgency
 from ..store.handoff import HandoffQueue
 from ..store.sql import SqlBackend
 from .schemas import AnswerOut, IntentResult
@@ -149,9 +150,28 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         red = redact(raw)
         inj, signals = injection_score(red.text)
         tri = triage(red.text)
+        if not tri.emergency and s.emergency_model_check_enabled:
+            raised_category = await model_raises_urgency(deps.router, red.text)
+            if raised_category:
+                tri = type(tri)(True, raised_category, "model emergency check")
         with span("guard.checks", kind="guard", pii=red.found, injection=inj, signals=signals, triage=tri.__dict__):
             pass
         extra: dict[str, Any] = {}
+        if not tri.emergency and unsupported_script(red.text):
+            return {
+                **TURN_RESET,
+                "query": red.text,
+                "pii_found": state.get("pii_found", {}) or red.found,
+                "injection_score": inj,
+                "read_only": True,
+                "triage": tri.__dict__,
+                "intent": "unsupported_language",
+                "confidence": 1.0,
+                "draft": {"answer": UNSUPPORTED_LANGUAGE_MESSAGE, "citations": [], "abstained": True,
+                          "follow_up": None},
+                "verify": {"ok": True, "problems": [], "deterministic": True},
+                "route": "unsupported_language",
+            }
         if not tri.emergency and s.guardrail_enabled:
             flagged = await Guardrail(s.guardrail_endpoint, timeout_s=s.guardrail_timeout_s,
                                       fail_closed=s.guardrail_fail_closed).flagged(red.text)
@@ -474,7 +494,8 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
     by_route = lambda st: st["route"]  # noqa: E731
     g.add_edge(START, "guard_in")
     g.add_conditional_edges("guard_in", by_route, {"emergency": "emergency", "classify": "classify",
-                                                    "guardrail_refusal": "finalize"})
+                                                    "guardrail_refusal": "finalize",
+                                                    "unsupported_language": "finalize"})
     g.add_conditional_edges("classify", by_route, {"handoff": "handoff", "smalltalk": "smalltalk", "plan_tools": "plan_tools", "retrieve": "retrieve"})
     g.add_conditional_edges("plan_tools", by_route, {"plan_tools": "plan_tools", "confirm": "confirm", "retrieve": "retrieve"})
     g.add_edge("confirm", "retrieve")

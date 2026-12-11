@@ -31,7 +31,7 @@ curl -s localhost:8000/v1/chat -H "$AUTH" -H 'content-type: application/json' \
 curl -s localhost:8000/v1/chat/confirm -H "$AUTH" -H 'content-type: application/json' \
   -d '{"thread_id":"demo-1","approved":true}' | jq .answer
 
-# WhatsApp + reminders (ops; `simulate` exists only in dev). The demo members' numbers are pre-linked.
+# WhatsApp + reminders (ops; `simulate` exists only in dev and demo; in dev `ops` needs no key unless SAHAY_OPS_KEY is set). The demo members' numbers are pre-linked.
 OPS=$(curl -s localhost:8000/v1/auth/dev-login -H 'content-type: application/json' -d '{"persona":"ops"}' | jq -r .token)
 curl -s localhost:8000/v1/channels/whatsapp/simulate -H "authorization: Bearer $OPS" -H 'content-type: application/json' \
   -d '{"phone":"919800000001","text":"Where is my order ORD-1042?"}' | jq '.replies[0].body'
@@ -53,7 +53,7 @@ The demo family members' phones are pre-registered; others are added with
 consent request flow is unavailable.
 
 ## Feature flags
-Both are **off** by default. Set the environment variable, or the Redis key for a running fleet.
+Both are **off** by default (the public demo's `render.yaml` turns both on). Set the environment variable, or the Redis key for a running fleet.
 
 | Flag | Environment | Redis key | Effect |
 |---|---|---|---|
@@ -74,6 +74,7 @@ All are prefixed `SAHAY_` and defined in `backend/sahay/config.py`.
 | Retention (job) | `RETENTION_BATCH_SIZE` (500), `RETENTION_MAX_BATCHES` (200), `RETENTION_INTERVAL_S` (3600) |
 | Privacy | `REAUTH_MAX_AGE_S` (600), `ERASURE_ATTEMPTS` (3), `AUDIT_PSEUDONYM_KEY` (unset = derived from the auth secret) |
 | Consent | `OTP_PROVIDER` (auto: fake in dev, none elsewhere), `CONSENT_OTP_TTL_S` (600), `CONSENT_OTP_MAX_ATTEMPTS` (5), `DISCLAIMER_TEXT` (draft) |
+| Public demo (`SAHAY_ENV=demo`) | `OPS_KEY` (unset = read-only operations), `DEMO_SANDBOX` (on in demo), `DEMO_SANDBOX_TTL_S` (46800), `DEMO_SANDBOX_MAX` (500), `LLM_DAILY_CALL_LIMIT` (0 = off), `LLM_DAILY_CALL_LIMIT_PER_USER` (0 = off), `UPLOAD_MAX_REQUEST_BYTES` (4300000) |
 | Network | `TRUSTED_PROXY_CIDRS` (empty), `IP_RATE_LIMIT_PER_MIN` (60), `WEBHOOK_IP_RATE_LIMIT_PER_MIN` (1200) |
 | Medicine data | `DRUG_CATALOG_PROVIDER`, `INTERACTION_SOURCE` (`module:attribute`; unset = curated demo tables) |
 | Model sampling | `LLM_TEMPERATURE_DETERMINISTIC` (0.0), `LLM_TEMPERATURE_ANSWER` (0.2); not sent to Anthropic (see tech stack) |

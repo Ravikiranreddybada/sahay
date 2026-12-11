@@ -6,6 +6,8 @@ import asyncio
 import hmac
 import json
 import logging
+import re
+import time
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
@@ -34,11 +36,13 @@ from ..obs.sse import SSEReplayBuffer
 from ..obs.tracing import trace_call
 from ..reliability.ratelimit import TokenBucket
 from ..safety.injection import rules_catalog
+from ..store import sandbox
 from ..store.checkpoint import setup_checkpointer
 from ..store.demo_accounts import Account, DemoAccounts, EmailTaken
 from ..store.erasure import Context as ErasureContext
 from ..store.erasure import erase_user, export_user, retry_pending
 from ..store.retention import run_if_enabled
+from ..store.sandbox import sweep_sandboxes
 from ..store.sql import store_call
 from .client_ip import client_ip, proxy_networks, public_rate_limit, webhook_rate_limit
 
@@ -65,6 +69,7 @@ class FeedbackIn(BaseModel):
 
 class LoginIn(BaseModel):
     persona: str = Field(description="U1001 | U1002 | U1003 | ops")
+    visitor: str | None = Field(None, max_length=64, description="signed demo visitor token from an earlier login")
 
 
 class ResolveIn(BaseModel):
@@ -87,6 +92,16 @@ class DocumentConfirmIn(BaseModel):
 
 
 def check_settings(s: Settings) -> None:
+    if s.env == "demo":
+        if not s.dev_login or not s.database_url:
+            raise RuntimeError("demo requires database-backed public demo login")
+        if s.auth_secret == Settings.model_fields["auth_secret"].default or len(s.auth_secret) < 32:
+            raise RuntimeError("SAHAY_AUTH_SECRET must be set to a strong secret in demo")
+        if s.ops_key and len(s.ops_key) < 24:
+            raise RuntimeError("SAHAY_OPS_KEY must be at least 24 characters in demo")
+        if s.otp_provider == "fake":
+            raise RuntimeError("fake OTP is not permitted in demo")
+        return
     if s.env != "dev":
         if s.auth_secret == Settings.model_fields["auth_secret"].default or len(s.auth_secret) < 32:
             raise RuntimeError("SAHAY_AUTH_SECRET must be set to a strong secret outside dev")
@@ -146,7 +161,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         agent = await stack.enter_async_context(build_agent(s, checkpointer=cp, redis=redis, pool=getattr(app.state, "db_pool", None)))
         app.state.agent = agent
         app.state.channels = build_channels(agent, s, s.data_dir)
-        if s.env != "dev":
+        if s.env not in {"dev", "demo"}:
             from ..channels.inbound_jobs import AsyncInboundJobs
 
             app.state.inbound_jobs = AsyncInboundJobs(app.state.db_pool)
@@ -165,7 +180,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             app.state.webhook_limiter = TokenBucket(s.webhook_ip_rate_limit_per_min)
         sweeper = asyncio.create_task(_reminder_loop(app, s.reminder_interval_s)) if s.env == "dev" and s.reminder_interval_s > 0 else None
         # Outside dev the worker process owns retention and erasure retries.
-        maintenance = asyncio.create_task(_maintenance_loop(app)) if s.env == "dev" else None
+        maintenance = asyncio.create_task(_maintenance_loop(app)) if s.env in {"dev", "demo"} else None
         try:
             yield
         finally:
@@ -212,6 +227,8 @@ async def _maintenance_loop(app: FastAPI, every_s: int = 60) -> None:
         agent = app.state.agent
         try:
             await retry_pending(agent)
+            await sweep_sandboxes(agent)
+            await agent.deps.sql.execute("domain", "DELETE FROM revoked_sessions WHERE expires_at < ?", (time.time(),))
             if loop.time() >= next_retention:
                 await run_if_enabled(agent.deps.sql, app.state.settings, agent.flags)
                 next_retention = loop.time() + app.state.settings.retention_interval_s
@@ -238,6 +255,8 @@ class RequestSizeLimitMiddleware:
             return
         settings = getattr(scope.get("app").state, "settings", None)
         limit = self.limit or (settings.max_request_bytes if settings else Settings().max_request_bytes)
+        if not self.limit and scope.get("path") == "/v1/health/documents/draft":
+            limit = max(limit, (settings or Settings()).upload_max_request_bytes)
         if length > limit:
             await self._reject(send, 413, "Request body too large.")
             return
@@ -271,7 +290,9 @@ class RequestSizeLimitMiddleware:
         await send({"type": "http.response.body", "body": body})
 
 
-app = FastAPI(title="Sahay API", version=package_version("sahay"), lifespan=lifespan)
+# the public demo does not publish its API surface
+_hidden = {"docs_url": None, "redoc_url": None, "openapi_url": None} if get_settings().env == "demo" else {}
+app = FastAPI(title="Sahay API", version=package_version("sahay"), lifespan=lifespan, **_hidden)
 install_error_handlers(app)
 _sse_replay = SSEReplayBuffer()
 def cors_origins_for(settings: Settings) -> list[str]:
@@ -337,15 +358,34 @@ def _sse(ev: dict[str, Any]) -> bytes:
 
 # ------------------------------------------------------------------------------- auth
 async def dev_login(body: LoginIn, req: Request) -> dict[str, Any]:
+    """Public demo sign-in. Members are synthetic families; "ops" is read-only without the ops key."""
     s: Settings = req.app.state.settings
     if not s.dev_login:
         raise HTTPException(404, "Not found")
     await _limit(req, f"login:{client_ip(req)}")
+    visitor, signed = sandbox.read_visitor(s.auth_secret, body.visitor)
+
+    def session(sub: str, role: str) -> dict[str, Any]:
+        return {"token": auth.issue(s.auth_secret, sub, role, s.token_ttl_s), "role": role, "sub": sub, "visitor": signed}
+
     if body.persona == "ops":
-        return {"token": auth.issue(s.auth_secret, "ops-demo", "ops", s.token_ttl_s), "role": "ops", "sub": "ops-demo"}
+        supplied = req.headers.get("x-ops-key")
+        if supplied is not None:
+            if not s.ops_key or not hmac.compare_digest(s.ops_key.encode(), supplied.encode()):
+                raise HTTPException(403, "That operations key is not right.")
+            return session("ops-demo", "ops")
+        if s.env == "dev" and not s.ops_key:
+            return session("ops-demo", "ops")  # a laptop with no key configured
+        return session(f"viewer-{visitor}", "viewer")
     if body.persona not in DEMO_PERSONAS:
         raise HTTPException(400, "Unknown demo persona")
-    return {"token": auth.issue(s.auth_secret, body.persona, "member", s.token_ttl_s), "role": "member", "sub": body.persona}
+    if not _sandboxed(s):
+        return session(body.persona, "member")
+    return session(await sandbox.ensure_sandbox(_agent(req).deps.sql, body.persona, visitor), "member")
+
+
+def _sandboxed(s: Settings) -> bool:
+    return s.env == "demo" if s.demo_sandbox is None else s.demo_sandbox
 
 
 class SignupIn(BaseModel):
@@ -392,7 +432,7 @@ async def dev_signin(body: SigninIn, req: Request) -> dict[str, Any]:
     return _account_session(s, account)
 
 
-if Settings().env == "dev":
+if Settings().env in {"dev", "demo"}:
     app.add_api_route("/v1/auth/dev-login", dev_login, methods=["POST"], dependencies=[Depends(public_rate_limit)])
     app.add_api_route("/v1/auth/dev-signup", dev_signup, methods=["POST"], dependencies=[Depends(public_rate_limit)])
     app.add_api_route("/v1/auth/dev-signin", dev_signin, methods=["POST"], dependencies=[Depends(public_rate_limit)])
@@ -405,8 +445,8 @@ async def logout(req: Request) -> dict[str, bool]:
         raise HTTPException(401, "Sign in required.", headers={"WWW-Authenticate": "Bearer"})
     principal = auth.verify_principal(req.app.state.settings, token)
     redis = getattr(req.app.state, "redis", None)
-    if principal.jti and principal.exp and redis is not None:
-        await auth.revoke_jti(redis, principal.jti, principal.exp)
+    if principal.jti and principal.exp:
+        await auth.revoke_jti(redis, principal.jti, principal.exp, req.app.state.agent.deps.sql)
     return {"ok": True}
 
 
@@ -414,6 +454,22 @@ async def logout(req: Request) -> dict[str, bool]:
 async def me(p: Principal = Depends(auth.member)) -> dict[str, Any]:
     rows = await asyncio.to_thread(servers.store().q, "SELECT name, city, plan FROM users WHERE user_id=?", (p.sub,))
     return {"user_id": p.sub, **(rows[0] if rows else {})}
+
+
+@app.delete("/v1/me/account")
+async def delete_account(req: Request, p: Principal = Depends(auth.recent_member)) -> dict[str, Any]:
+    """Close an email account: conversations, records, uploads, then the name, email and password."""
+    if not re.fullmatch(r"M\d{6}", p.sub):
+        raise HTTPException(400, "This is a shared demo family, not an account. Its copy is removed automatically.")
+    agent = _agent(req)
+    outcome = await erase_user(ErasureContext(p.sub, agent), attempts=req.app.state.settings.erasure_attempts)
+    if not outcome["complete"]:
+        raise HTTPException(503, "Some data could not be deleted, so the account was kept. Please try again.")
+    await sandbox.purge_domain(agent.deps.sql, p.sub)
+    deleted = await _demo_accounts(req).delete(p.sub)
+    await auth.revoke_subject(getattr(req.app.state, "redis", None), p.sub,
+                              time.time() + req.app.state.settings.token_ttl_s, agent.deps.sql)
+    return {"deleted": deleted, **outcome}
 
 
 # ------------------------------------------------------------------------------- chat (member)
@@ -612,10 +668,20 @@ def _next_page(response: Response, cursor: str | None) -> None:
         response.headers["X-Next-Cursor"] = cursor
 
 
-@app.get("/v1/traces", dependencies=[Depends(auth.ops)])
+def _visible_to_viewer(p: Principal) -> list[str]:
+    """The accounts a read-only demo visitor may see: their own copies of the demo families."""
+    visitor = p.sub.removeprefix("viewer-")
+    return [sandbox.sandbox_id(persona, visitor) for persona in sorted(DEMO_PERSONAS)]
+
+
+@app.get("/v1/traces")
 async def list_traces(req: Request, response: Response, limit: int = 50, before: str | None = None,
-                      user_id: str | None = None) -> list[dict[str, Any]]:
+                      user_id: str | None = None, p: Principal = Depends(auth.ops_view)) -> list[dict[str, Any]]:
     traces, size = _agent(req).deps.traces, _page_size(limit)
+    if p.role == "viewer":
+        own = [row for account in _visible_to_viewer(p)
+               for row in await trace_call(traces.list, size, user_id=account)]
+        return sorted(own, key=lambda row: row["started_at"], reverse=True)[:size]
     rows = await trace_call(traces.list, size, before=before, user_id=user_id)
     _next_page(response, traces.cursor(rows[-1]) if len(rows) == size else None)
     return rows
@@ -628,11 +694,13 @@ async def get_trace(trace_id: str, req: Request) -> dict[str, Any]:
     tok = auth._bearer(req)
     if tok:
         principal = await asyncio.to_thread(auth.verify_principal, s, tok)
-        await auth.check_jti_not_revoked(getattr(req.app.state, "redis", None), principal.jti)  # signed-out tokens stay out
+        await auth.check_session(getattr(req.app.state, "redis", None), principal,
+                                 getattr(_agent(req).deps, "sql", None))  # signed-out tokens stay out
     else:
-        principal = await auth.ops(req)  # ops key, or 401
+        principal = await auth.ops_view(req)  # ops key, or 401
     t = await trace_call(_agent(req).deps.traces.get, trace_id)
-    if not t or (principal.role == "member" and t["user_id"] != principal.sub):
+    if not t or (principal.role == "member" and t["user_id"] != principal.sub) or (
+            principal.role == "viewer" and t["user_id"] not in _visible_to_viewer(principal)):
         raise HTTPException(404, "trace not found")
     return t
 
@@ -650,14 +718,18 @@ async def get_trace_cost(trace_id: str, req: Request) -> dict[str, Any]:
     return conversation_cost(await get_trace(trace_id, req))
 
 
-@app.get("/v1/safety/rules", dependencies=[Depends(auth.ops)])
+@app.get("/v1/safety/rules", dependencies=[Depends(auth.ops_view)])
 async def safety_rules() -> dict[str, Any]:
     return rules_catalog()
 
 
-@app.get("/v1/handoffs", dependencies=[Depends(auth.ops)])
-async def handoffs(req: Request, response: Response, limit: int = 50,
-                   before: str | None = None) -> list[dict[str, Any]]:
+@app.get("/v1/handoffs")
+async def handoffs(req: Request, response: Response, limit: int = 50, before: str | None = None,
+                   p: Principal = Depends(auth.ops_view)) -> list[dict[str, Any]]:
+    if p.role == "viewer":
+        rows, _ = await store_call(_agent(req).deps.handoffs.page, _page_size(200))
+        own = set(_visible_to_viewer(p))
+        return [row for row in rows if row["user_id"] in own][:_page_size(limit)]
     rows, cursor = await store_call(_agent(req).deps.handoffs.page, _page_size(limit), before=before)
     _next_page(response, cursor)
     return rows
@@ -670,7 +742,7 @@ async def resolve_handoff(ticket_id: str, body: ResolveIn, req: Request) -> dict
     return {"ticket_id": ticket_id, "status": "resolved"}
 
 
-@app.get("/v1/kb", dependencies=[Depends(auth.ops)])
+@app.get("/v1/kb", dependencies=[Depends(auth.ops_view)])
 async def kb(req: Request) -> dict[str, Any]:
     deps = _agent(req).deps
     docs: dict[str, dict[str, Any]] = {}
@@ -691,7 +763,7 @@ async def kb_reindex(req: Request) -> dict[str, Any]:
     return {**out, "kb_version": deps.kb_version}
 
 
-@app.get("/v1/evals/latest", dependencies=[Depends(auth.ops)])
+@app.get("/v1/evals/latest", dependencies=[Depends(auth.ops_view)])
 async def evals_latest(set: str = Query("golden", pattern="^(golden|heldout)$")) -> dict[str, Any]:  # noqa: A002
     # This file is backend/sahay/api/_handlers.py; reports live in backend/evals/reports.
     for p in sorted((Path(__file__).resolve().parents[2] / "evals" / "reports").glob("*.json"), reverse=True):
@@ -726,7 +798,7 @@ async def wa_webhook(req: Request, background: BackgroundTasks) -> dict[str, str
         msgs = wa.parse(json.loads(raw))
     except (json.JSONDecodeError, AttributeError) as e:
         raise HTTPException(400, "malformed payload") from e
-    if s.env != "dev":
+    if s.env not in {"dev", "demo"}:
         # Commit intake before returning 200. A crash or rollout after this point
         # leaves the message available to a separately deployed worker.
         accepted = await req.app.state.inbound_jobs.enqueue(msgs)
@@ -742,21 +814,50 @@ async def wa_webhook(req: Request, background: BackgroundTasks) -> dict[str, str
     return {"status": "accepted", "messages": str(len(msgs))}
 
 
-@app.post("/v1/channels/whatsapp/simulate", dependencies=[Depends(auth.ops)])
-async def wa_simulate(body: SimulateIn, req: Request) -> dict[str, Any]:
+_DEMO_NUMBERS = (("919800000001", "Ananya", "U1001"), ("919800000002", "Rahul", "U1002"),
+                 ("919800000003", "Fatima", "U1003"))
+
+
+async def _viewer_numbers(req: Request, p: Principal) -> list[tuple[str, str, str]]:
+    """(phone, name, account) for the visitor's own copies of the demo families, creating any missing."""
+    visitor, sql = p.sub.removeprefix("viewer-"), _agent(req).deps.sql
+    out = []
+    for _, name, persona in _DEMO_NUMBERS:
+        account = await sandbox.ensure_sandbox(sql, persona, visitor)
+        out.append((sandbox.sandbox_phone(account), name, account))
+    return out
+
+
+@app.get("/v1/channels/whatsapp/numbers")
+async def wa_numbers(req: Request, p: Principal = Depends(auth.ops_view)) -> list[dict[str, str]]:
+    """Numbers the simulator may send from."""
+    if p.role == "viewer":
+        return [{"phone": phone, "who": f"{name} (your copy)"} for phone, name, _ in await _viewer_numbers(req, p)]
+    shared = [{"phone": phone, "who": f"{name} ({account})"} for phone, name, account in _DEMO_NUMBERS]
+    return [*shared, {"phone": "911111111111", "who": "Unlinked number"}]
+
+
+@app.post("/v1/channels/whatsapp/simulate")
+async def wa_simulate(body: SimulateIn, req: Request, p: Principal = Depends(auth.ops_view)) -> dict[str, Any]:
     """Run one inbound WhatsApp message through the real channel code, synchronously."""
-    if req.app.state.settings.env != "dev":
-        # Outside dev this would let an operator speak as any member and confirm their writes.
+    if req.app.state.settings.env not in {"dev", "demo"}:
+        # Outside dev and the synthetic demo this would let an operator speak as any member and confirm their writes.
         raise HTTPException(404, "Not found")
+    if p.role == "viewer" and body.phone not in {phone for phone, _, _ in await _viewer_numbers(req, p)}:
+        raise HTTPException(403, "In the public demo you can message only from your own demo numbers.")
     ch = req.app.state.channels
     ids = await ch.whatsapp.handle(wa.Inbound(msg_id=f"sim-{uuid.uuid4().hex[:10]}", phone=body.phone, text=body.text))
     outbox = {o["id"]: o for o in await store_call(ch.outbox.list, 100)}
     return {"replies": [outbox[i] for i in ids if i in outbox]}
 
 
-@app.get("/v1/channels/outbox", dependencies=[Depends(auth.ops)])
-async def outbox(req: Request, response: Response, limit: int = 50,
-                 before: str | None = None) -> list[dict[str, Any]]:
+@app.get("/v1/channels/outbox")
+async def outbox(req: Request, response: Response, limit: int = 50, before: str | None = None,
+                 p: Principal = Depends(auth.ops_view)) -> list[dict[str, Any]]:
+    if p.role == "viewer":
+        rows, _ = await store_call(req.app.state.channels.outbox.page, _page_size(200))
+        own = set(_visible_to_viewer(p))
+        return [row for row in rows if row["user_id"] in own][:_page_size(limit)]
     rows, cursor = await store_call(req.app.state.channels.outbox.page, _page_size(limit), before=before)
     _next_page(response, cursor)
     return rows
@@ -771,19 +872,21 @@ async def outbox_dead(req: Request, response: Response, limit: int = 50,
     return rows
 
 
-@app.get("/v1/reminders/due", dependencies=[Depends(auth.ops)])
-async def reminders_due(req: Request) -> list[dict[str, Any]]:
-    due = await asyncio.to_thread(req.app.state.channels.reminders.due)
+@app.get("/v1/reminders/due")
+async def reminders_due(req: Request, p: Principal = Depends(auth.ops_view)) -> list[dict[str, Any]]:
+    only = set(_visible_to_viewer(p)) if p.role == "viewer" else None
+    due = await asyncio.to_thread(req.app.state.channels.reminders.due, None, only)
     return [{k: v for k, v in r.items() if k != "phone"} for r in due]
 
 
-@app.post("/v1/reminders/run", dependencies=[Depends(auth.ops)])
-async def reminders_run(req: Request) -> dict[str, Any]:
-    return await req.app.state.channels.reminders.sweep()
+@app.post("/v1/reminders/run")
+async def reminders_run(req: Request, p: Principal = Depends(auth.ops_view)) -> dict[str, Any]:
+    only = set(_visible_to_viewer(p)) if p.role == "viewer" else None
+    return await req.app.state.channels.reminders.sweep(only=only)
 
 
 # ------------------------------------------------------------------------------- platform
-@app.get("/v1/meta", dependencies=[Depends(auth.ops)])
+@app.get("/v1/meta", dependencies=[Depends(auth.ops_view)])
 async def meta(req: Request) -> dict[str, Any]:
     d = _agent(req).deps
     models = d.settings.model_tier_map(d.router.mode)

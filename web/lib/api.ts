@@ -49,14 +49,47 @@ export type TraceRow = { trace_id: string; thread_id: string; user_id: string; q
 // server-managed, HttpOnly session cookie supplied by the identity provider. The
 // synthetic demo flow is deliberately opt-in, so a production browser can never mint
 // a bearer token for an arbitrary member (or the ops role).
-type Session = { token: string; role: "member" | "ops"; sub: string };
+type Session = { token: string; role: "member" | "ops" | "viewer"; sub: string; visitor?: string };
 const sessions = new Map<string, Session>();
 // Local development remains zero-config, but every production build defaults to
 // real authentication. A demo deployment must explicitly opt in at build time.
 const demoAuthEnabled = process.env.NEXT_PUBLIC_DEMO_AUTH === "true"
   || (process.env.NODE_ENV !== "production" && process.env.NEXT_PUBLIC_DEMO_AUTH !== "false");
 
-export async function signIn(persona: string): Promise<Session> {
+const VISITOR = "sahay.visitor";
+const OPS_KEY = "sahay.opsKey";
+
+function stored(area: "localStorage" | "sessionStorage", key: string): string | null {
+  return typeof window === "undefined" ? null : window[area].getItem(key);
+}
+
+// One sign-in at a time: the first one names this visitor, and the rest must reuse that name.
+let queue: Promise<unknown> = Promise.resolve();
+export function signIn(persona: string): Promise<Session> {
+  const cached = sessions.get(persona);
+  if (cached) return Promise.resolve(cached);
+  const next = queue.then(() => newSession(persona));
+  queue = next.catch(() => undefined);
+  return next;
+}
+
+/** "viewer" (read-only, own activity) unless this tab holds the operations key. */
+export async function opsRole(): Promise<"ops" | "viewer"> {
+  return (await signIn("ops")).role === "ops" ? "ops" : "viewer";
+}
+
+export async function unlockOps(key: string): Promise<void> {
+  window.sessionStorage.setItem(OPS_KEY, key);
+  sessions.delete("ops");
+  await signIn("ops"); // throws, and forgets the key, if it is wrong
+}
+
+export function forgetSessions() {
+  sessions.clear();
+  if (typeof window !== "undefined") window.sessionStorage.removeItem(OPS_KEY);
+}
+
+async function newSession(persona: string): Promise<Session> {
   if (!demoAuthEnabled) {
     throw new Error("Demo sign-in is disabled. Sign in through the configured identity provider.");
   }
@@ -73,9 +106,18 @@ export async function signIn(persona: string): Promise<Session> {
     if (typeof window !== "undefined") window.location.assign("/login?expired=1");
     throw new Error("Your session has ended. Please log in again.");
   }
-  const r = await fetch("/api/v1/auth/dev-login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ persona }) });
-  if (!r.ok) throw new Error(readable((await r.json().catch(() => ({}))).detail, r.status));
+  // The visitor token keeps one private copy of the demo records for this browser.
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  const opsKey = persona === "ops" ? stored("sessionStorage", OPS_KEY) : null;
+  if (opsKey) headers["x-ops-key"] = opsKey;
+  const visitor = stored("localStorage", VISITOR);
+  const r = await fetch("/api/v1/auth/dev-login", { method: "POST", headers, body: JSON.stringify({ persona, visitor }) });
+  if (!r.ok) {
+    if (opsKey && r.status === 403) window.sessionStorage.removeItem(OPS_KEY);
+    throw new Error(readable((await r.json().catch(() => ({}))).detail, r.status));
+  }
   const s = (await r.json()) as Session;
+  if (s.visitor && typeof window !== "undefined") window.localStorage.setItem(VISITOR, s.visitor);
   sessions.set(persona, s);
   return s;
 }

@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -11,8 +12,8 @@ from cryptography.fernet import Fernet
 
 
 class DocumentIntake:
-    def __init__(self, root: Path, secret: str, max_bytes: int) -> None:
-        self.root, self.secret, self.max_bytes = root, secret, max_bytes
+    def __init__(self, root: Path, secret: str, max_bytes: int, ocr_endpoint: str | None = None) -> None:
+        self.root, self.secret, self.max_bytes, self.ocr_endpoint = root, secret, max_bytes, ocr_endpoint
         self.root.mkdir(parents=True, exist_ok=True)
 
     def _box(self, user_id: str) -> Fernet:
@@ -23,21 +24,51 @@ class DocumentIntake:
         safe_user = hashlib.sha256(user_id.encode()).hexdigest()
         return self.root / safe_user / f"{doc_id}.json.enc"
 
+    def _read_photo(self, content_type: str | None, data: bytes) -> str:
+        if not self.ocr_endpoint:
+            raise ValueError("Photo reading is not available here yet. Please upload a PDF.")
+        try:
+            payload = json.dumps({"image_base64": base64.b64encode(data).decode(), "content_type": content_type}).encode()
+            request = urllib.request.Request(self.ocr_endpoint.rstrip("/") + "/ocr", data=payload,
+                                             headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(request, timeout=15) as response:
+                return str(json.loads(response.read()).get("text", ""))[:50_000]
+        except Exception as exc:
+            raise ValueError("The photo could not be read.") from exc
+
+    def export(self, user_id: str) -> list[dict[str, Any]]:
+        folder = self._path(user_id, "x").parent
+        box = self._box(user_id)
+        return [json.loads(box.decrypt(f.read_bytes())) for f in sorted(folder.glob("*.json.enc"))]
+
+    def erase(self, user_id: str) -> int:
+        folder = self._path(user_id, "x").parent
+        files = list(folder.glob("*.json.enc"))
+        for f in files:
+            f.unlink(missing_ok=True)
+        return len(files)
+
     def draft(self, user_id: str, filename: str, content_type: str | None, data: bytes) -> dict[str, Any]:
         if len(data) > self.max_bytes:
             raise ValueError("Document upload too large.")
-        if not data.startswith(b"%PDF-") or content_type not in {"application/pdf", "application/x-pdf", None}:
-            raise ValueError("Only PDF documents are accepted.")
-        try:
-            import io
+        is_pdf = data.startswith(b"%PDF-") and content_type in {"application/pdf", "application/x-pdf", None}
+        is_image = (content_type, data[:4]) in {("image/png", b"\x89PNG"), ("image/webp", b"RIFF")} or (
+            content_type == "image/jpeg" and data.startswith(b"\xff\xd8\xff"))
+        if not is_pdf and not is_image:
+            raise ValueError("Upload a PDF or a JPEG, PNG, or WebP photo.")
+        if is_image:
+            text = self._read_photo(content_type, data)
+        else:
+            try:
+                import io
 
-            from pypdf import PdfReader
-            reader = PdfReader(io.BytesIO(data))
-            text = "\n".join((page.extract_text() or "") for page in reader.pages)[:50_000]
-        except Exception as exc:
-            raise ValueError("The PDF could not be read.") from exc
+                from pypdf import PdfReader
+                reader = PdfReader(io.BytesIO(data))
+                text = "\n".join((page.extract_text() or "") for page in reader.pages)[:50_000]
+            except Exception as exc:
+                raise ValueError("The PDF could not be read.") from exc
         if not text.strip():
-            raise ValueError("No selectable text was found in this PDF.")
+            raise ValueError("No readable text was found in this document.")
         doc_id = hashlib.sha256(data).hexdigest()[:24]
         record = {"id": doc_id, "filename": Path(filename or "document.pdf").name, "text": text,
                   "status": "draft", "kind": "lab_or_prescription"}

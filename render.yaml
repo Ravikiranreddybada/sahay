@@ -12,9 +12,19 @@ services:
     envVars:
       # Neon: use the DIRECT connection string (host without "-pooler"), with ?sslmode=require.
       - { key: SAHAY_DATABASE_URL, sync: false }
-      - { key: SAHAY_ENV, value: dev }        # demo: prod mode forbids dev login
+      - { key: SAHAY_ENV, value: demo }       # restricted demo mode; never use dev-only loops
       - { key: SAHAY_DEV_LOGIN, value: "true" }   # public demo only: set false for real users
+      - { key: SAHAY_FLAG_RETENTION, value: "true" }
+      - { key: SAHAY_FLAG_DISCLAIMER_GATE, value: "true" }
       - { key: SAHAY_AUTH_SECRET, generateValue: true }
+      # Full operations access. Without it the Operations screens are read-only. At least 24 characters.
+      - { key: SAHAY_OPS_KEY, sync: false }
+      # Public demo limits: model calls per day (all visitors, and per visitor), then the offline engine answers.
+      - { key: SAHAY_LLM_DAILY_CALL_LIMIT, value: "1500" }
+      - { key: SAHAY_LLM_DAILY_CALL_LIMIT_PER_USER, value: "150" }
+      # All visitors reach the API from the web host's addresses, so per-address limits are shared.
+      - { key: SAHAY_IP_RATE_LIMIT_PER_MIN, value: "600" }
+      - { key: SAHAY_RATE_LIMIT_PER_MIN, value: "120" }
       - { key: WEB_CONCURRENCY, value: "1" }       # free tier = 512 MB
       - { key: ANTHROPIC_API_KEY, sync: false }    # optional; unset = offline engine
       - { key: GEMINI_API_KEY, sync: false }       # optional; add in Render dashboard / CLI, never commit

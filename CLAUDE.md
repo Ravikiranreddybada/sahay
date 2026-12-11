@@ -6,6 +6,8 @@ Rules for agents are in `AGENTS.md` and `docs/10-production-plan/agent-protocol.
 Short version:
 - Build the `TODO` items in the phase files (A Core, B Models, C Platform, D Features), batch by batch.
 - No test-writing, test runs, eval gates, `verify.sh`, human decisions or sign-offs are needed to finish an item or move on.
+- **Phases E and F are different (owner rule, 2026-12-11):** an item is `BUILT` only when it is wired in, has a passing
+  test and, if a user can see it, has been used in a real browser.
 - An item is `BUILT` when the code is written, wired in, and the app still imports (web: `npm run build`).
 - Never report something as tested, verified, measured or approved when it was not.
 - Keep product safety behaviour intact: deterministic emergency triage, write confirmation, scoped consent.

@@ -12,10 +12,12 @@
 | Network | Private subnets for all services; egress only via NAT to provider endpoints (allow-list) |
 | Abuse | WAF rate rules, per-user token bucket, per-address limit on routes that need no sign-in (`X-Forwarded-For` believed only from `SAHAY_TRUSTED_PROXY_CIDRS`; the API image runs uvicorn with `--no-proxy-headers`), request size limits (message ≤ 2,000 chars) |
 | Prompt injection | Direct: scoring + capability reduction; indirect: data tags + scrub |
-| WhatsApp ownership | A number acts for an account only after it sends back a one-time code from the app. A write is confirmed only by a fresh, single-use code bound to that exact pending action. The `simulate` route exists only in dev |
+| WhatsApp ownership | A number acts for an account only after it sends back a one-time code from the app. A write is confirmed only by a fresh, single-use code bound to that exact pending action. The `simulate` route exists only in dev and the public demo, where a visitor can use only their own numbers |
 | Family consent | Granted with a code sent to the member's ops-registered phone (never the holder's own); every grant and revocation writes a receipt; the member can withdraw without an account. No real OTP provider is built: dev uses a local fake, elsewhere the grant flow is unavailable |
 | Medicine safety | Interaction coverage is `known_interaction`, `known_none` or `unknown`; an unlisted pair is unknown and the answer says so |
+| Sessions | Local tokens carry a `jti`; logout and account deletion revoke them (Redis, else the database, failing closed) |
+| Public demo | `SAHAY_ENV=demo`: a private copy of the demo data per visitor, read-only operations view unless `SAHAY_OPS_KEY` is entered, daily model-call cap, account deletion ([deployment-free.md](deployment-free.md)) |
 | Audit | Every write tool call traced. Family-record reads (allowed and denied) and consent changes go to the append-only `access_audit` table (identifiers, scope, outcome; no record values); an allowed read fails if it cannot be recorded. Retention 365 days by default |
 | Erasure and export | One registry (`store/erasure.py`) covers every member-keyed store; each reports `erased`, `retained` (with reason) or `failed`; failures are queued and retried. Erasure needs a recent sign-in. Backups are outside this (see `10-production-plan/erasure-backup-gap.md`) |
-| DPDP Act 2023 | Purpose limitation; disclaimer acceptance built but **off** (`disclaimer_gate`, draft wording); retention job built but **off** (`retention`, engineering defaults, not legal advice); breach runbook |
+| DPDP Act 2023 | Purpose limitation; disclaimer acceptance (`disclaimer_gate`, draft wording) and the retention job (`retention`, engineering defaults, not legal advice) are **off** by default and on in the public demo; breach runbook |
 | Supply chain | Pinned deps, `pip-audit` + Dependabot in CI, image scanning (ECR) |

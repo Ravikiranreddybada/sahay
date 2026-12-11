@@ -33,6 +33,7 @@ from ..config import get_settings
 from ..health import catalog, labs
 from ..store import access_audit
 from ..store.consent_grants import record_revocation_sync
+from ..store.sandbox import is_sandbox_user
 from .store import DomainStore, PostgresDomainStore
 
 _store: DomainStore | PostgresDomainStore | None = None
@@ -134,8 +135,9 @@ def search_lab_tests(user_id: str, query: str) -> dict[str, Any]:
 @care.tool(annotations=READ)
 def search_doctor_slots(user_id: str, specialty: str, city: str = "bangalore", mode: str = "any") -> dict[str, Any]:
     """Find open consultation slots by specialty and city. mode: video | in_clinic | any."""
-    sql = "SELECT * FROM slots WHERE specialty=? AND city=? AND booked_by IS NULL"
-    args: list[Any] = [specialty.lower(), city.lower()]
+    sql = ("SELECT * FROM slots WHERE specialty=? AND city=? AND booked_by IS NULL "
+           "AND slot_id NOT IN (SELECT slot_id FROM consults WHERE user_id=?)")
+    args: list[Any] = [specialty.lower(), city.lower(), user_id]
     if mode in {"video", "in_clinic"}:
         sql += " AND mode=?"
         args.append(mode)
@@ -153,10 +155,13 @@ def book_consultation(user_id: str, slot_id: str, idempotency_key: str) -> dict[
     if not rows:
         raise ToolError(f"Slot {slot_id} does not exist.")
     r = rows[0]
-    if r["booked_by"]:
+    mine = s.q("SELECT 1 AS hit FROM consults WHERE user_id=? AND slot_id=?", (user_id, r["slot_id"]))
+    if r["booked_by"] or mine:
         raise ToolError(f"Slot {slot_id} was just taken. Please pick another slot.")
     # optimistic concurrency: the UPDATE only wins if the slot is still free
-    changed = s.x("UPDATE slots SET booked_by=? WHERE slot_id=? AND booked_by IS NULL", (user_id, r["slot_id"]))
+    # A demo visitor's copy records the booking for itself only, so the shared slot stays open for others.
+    changed = 1 if is_sandbox_user(user_id) else s.x(
+        "UPDATE slots SET booked_by=? WHERE slot_id=? AND booked_by IS NULL", (user_id, r["slot_id"]))
     if changed == 0:
         raise ToolError(f"Slot {slot_id} was just taken. Please pick another slot.")
     booking_id = "BKG-" + str(int(hashlib.sha1(idempotency_key.encode()).hexdigest(), 16) % 900000 + 100000)

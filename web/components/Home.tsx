@@ -6,11 +6,12 @@ import { Evals } from "@/components/Evals";
 import { Health } from "@/components/Health";
 import { Activity, Book, ChatIcon, Cross, Gauge, Heart, Menu, Phone } from "@/components/Icons";
 import { Knowledge } from "@/components/Knowledge";
+import { OpsAccess } from "@/components/OpsAccess";
 import Clover from "@/components/landing/Clover";
 import { Traces } from "@/components/Traces";
 import { PERSONAS, initials, persona } from "@/lib/personas";
 import { choosePersona, getAccount, getPersonaChoice, signOutLocal, type Account } from "@/lib/account";
-import { getJSON } from "@/lib/api";
+import { forgetSessions, getJSON, opsRole } from "@/lib/api";
 import { localeLabels, messages, type Locale } from "@/lib/i18n";
 
 const AREAS = {
@@ -38,6 +39,7 @@ export default function Home() {
   const [meta, setMeta] = useState<Meta | null | undefined>(undefined);
   const [session, setSession] = useState<Session | undefined>(demoAuthEnabled ? { authenticated: true, sub: user, role: "ops" } : undefined);
   const [account, setAccount] = useState<Account | null>(null);
+  const [role, setRole] = useState<"ops" | "viewer" | null>(null);
   // Demo builds: pick up who signed in on /login or /signup (kept in this browser).
   useEffect(() => {
     if (!demoAuthEnabled) return;
@@ -58,6 +60,7 @@ export default function Home() {
   }
   function demoSignOut() {
     signOutLocal();
+    forgetSessions();
     window.location.assign("/");
   }
   useEffect(() => {
@@ -66,6 +69,7 @@ export default function Home() {
       return;
     }
     getJSON<Meta>("v1/meta", "ops").then(setMeta).catch(() => setMeta(null));
+    if (demoAuthEnabled) opsRole().then(setRole).catch(() => setRole(null));
   }, [session]);
   useEffect(() => {
     const offline = () => setConnection("offline");
@@ -185,11 +189,12 @@ export default function Home() {
         {!authenticated ? <section className="page"><div className="closed"><h2>{session === undefined ? "Checking your secure session…" : copy.app.signInPrompt}</h2>{session !== undefined && <p><a className="btn primary" href="/auth/login?next=/app">{copy.app.signIn}</a></p>}</div></section> : <>
           {/* Chat stays mounted so a conversation survives a look at Health or Operations. */}
           <div className="keep" hidden={current !== "Chat"}><Chat key={activeUser} user={activeUser} demo={demoAuthEnabled} copy={copy} onMenu={() => setNavOpen(true)} /></div>
+          {area === "office" && role === "viewer" && <OpsAccess onUnlocked={() => setRole("ops")} />}
           {current === "Health" && <Health user={activeUser} demo={demoAuthEnabled} />}
           {current === "WhatsApp" && <Channels />}
-          {current === "Traces" && <Traces />}
+          {current === "Traces" && <Traces key={role} />}
           {current === "Evals" && <Evals />}
-          {current === "Knowledge" && <Knowledge />}
+          {current === "Knowledge" && <Knowledge key={role} readOnly={role === "viewer"} />}
         </>}
       </main>
     </div>

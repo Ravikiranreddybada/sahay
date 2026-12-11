@@ -2,11 +2,14 @@
 
 Base: `http://localhost:8000` · OpenAPI at `/docs`.
 
-Auth: `Authorization: Bearer <token>`. **member** tokens carry the user id (the body never does); **ops** tokens (or `X-Ops-Key`) open the operations routes. Dev mints tokens with `/v1/auth/dev-login`, or for email accounts made through `/v1/auth/dev-signup` and `/v1/auth/dev-signin` (demo only, same gate).
+Auth: `Authorization: Bearer <token>`. **member** tokens carry the user id (the body never does); **ops** tokens (or `X-Ops-Key`) open the operations routes; **viewer** tokens (public demo) may read them, limited to the visitor's own traces, handoffs, messages and reminders, and cannot change anything. Rows marked "ops" below with a GET also accept a viewer, except `/v1/channels/outbox/dead`. Dev mints tokens with `/v1/auth/dev-login`, or for email accounts made through `/v1/auth/dev-signup` and `/v1/auth/dev-signin` (demo only, same gate).
 
 | Method | Path | Auth | Body / Query | Returns |
 |---|---|---|---|---|
-| POST | `/v1/auth/dev-login` | — (dev only) | `{persona: U1001\|U1002\|U1003\|ops}` | `{token, role, sub}` |
+| POST | `/v1/auth/dev-login` | — (dev and demo) | `{persona: U1001\|U1002\|U1003\|ops, visitor?}`; `X-Ops-Key` for full ops | `{token, role, sub, visitor?}`. In demo mode a family is a private copy and `ops` without the key is role `viewer`; a wrong key is 403 |
+| POST | `/v1/auth/logout` | any session | — | Revokes this session |
+| DELETE | `/v1/me/account` | email account, **recent sign-in** | — | Erases every store, then the login; the account is kept if erasure is incomplete |
+| GET | `/v1/channels/whatsapp/numbers` | ops or viewer | — | Numbers the simulator may send from |
 | POST | `/v1/auth/dev-signup` | — (dev only) | `{name, email, password (8+), city?}` | `{token, role, sub, name, city, email}`; 409 if the email exists |
 | POST | `/v1/auth/dev-signin` | — (dev only) | `{email, password}` | same as sign-up; 401 on a wrong email or password |
 | GET | `/v1/me` | member | — | Member name, city, plan |
@@ -23,7 +26,7 @@ Auth: `Authorization: Bearer <token>`. **member** tokens carry the user id (the 
 | GET | `/v1/safety/rules` | ops | — | Threat rule pack: ids, OWASP category, weights, examples |
 | GET | `/v1/health/members` | member | — | Self + family on the account, with consent status, scopes, expiry |
 | GET | `/v1/health/overview?member=` | member | `member`: father / mother / first name | Medicines (molecules, duplicates, interactions), lab trends, visit brief — same MCP tools and consent checks as chat |
-| POST | `/v1/health/documents/draft` | member | PDF multipart file | Encrypted extracted draft; no health record write |
+| POST | `/v1/health/documents/draft` | member | PDF multipart file (up to 4 MB through the web proxy) | Encrypted extracted draft; no health record write |
 | POST | `/v1/health/documents/confirm` | member | `{document_id}` | Explicitly saves that member's draft |
 | GET | `/v1/me/data` | member | — | Right of access (DPDP Act 2023): the account's records, plus `stores` (every registered store), `complete` and `failed_stores` |
 | DELETE | `/v1/me/history` | member, **recent sign-in** | — | Right to erasure for conversation data across every registered store: `{complete, retry_queued, stores[]}` with each store `erased`, `retained` (with the reason) or `failed` |
@@ -45,7 +48,7 @@ Auth: `Authorization: Bearer <token>`. **member** tokens carry the user id (the 
 | GET | `/v1/kb` | ops | — | Indexed docs, versions, stale flags, scheduled versions |
 | POST | `/v1/kb/reindex` | ops | — | Incremental re-index stats |
 | GET/POST | `/v1/channels/whatsapp/webhook` | Meta signature (per-address limit) | Cloud API payload | Verify handshake / accept messages |
-| POST | `/v1/channels/whatsapp/simulate` | ops, **dev only** (404 otherwise) | `{phone, text}` | Runs one inbound message synchronously |
+| POST | `/v1/channels/whatsapp/simulate` | ops or viewer (own numbers), **dev and demo only** (404 otherwise) | `{phone, text}` | Runs one inbound message synchronously |
 | GET | `/v1/channels/outbox?limit=&before=` | ops | — | Outbound messages: `pending`, `retry`, `sent`, `simulated`, `dead` |
 | GET | `/v1/channels/outbox/dead?limit=&before=` | ops | — | Messages that exhausted their delivery attempts |
 | GET | `/v1/reminders/due` | ops | — | Reminders a sweep would send now |

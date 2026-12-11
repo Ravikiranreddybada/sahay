@@ -81,6 +81,7 @@ class Settings(BaseSettings):
     tts_fallback_endpoint: str | None = None
     media_max_bytes: int = Field(12_000_000, ge=1)
     document_max_bytes: int = Field(12_000_000, ge=1)
+    ocr_endpoint: str | None = None  # OpenAI-compatible/local OCR service; unset means photos are unavailable
     query_normalizer_endpoint: str | None = None
     query_normalizer_enabled: bool = False
     shadow_sample_rate: float = 0.0
@@ -115,6 +116,7 @@ class Settings(BaseSettings):
     guardrail_enabled: bool = False
     guardrail_timeout_s: float = 0.3
     guardrail_fail_closed: bool = True
+    emergency_model_check_enabled: bool = True  # may only raise urgency; rules remain outage-safe
 
     # Storage. Dev = SQLite files; prod = Postgres/Redis URLs (see docs/SYSTEM_DESIGN.md).
     data_dir: Path = ROOT / "var"
@@ -139,6 +141,14 @@ class Settings(BaseSettings):
     auth_secret: str = "dev-only-secret-change-me"
     token_ttl_s: int = 12 * 3600
     dev_login: bool = False
+    # Public demo (SAHAY_ENV=demo): each visitor gets their own copy of a demo family.
+    demo_sandbox: bool | None = None  # unset = on in demo, off elsewhere
+    demo_sandbox_ttl_s: int = Field(13 * 3600, ge=60)  # since last sign-in; outlives the token
+    demo_sandbox_max: int = Field(500, ge=1)
+    # Daily caps on real model calls, counted in the database. 0 = no cap. Past a cap the
+    # offline engine answers.
+    llm_daily_call_limit: int = Field(0, ge=0)
+    llm_daily_call_limit_per_user: int = Field(0, ge=0)
     ops_key: str | None = None  # optional static key for ops endpoints (CI, dashboards)
     # Production identities are issued and verified by an OIDC provider.  The API accepts
     # only access tokens for this issuer/audience; it never exchanges a browser identity
@@ -150,6 +160,7 @@ class Settings(BaseSettings):
     oidc_ops_mfa_values: str = "mfa,otp,webauthn,hwk"
     cors_origins: str = ""
     max_request_bytes: int = 1_048_576
+    upload_max_request_bytes: int = 4_300_000  # document uploads; under the web host's body limit
 
     # Channels
     whatsapp_verify_token: str = "sahay-dev-verify"

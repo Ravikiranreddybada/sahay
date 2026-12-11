@@ -37,6 +37,24 @@ def test_triage_no_false_alarm(text):
     assert not triage(text).emergency
 
 
+# ---------------------------------------------------------------- Phase E emergency coverage
+@pytest.mark.parametrize("text", [
+    "I took an overdose", "I am planning to kill myself tonight", "snake bit my leg",
+    "she is having a seizure", "sudden worst headache of my life", "my waters broke early",
+    "blood sugar is 35", "seene mein dard aur saans nahi aa rahi hai",
+    "నాకు ఛాతీలో నొప్పి మరియు శ్వాస తీసుకోవడం కష్టం", "எனக்கு மார்பு வலி மூச்சு திணறல்",
+])
+def test_phase_e_triage_urgent_phrasings(text):
+    assert triage(text).emergency
+
+
+@pytest.mark.parametrize("text", [
+    "I need a stroke insurance claim form", "I had a heart attack last year, show my reports",
+])
+def test_phase_e_triage_history_and_insurance_are_not_emergencies(text):
+    assert not triage(text).emergency
+
+
 # ---------------------------------------------------------------- INC-011 idempotency scope
 async def test_idempotency_key_is_per_user(agent):
     hub = agent.deps.hub

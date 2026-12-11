@@ -15,8 +15,8 @@ from ..mcp_servers.store import DomainStore
 
 def main() -> None:
     settings = get_settings()
-    if settings.env != "dev" or not settings.dev_login or not settings.database_url:
-        print("demo seed skipped: needs SAHAY_ENV=dev, SAHAY_DEV_LOGIN=true and SAHAY_DATABASE_URL")
+    if settings.env not in {"dev", "demo"} or not settings.dev_login or not settings.database_url:
+        print("demo seed skipped: needs SAHAY_ENV=dev or demo, SAHAY_DEV_LOGIN=true and SAHAY_DATABASE_URL")
         return
     import psycopg
 

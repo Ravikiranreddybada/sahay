@@ -21,6 +21,7 @@ import hmac
 import json
 import time
 import urllib.request
+import uuid
 from dataclasses import dataclass
 from functools import lru_cache
 from http.cookies import SimpleCookie
@@ -29,7 +30,7 @@ from fastapi import HTTPException, Request
 
 from .config import Settings
 
-ROLES = {"member", "ops"}
+ROLES = {"member", "ops", "viewer"}  # viewer: public demo, read-only, own sandbox only
 
 
 @dataclass(frozen=True)
@@ -57,7 +58,7 @@ def issue(secret: str, sub: str, role: str, ttl_s: int) -> str:
     if role not in ROLES:
         raise ValueError(role)
     now = int(time.time())
-    claims = {"sub": sub, "role": role, "exp": now + ttl_s, "auth_time": now}
+    claims = {"sub": sub, "role": role, "jti": uuid.uuid4().hex, "exp": now + ttl_s, "auth_time": now}
     body = _b64(json.dumps(claims, separators=(",", ":")).encode())
     sig = _b64(hmac.new(secret.encode(), body.encode(), hashlib.sha256).digest())
     return f"{body}.{sig}"
@@ -74,7 +75,8 @@ def verify(secret: str, token: str) -> Principal:
             raise ValueError("expired")
         if claims["role"] not in ROLES:
             raise ValueError("bad role")
-        return Principal(sub=str(claims["sub"]), role=claims["role"], auth_time=_number(claims.get("auth_time")))
+        return Principal(sub=str(claims["sub"]), role=claims["role"], jti=str(claims["jti"]), exp=float(claims["exp"]),
+                         auth_time=_number(claims.get("auth_time")))
     except (ValueError, KeyError, json.JSONDecodeError) as e:
         raise HTTPException(401, "Invalid session.", headers={"WWW-Authenticate": "Bearer"}) from e
 
@@ -136,8 +138,18 @@ def _oidc_discovery(issuer: str) -> dict[str, str]:
     return document
 
 
-async def check_jti_not_revoked(redis, jti: str | None) -> None:
-    if redis is None or not jti:
+async def check_jti_not_revoked(redis, jti: str | None, sql=None) -> None:
+    if not jti:
+        return
+    if redis is None and sql is not None:
+        try:
+            rows = await sql.fetch("domain", "SELECT 1 AS hit FROM revoked_sessions WHERE jti=? AND expires_at > ?", (jti, time.time()))
+        except Exception as exc:  # fail closed, as with Redis
+            raise HTTPException(503, "Session revocation service unavailable.") from exc
+        if rows:
+            raise HTTPException(401, "Session has been revoked.", headers={"WWW-Authenticate": "Bearer"})
+        return
+    if redis is None:
         return
     try:
         revoked = await redis.get(f"sahay:auth:revoked:jti:{jti}")
@@ -147,7 +159,22 @@ async def check_jti_not_revoked(redis, jti: str | None) -> None:
         raise HTTPException(401, "Session has been revoked.", headers={"WWW-Authenticate": "Bearer"})
 
 
-async def revoke_jti(redis, jti: str, exp: float) -> None:
+async def revoke_subject(redis, sub: str, exp: float, sql=None) -> None:
+    """End every session of an account (used when it is closed)."""
+    await revoke_jti(redis, f"sub:{sub}", exp, sql)
+
+
+async def check_session(redis, p: Principal, sql=None) -> None:
+    await check_jti_not_revoked(redis, p.jti, sql)
+    await check_jti_not_revoked(redis, f"sub:{p.sub}", sql)
+
+
+async def revoke_jti(redis, jti: str, exp: float, sql=None) -> None:
+    if redis is None and sql is not None:
+        await sql.execute("domain", "INSERT INTO revoked_sessions (jti, expires_at) VALUES (?,?) ON CONFLICT (jti) DO UPDATE SET expires_at=excluded.expires_at", (jti, exp))
+        return
+    if redis is None:
+        return
     ttl = max(1, int(exp - time.time()))
     await redis.set(f"sahay:auth:revoked:jti:{jti}", "1", ex=ttl)
 
@@ -177,7 +204,7 @@ async def member(req: Request) -> Principal:
     if not tok:
         raise HTTPException(401, "Sign in required.", headers={"WWW-Authenticate": "Bearer"})
     p = verify_principal(_settings(req), tok)
-    await check_jti_not_revoked(getattr(req.app.state, "redis", None), p.jti)
+    await check_session(getattr(req.app.state, "redis", None), p, req.app.state.agent.deps.sql)
     if p.role != "member":
         raise HTTPException(403, "A member session is required for chat.")
     return p
@@ -192,6 +219,14 @@ async def recent_member(req: Request) -> Principal:
 
 
 async def ops(req: Request) -> Principal:
+    p = await ops_view(req)
+    if p.role != "ops":
+        raise HTTPException(403, "This needs the operations key.")
+    return p
+
+
+async def ops_view(req: Request) -> Principal:
+    """Operations screens that are safe to read: ops, or a demo viewer (who sees only their own data)."""
     s = _settings(req)
     key = req.headers.get("x-ops-key")
     if s.ops_key and key and hmac.compare_digest(key, s.ops_key):
@@ -200,7 +235,7 @@ async def ops(req: Request) -> Principal:
     if not tok:
         raise HTTPException(401, "Ops sign-in required.", headers={"WWW-Authenticate": "Bearer"})
     p = verify_principal(s, tok)
-    await check_jti_not_revoked(getattr(req.app.state, "redis", None), p.jti)
-    if p.role != "ops":
+    await check_session(getattr(req.app.state, "redis", None), p, req.app.state.agent.deps.sql)
+    if p.role not in {"ops", "viewer"}:
         raise HTTPException(403, "This page is for the care-operations team.")
     return p

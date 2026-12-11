@@ -39,6 +39,11 @@ async def test_s5_logout_revokes_current_token() -> None:
         await auth.check_jti_not_revoked(redis, "jti-1")
 
 
+def test_phase_e_local_sessions_have_jti() -> None:
+    principal = auth.verify("x" * 32, auth.issue("x" * 32, "member", "member", 60))
+    assert principal.jti and principal.exp
+
+
 def test_s5_id_token_not_accepted_as_api_token(monkeypatch) -> None:
     private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     monkeypatch.setattr(auth, "_jwks_client", lambda _issuer: _Key(private.public_key()))
@@ -72,3 +77,4 @@ def test_s5_discovery_used_for_jwks(monkeypatch) -> None:
 
 def test_s5_sub_with_colon_does_not_collide() -> None:
     assert Agent.thread_key("a:b", "c") != Agent.thread_key("a", "b:c")
+
