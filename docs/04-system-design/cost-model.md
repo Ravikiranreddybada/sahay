@@ -35,3 +35,18 @@ and **tier routing**, not to infra.
 4. Fast-tier answers for templated tool intents (eval-gated).
 5. Semantic cache for FAQs (threshold-gated, version-keyed).
 6. Shorter outputs (2-4 sentences rule) — output tokens are 5× the input price.
+
+## Measured (2026-12-11, live demo, gemini-3.5-flash-lite)
+The table above is a model on other models' prices. This is what traces on the live demo recorded, at the list prices in
+`sahay/llm/models.yaml` ($0.30 / $2.50 per 1M tokens), $1 = ₹85, from 20 turns of the load-test mix sent 25 s apart:
+
+| | |
+|---|---|
+| Turns that ran fully on the model | 10 of 20 |
+| Model calls per such turn | 4.0 |
+| Tokens per such turn | about 4,500 in, 220 out |
+| Cost per 4-turn conversation | **about ₹0.65** |
+
+A small sample, not a bill. The other turns had at least one failed call: the provider returned 429 (rate limit) and
+503 (overloaded), and the router fell back to the offline engine. **The demo's key cannot serve more than light use**,
+and a first unpaced run lost most calls this way.

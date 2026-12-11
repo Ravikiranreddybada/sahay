@@ -127,7 +127,7 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 | E3-5 | Larger medicine data | E3 | BLOCKED | needs a dataset licence decision (DrugBank is paid; DDInter is non-commercial) and a clinician to review it |
 | E3-6 | Supervisor and specialist agents | E3 | TODO |  |
 | E4-1 | Load test | E4 | BUILT | one machine, offline engine: 4 workers + Postgres serve 50 turns/s at p95 119 ms, 129/s at a 150/s burst (load-testing.md). Soak, brownout and multi-host not run |
-| E4-2 | Measured cost per conversation | E4 | TODO |  |
+| E4-2 | Measured cost per conversation | E4 | BUILT | about ₹0.65 per 4-turn conversation from 10 live Gemini turns at list price (cost-model.md). Small sample; the demo key rate-limits |
 | E4-3 | Web unit and browser tests in CI | E4 | TODO |  |
 | E4-4 | Nightly CI without a key | E4 | TODO |  |
 | E4-5 | Redis on the demo | E4 | BLOCKED | needs a free Upstash (or other) Redis URL |
