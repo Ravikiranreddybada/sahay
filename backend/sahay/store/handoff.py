@@ -48,6 +48,25 @@ class HandoffQueue:
             self.db.commit()
         return cur.rowcount == 1
 
+    def reply(self, ticket_id: str, message: str, close: bool = False) -> bool:
+        """Add a message the member will see. Only an open ticket takes one."""
+        with self._lock:
+            row = self.db.execute("SELECT packet FROM handoffs WHERE ticket_id=? AND status='open'", (ticket_id,)).fetchone()
+            if not row:
+                return False
+            packet = json.loads(row[0])
+            packet.setdefault("replies", []).append({"at": time.time(), "message": message})
+            self.db.execute("UPDATE handoffs SET packet=?, status=? WHERE ticket_id=?",
+                            (json.dumps(packet, default=str), "resolved" if close else "open", ticket_id))
+            self.db.commit()
+        return True
+
+    def for_user(self, user_id: str, limit: int = 20) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self.db.execute(f"SELECT {', '.join(_KEYS)} FROM handoffs WHERE user_id=? ORDER BY created_at DESC LIMIT ?",
+                                   (user_id, limit)).fetchall()
+        return [{**dict(zip(_KEYS, r, strict=False)), "packet": json.loads(r[5])} for r in rows]
+
     def page(self, limit: int = 50, *, before: str | None = None) -> tuple[list[dict[str, Any]], str | None]:
         where, args = "", []
         if before:
@@ -86,6 +105,22 @@ class AsyncPostgresHandoffQueue:
             cur = await conn.execute("""UPDATE handoffs SET status='resolved', packet=jsonb_set(packet, '{resolution}', to_jsonb(%s::text), true)
                                      WHERE ticket_id=%s AND status='open'""", (note or "", ticket_id))
             return cur.rowcount == 1
+
+    async def reply(self, ticket_id: str, message: str, close: bool = False) -> bool:
+        async with self.pool.connection() as conn:
+            cur = await conn.execute(
+                """UPDATE handoffs SET status=%s, packet=jsonb_set(packet, '{replies}',
+                       COALESCE(packet->'replies', '[]'::jsonb)
+                       || jsonb_build_object('at', EXTRACT(EPOCH FROM now()), 'message', %s::text), true)
+                   WHERE ticket_id=%s AND status='open'""", ("resolved" if close else "open", message, ticket_id))
+            return cur.rowcount == 1
+
+    async def for_user(self, user_id: str, limit: int = 20) -> list[dict[str, Any]]:
+        async with self.pool.connection() as conn:
+            cur = await conn.execute(
+                """SELECT ticket_id, thread_id, user_id, priority, reason, packet, status, EXTRACT(EPOCH FROM created_at)::float8
+                   FROM handoffs WHERE user_id=%s ORDER BY created_at DESC LIMIT %s""", (user_id, limit))
+            return [dict(zip(_KEYS, row, strict=False)) for row in await cur.fetchall()]
 
     async def page(self, limit: int = 50, *, before: str | None = None) -> tuple[list[dict[str, Any]], str | None]:
         where, args = "", []

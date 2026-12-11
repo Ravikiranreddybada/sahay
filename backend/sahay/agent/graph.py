@@ -64,6 +64,8 @@ ABSTAIN_TEXT = (
     "I want to be sure before I answer this, and I don't have a verified source for it right now. "
     "I can connect you to a care specialist who can confirm."
 )
+DEMO_NO_STAFF = {"emergency": " This is a demo: no care agent is on duty, so please make that call yourself.",
+                 "handoff": " This is a demo: nobody is on duty to reply."}
 REFUSAL_TEXT = "I can only help with your own account here, and I can't take actions on that request."
 
 
@@ -244,6 +246,8 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
     async def emergency(state: AgentState) -> dict[str, Any]:
         cat = state["triage"].get("category") or "default"
         msg = EMERGENCY_MESSAGES.get(cat, EMERGENCY_MESSAGES["default"])
+        if s.env == "demo":
+            msg += DEMO_NO_STAFF["emergency"]
         ticket = await trace_call(deps.handoffs.create,
             thread_id=state["thread_id"], user_id=state["user_id"], priority="P1", reason=f"emergency:{cat}",
             packet={"message": state["query"], "matched": state["triage"].get("matched"), "history": state.get("messages", [])[-6:]},
@@ -463,7 +467,9 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
                     "summary": state.get("summary"), "history": state.get("messages", [])[-8:]},
         )
         metrics.ESCALATIONS.labels("human_requested").inc()
-        msg = f"I've passed this conversation to a care specialist (ticket {ticket}). They will see everything we discussed, so you won't need to repeat yourself."
+        msg = f"I've passed this conversation to a care specialist (ticket {ticket}). They will see everything we discussed, so you won't need to repeat yourself. Their replies appear under Care requests in this chat."
+        if s.env == "demo":
+            msg += DEMO_NO_STAFF["handoff"]
         return {"draft": {"answer": msg, "citations": [], "abstained": False, "follow_up": None, "handoff_ticket": ticket},
                 "verify": {"ok": True, "problems": [], "deterministic": True}, "route": "finalize"}
 

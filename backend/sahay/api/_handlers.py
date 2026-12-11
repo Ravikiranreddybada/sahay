@@ -76,6 +76,11 @@ class ResolveIn(BaseModel):
     note: str | None = Field(None, max_length=500)
 
 
+class ReplyIn(BaseModel):
+    message: str = Field(min_length=1, max_length=1000)
+    close: bool = False
+
+
 class SimulateIn(BaseModel):
     phone: str = Field(pattern=r"^\d{10,15}$")
     text: str = Field(min_length=1, max_length=2000)
@@ -740,6 +745,21 @@ async def resolve_handoff(ticket_id: str, body: ResolveIn, req: Request) -> dict
     if not await trace_call(_agent(req).deps.handoffs.resolve, ticket_id, body.note):
         raise HTTPException(404, "No open ticket with that id.")
     return {"ticket_id": ticket_id, "status": "resolved"}
+
+
+@app.post("/v1/handoffs/{ticket_id}/reply", dependencies=[Depends(auth.ops)])
+async def reply_handoff(ticket_id: str, body: ReplyIn, req: Request) -> dict[str, Any]:
+    if not await trace_call(_agent(req).deps.handoffs.reply, ticket_id, body.message, body.close):
+        raise HTTPException(404, "No open ticket with that id.")
+    return {"ticket_id": ticket_id, "status": "resolved" if body.close else "open"}
+
+
+@app.get("/v1/me/handoffs")
+async def my_handoffs(req: Request, p: Principal = Depends(auth.member)) -> list[dict[str, Any]]:
+    """The member's own requests: status and replies only, never the packet or the internal note."""
+    rows = await store_call(_agent(req).deps.handoffs.for_user, p.sub)
+    return [{"ticket_id": r["ticket_id"], "status": r["status"], "urgent": r["reason"].startswith("emergency:"),
+             "created_at": r["created_at"], "replies": r["packet"].get("replies", [])} for r in rows]
 
 
 @app.get("/v1/kb", dependencies=[Depends(auth.ops_view)])

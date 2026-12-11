@@ -17,6 +17,11 @@
 | Disclaimer gate (flag; on in the public demo) | before the graph | Non-emergency chat waits for acceptance; emergencies are never gated | browser: `web/e2e/demo-mode.spec.ts` |
 | Abuse | API | Per-user token bucket; per-address limit on unauthenticated routes; WAF at edge 🧭 | tests |
 
+No one is on call. An emergency or handoff opens a ticket that waits in the operations queue; in `demo` mode both
+replies say so, after the unchanged 112 / 14416 instruction. A claimed or promised action ("I cancelled…", "I will stop
+sharing…") with no confirmed write is rejected by the verifier, and the family member asked about is read from the user's
+own words, not left to the model.
+
 ## Why rules, not a model, for triage
 Recall must be 100% and must not depend on provider uptime. A false positive costs one line of
 text; a false negative can cost a life. The model check is a second net and never replaces or

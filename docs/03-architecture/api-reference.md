@@ -44,6 +44,8 @@ Auth: `Authorization: Bearer <token>`. **member** tokens carry the user id (the 
 | DELETE | `/v1/me/whatsapp` | member | — | Unlinks every number |
 | GET | `/v1/handoffs?limit=&before=` | ops | — | Handoff tickets, open first |
 | POST | `/v1/handoffs/{ticket_id}/resolve` | ops | `{note?}` | Resolves an open ticket |
+| POST | `/v1/handoffs/{ticket_id}/reply` | ops | `{message, close?}` | A reply the member sees; 404 unless the ticket is open |
+| GET | `/v1/me/handoffs` | member | — | Own tickets: status and replies. Never the context packet or the resolve note |
 | GET | `/v1/evals/latest?set=golden\|heldout` | ops | — | Latest eval report |
 | GET | `/v1/kb` | ops | — | Indexed docs, versions, stale flags, scheduled versions |
 | POST | `/v1/kb/reindex` | ops | — | Incremental re-index stats |

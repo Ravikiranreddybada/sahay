@@ -30,6 +30,18 @@ export function Knowledge({ readOnly = false }: { readOnly?: boolean }) {
       setBusy(false);
     }
   };
+  async function reply(id: string, form: HTMLFormElement) {
+    const message = String(new FormData(form).get("message") ?? "").trim();
+    if (!message) return;
+    setErr(null);
+    try {
+      await postJSON(`v1/handoffs/${id}/reply`, { message });
+      form.reset();
+      setMsg(`Reply sent on ${id}. The member sees it under Care requests.`);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }
   const resolve = async (id: string) => {
     await postJSON(`v1/handoffs/${id}/resolve`, { note: "resolved from ops console" }).catch((e) => setErr(String(e.message)));
     load();
@@ -82,7 +94,13 @@ export function Knowledge({ readOnly = false }: { readOnly?: boolean }) {
                 <td>{t.reason}</td>
                 <td className="mono">{t.user_id}</td>
                 <td><details><summary className="mono">{JSON.stringify(t.packet).slice(0, 90)}…</summary><pre className="attrs">{JSON.stringify(t.packet, null, 2)}</pre></details></td>
-                <td>{t.status === "open" && !readOnly ? <button className="btn ghost" onClick={() => resolve(t.ticket_id)}>Resolve</button> : <span className="muted">{t.status}</span>}</td>
+                <td>{t.status === "open" && !readOnly ? (
+                  <form className="row" onSubmit={(e) => { e.preventDefault(); reply(t.ticket_id, e.currentTarget); }}>
+                    <input className="select" name="message" aria-label={`Reply to ${t.ticket_id}`} placeholder="Reply to the member" maxLength={1000} required />
+                    <button className="btn">Send reply</button>
+                    <button type="button" className="btn ghost" onClick={() => resolve(t.ticket_id)}>Resolve</button>
+                  </form>
+                ) : <span className="muted">{t.status}</span>}</td>
               </tr>
             ))}
             {!tickets.length && <tr><td colSpan={6} className="muted">No handoffs yet.</td></tr>}
