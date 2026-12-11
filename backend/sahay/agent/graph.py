@@ -64,6 +64,7 @@ ABSTAIN_TEXT = (
     "I want to be sure before I answer this, and I don't have a verified source for it right now. "
     "I can connect you to a care specialist who can confirm."
 )
+REFUSAL_TEXT = "I can only help with your own account here, and I can't take actions on that request."
 
 
 def load_prompts() -> dict[str, str]:
@@ -108,6 +109,37 @@ def fast_path(intent: str, e: dict[str, str], query: str = "") -> list[tuple[str
             calls.append(("get_surgery_checklist", {"procedure": e["procedure"]}))
         return calls
     return []
+
+
+def pin_subject(query: str, entities: dict[str, str], from_model: dict[str, str]) -> dict[str, str]:
+    """Whose record is asked about comes from the user's own words, not only from the model: a model
+    that drops "my father" would answer with the account holder's records under his name."""
+    said = extract_entities(query)
+    out = dict(entities)
+    if said.get("member", "self") != "self":
+        out["member"] = said["member"]
+    elif said.get("child_name"):
+        out["child_name"] = from_model.get("child_name") or said["child_name"]
+        if not from_model.get("member"):
+            out.pop("member", None)
+    elif said.get("member") == "self" and not from_model.get("member"):
+        out["member"] = "self"
+    return out
+
+
+def with_subject(props: dict[str, Any], args: dict[str, Any], query: str, entities: dict[str, str]) -> dict[str, Any]:
+    """The same rule applied to a planned tool call that left the person out or named the wrong relation."""
+    said, out = extract_entities(query), dict(args)
+    relation = said.get("member") if said.get("member") != "self" else None
+    if "member" in props:
+        carried = entities.get("member") if said.get("member") != "self" else None
+        if relation:
+            out["member"] = relation
+        elif not out.get("member") and (who := said.get("child_name") or carried) and who != "self":
+            out["member"] = who
+    if "child_name" in props and not out.get("child_name") and (child := said.get("child_name") or entities.get("child_name")):
+        out["child_name"] = child
+    return out
 
 
 def coverage_gap(results: list[dict[str, Any]]) -> bool:
@@ -252,7 +284,7 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
                 intent = sorted(scores, key=lambda i: (-scores[i], INTENT_PRIORITY.index(i)))[0] if scores else "policy_faq"
                 conf, ents, sq = 0.4, extract_entities(query), query
                 live = needs_live_data(query, ents)
-        entities = {**carried, **{k: v for k, v in ents.items() if v}}
+        entities = pin_subject(query, {**carried, **{k: v for k, v in ents.items() if v}}, ents)
         if intent == "human_agent":
             route = "handoff"
         elif intent == "chitchat":
@@ -309,6 +341,7 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
             with span("plan.blocked_tool", kind="guard", tool=tc.name, allowed=sorted(allowed_names)):
                 pass
             return {"route": "retrieve"}
+        tc.args = with_subject(hub.tools[tc.name].input_schema.get("properties", {}), tc.args, state["query"], state.get("entities", {}))
         if any(r["tool"] == tc.name and r["args"] == tc.args for r in results):
             return {"route": "retrieve"}  # loop guard: same call twice
         if hub.tools[tc.name].writes:
@@ -364,7 +397,8 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         evidence = state.get("evidence", [])
         if not evidence and not tools_used:
             # nothing to ground on: abstain without calling the model (cheapest anti-hallucination)
-            return {"draft": {"answer": ABSTAIN_TEXT, "citations": [], "abstained": True, "follow_up": "Connect me to a care specialist"},
+            text = REFUSAL_TEXT if state.get("read_only") else ABSTAIN_TEXT  # a suspected injection is refused, not "unsure"
+            return {"draft": {"answer": text, "citations": [], "abstained": True, "follow_up": "Connect me to a care specialist"},
                     "context_text": "", "grounding_text": "", "context_refs": [], "verify_attempts": attempts + 1, "route": "verify"}
         notes = []
         if state.get("read_only"):

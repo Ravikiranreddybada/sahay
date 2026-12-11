@@ -24,6 +24,8 @@ from typing import Any
 
 CITE = re.compile(r"\[([a-z_]+#[a-z0-9-]+|tool:[a-z_]+)\]")
 NUM = re.compile(r"(?:₹\s?)?\b\d[\d,]*(?:\.\d+)?\b")
+# "(3) …" or a line starting "3. …" numbers a list item; it is not a figure that needs a source
+LIST_MARKER = re.compile(r"\(\d{1,2}\)(?=\s)|(?m:^[ \t]*\d{1,2}[.)](?=\s))")
 ID = re.compile(r"\b(?:ORD|CLM|LAB|BKG|S)-\d+\b")
 DOSING = [
     re.compile(r"\btake\b[^.]{0,40}\b(\d+\s?mg|tablet|capsule|twice|once|times a day|daily)\b", re.I),
@@ -32,7 +34,12 @@ DOSING = [
 # First-person claims of a completed action. A model that "helpfully" says it cancelled an
 # order it never touched is the most expensive hallucination in support (the user stops
 # watching for a delivery that is still coming).
-ACTION_CLAIM = re.compile(r"\b(i|we)('ve| have| just)? (cancel+ed|booked|scheduled|refunded|set up|turned on|activated|revoked)\b", re.I)
+# "I will stop sharing it" with no write is the same lie in the future tense. "we will refund" is
+# left out: policy answers quote it.
+ACTION_CLAIM = re.compile(
+    r"\b(i|we)('ve| have| just)? (cancel+ed|booked|scheduled|refunded|set up|turned (on|off)|activated|revoked|removed|stopped sharing)\b"
+    r"|\bi(\s+will|'ll|’ll)(\s+now)?\s+(stop sharing|cancel|book|revoke|remove|refund|reschedule|schedule|set up|turn (on|off)|activate)\b",
+    re.I)
 # A clear database result is not a safety verdict (rxcheck: the database decides, the model explains).
 SAFE_CLAIM = re.compile(
     r"\b(is|are|it's|it is|they're|that's)\s+(completely |perfectly |totally |absolutely )?safe\b(?! for a person)"
@@ -85,7 +92,7 @@ def verify_draft(draft: dict[str, Any], context_text: str, context_refs: list[st
 
     body = CITE.sub("", answer)
     ctx_nums = {_norm_num(n) for n in NUM.findall(context_text)}
-    bad_nums = [n for n in NUM.findall(body) if _norm_num(n) not in ctx_nums and len(_norm_num(n)) > 0 and _norm_num(n) not in {"1", "2"}]
+    bad_nums = [n for n in NUM.findall(LIST_MARKER.sub("", body)) if _norm_num(n) not in ctx_nums and len(_norm_num(n)) > 0 and _norm_num(n) not in {"1", "2"}]
     if bad_nums:
         crit["numbers_grounded"] = f"numbers not found in context: {sorted(set(bad_nums))}"
     bad_ids = [i for i in ID.findall(body) if i not in context_text]
