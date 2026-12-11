@@ -30,6 +30,9 @@ patient documents: a provider contract that rules out training and retention, an
 A turn's trace keeps the redacted question and, so a thumbs-down can be reviewed, the first 800 redacted characters of the answer.
 Both are erased with the account.
 
+## Installed app
+The service worker caches one static page, the offline emergency numbers. No record or conversation is stored by it.
+
 ## Outside apps (MCP gateway)
 - Read tools only. The account comes from the token; no tool takes a user id. The internal MCP servers stay unexposed.
 - A signed-in member approves each app and can remove it in Health → Connected apps. Account erasure removes it too.
