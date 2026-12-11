@@ -41,6 +41,8 @@ CREATE INDEX IF NOT EXISTS med_schedules_user_idx ON med_schedules (user_id, mem
 CREATE TABLE IF NOT EXISTS med_doses (schedule_id TEXT NOT NULL, user_id TEXT NOT NULL, day TEXT NOT NULL, time TEXT NOT NULL, status TEXT NOT NULL, logged_at TEXT NOT NULL, PRIMARY KEY (schedule_id, day, time));
 CREATE TABLE IF NOT EXISTS brief_shares (share_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, user_id TEXT NOT NULL, member TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL, expires_at DOUBLE PRECISION NOT NULL, opened INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS brief_shares_user_idx ON brief_shares (user_id);
+CREATE TABLE IF NOT EXISTS memory_notes (note_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, text TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL);
+CREATE INDEX IF NOT EXISTS memory_notes_user_idx ON memory_notes (user_id);
 CREATE INDEX IF NOT EXISTS children_user_idx ON children(user_id);
 CREATE INDEX IF NOT EXISTS orders_user_date_idx ON orders(user_id, placed_at);
 CREATE INDEX IF NOT EXISTS lab_bookings_user_date_idx ON lab_bookings(user_id, collected_at);

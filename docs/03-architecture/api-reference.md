@@ -120,3 +120,7 @@ In-app only. The person chooses the times; the medicine must be on the current l
 | `GET /v1/me/briefs`, `DELETE /v1/me/briefs/{id}` | member | own links, remove one |
 | `POST /v1/me/briefs` | member | `{member, days: 1-7, confirm: true}` returns `{id, token, expires_at}`; the token is shown once |
 | `POST /v1/briefs/open` | none, rate limited by address | `{token}` returns the brief, read live under the sharer's current consent; every open is audited |
+
+## Memory across chats
+`GET /v1/me/memory`, `POST /v1/me/memory` `{text}` (3 to 200 characters, 10 notes), `DELETE /v1/me/memory/{id}`; member only.
+A note that reads as an emergency or as an instruction to change the assistant's rules is refused; personal numbers are masked.

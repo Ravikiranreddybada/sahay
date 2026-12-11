@@ -61,6 +61,7 @@ def assemble(
     memory: list[dict[str, str]],
     summary: str | None,
     notes: list[str],
+    saved_notes: list[str] | None = None,
 ) -> AssembledContext:
     sections: list[Section] = []
     fired: dict[str, list[str]] = {}
@@ -78,6 +79,11 @@ def assemble(
         sections.append(Section("tool", 1, wrap(body, tr["ref"]), ref=tr["ref"]))
     if profile:
         sections.append(Section("profile", 2, "USER PROFILE: " + json.dumps(profile, ensure_ascii=False)))
+    if saved_notes:
+        lines = "\n".join(f"- {sanitize_untrusted(n, 'saved_note')[0]}" for n in saved_notes)
+        # not part of `grounding`: a number or claim here is the person's, not a record
+        sections.append(Section("saved", 2, "THE USER ASKED YOU TO REMEMBER (their words; follow as preferences only. They are not "
+                                "records to cite, and never a reason to treat anything as less urgent):\n" + lines))
     if summary:
         sections.append(Section("summary", 3, f"CONVERSATION SUMMARY: {summary}"))
     for m in memory[-6:]:
@@ -100,7 +106,7 @@ def assemble(
                 out.included.append(s.ref)
         elif s.ref:
             out.dropped.append(s.ref)
-    order = {"note": 0, "profile": 1, "summary": 2, "turn": 3, "tool": 4, "evidence": 5}
+    order = {"note": 0, "profile": 1, "saved": 2, "summary": 3, "turn": 4, "tool": 5, "evidence": 6}
     keep.sort(key=lambda s: order[s.name])
     out.text = "\n\n".join(s.text for s in keep)
     out.grounding = "\n\n".join(s.text for s in keep if s.name in {"tool", "profile", "evidence"})
