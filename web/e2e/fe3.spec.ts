@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { acceptNotice } from "./notice";
+
+test.beforeEach(async ({ page }) => { await acceptNotice(page); });
 
 test("test_fe3_confirm_write_requires_explicit_choice", async ({ page }) => {
   const consoleErrors: string[] = [];

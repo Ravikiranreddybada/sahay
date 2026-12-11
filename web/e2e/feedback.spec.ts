@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { acceptNotice } from "./notice";
+
+test.beforeEach(async ({ page }) => { await acceptNotice(page); });
 
 test("a thumbs-down turn reaches the review queue and becomes an eval case", async ({ page }) => {
   const asked = `Where is my order ORD-1042? ref ${Date.now() % 1000}`;
