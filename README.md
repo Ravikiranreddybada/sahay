@@ -4,10 +4,33 @@ An agentic healthcare **care assistant** that is *reliably right instead of conf
 resolution for orders, lab reports, claims and refunds, plus personalised **vaccination** and **surgery**
 journeys. LangGraph + MCP + hybrid RAG + eval gate. Designed for **1 lakh daily active users**.
 
-```
-guard_in ─► classify ─► plan_tools ⇄ confirm(HITL) ─► retrieve ─► answer ─► verify ─► finalize
-   │            ├─► handoff        (5 MCP servers)       │ cache hit ─────────────────▲
-   └─► emergency (no LLM)  └─► smalltalk                └────── regenerate once ◄──┘
+```mermaid
+flowchart LR
+  subgraph Clients
+    web["Web app (Next.js)"]
+    wa["WhatsApp webhook"]
+    ext["Outside assistant<br/>(MCP client)"]
+  end
+  subgraph API["API (FastAPI)"]
+    agent
+    gw["Read-only MCP gateway<br/>OAuth 2.1 + PKCE"]
+  end
+  subgraph agent["Agent (LangGraph)"]
+    direction TB
+    guard["Input rules"] --> triage{"Emergency?"}
+    triage -- yes --> e112["Fixed 112 message<br/>+ urgent handoff, no model"]
+    triage -- no --> plan["Plan and call tools"]
+    plan --> confirm["Person confirms<br/>any write"]
+    confirm --> plan
+    plan --> rag["Retrieve policy text"] --> answer["Model answers"] --> verify["Rules check it<br/>against the data"]
+  end
+  web --> guard
+  wa --> guard
+  ext --> gw
+  plan --> hub["Tool hub: adds the user's id"]
+  gw -- "read tools only" --> hub
+  hub --> mcp["5 MCP servers"] --> db[("Postgres or SQLite")]
+  answer -.-> llm["Gemini, Claude, a local model,<br/>or the offline engine"]
 ```
 
 | | |
@@ -48,10 +71,12 @@ and wired, not necessarily tested. The table below predates that plan and was no
 
 | Area | State |
 |---|---|
-| Backend, graph, MCP, RAG, safety, auth, channels, evals, web build | ✅ built; 361 tests, all passing with a pgvector Postgres on 2026-12-10 (Redis via fakeredis+Lua, remote MCP over HTTP) |
+| Backend, graph, MCP, RAG, safety, auth, channels, evals, web build | ✅ built; 471 tests passed and 9 skipped on 2026-12-11 without a Postgres server (Redis via fakeredis+Lua, remote MCP over HTTP) |
 | Golden 78/78, held-out 24/24, counterfactual 15/15 (141 runs) | ✅ offline engine — gates proven to fail when triage is broken or biased on purpose; caveats in [docs/06-evals/eval-strategy.md](docs/06-evals/eval-strategy.md) |
 | Medicine interaction table | ⚠️ small curated demo set with sources; not a clinical reference (production: licensed DDI source behind the same call, ADR-0018) |
-| Health tab in a browser | ⏳ typecheck + prod build pass; not yet clicked through in a browser |
+| Browser tests | ✅ 24 passed, 14 skipped for this stack (2026-12-11): chat, health records, consent, feedback review, connecting an outside app |
+| Outside MCP clients | ✅ read-only gateway; tried with the MCP SDK's own client. Not yet tried from Claude Desktop |
+| Red team | ⚠️ 40 attacks we wrote: rules only 40/40, local Qwen3-8B 35/40; Gemini not attacked. [Report](docs/06-evals/red-team.md) |
 | Docker compose (API ×2 workers, Postgres, Redis, remote MCP, web) | ✅ built and run end-to-end; first run found a migration race (fixed) |
 | Terraform | ✅ `init` + `validate` + `fmt` pass; never `apply`-ed (no AWS account used) |
 | Real-model eval numbers | Local Qwen3-8B only: golden 50 % pass, gate failed; emergency recall 100 %. Demo model (Gemini) not measured. [Details](docs/06-evals/eval-strategy.md) |
