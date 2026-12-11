@@ -26,5 +26,8 @@ services:
       - { key: SAHAY_IP_RATE_LIMIT_PER_MIN, value: "600" }
       - { key: SAHAY_RATE_LIMIT_PER_MIN, value: "120" }
       - { key: WEB_CONCURRENCY, value: "1" }       # free tier = 512 MB
+      # Read-only MCP for outside apps: this API's public address, and the web app where a person approves one.
+      - { key: SAHAY_MCP_PUBLIC_URL, value: "https://sahay-api-ki2z.onrender.com" }
+      - { key: SAHAY_WEB_PUBLIC_URL, value: "https://sahay-web-nu.vercel.app" }
       - { key: ANTHROPIC_API_KEY, sync: false }    # optional; unset = offline engine
       - { key: GEMINI_API_KEY, sync: false }       # optional; add in Render dashboard / CLI, never commit
