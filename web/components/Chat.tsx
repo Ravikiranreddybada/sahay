@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Answer } from "./Answer";
+import { CareRequests } from "./CareRequests";
 import { Disclaimer } from "./Disclaimer";
 import { CareMark, Check, Cross, Menu, Mic, More, Panel, PicCalendar, PicCapsule, PicParcel, PicShield, Plane, Plus, Stop, ThumbDown, ThumbUp } from "./Icons";
 import { Stamp } from "./Stamp";
@@ -108,7 +109,7 @@ function speechCtor(): (new () => SpeechRec) | null {
 const newThread = () => `t-${Math.random().toString(36).slice(2, 10)}`;
 
 function Verdict({ r, land }: { r: TurnResult; land: boolean }) {
-  if (r.intent === "emergency") return <Stamp tone="alarm" land={land} sub="care team alerted">Emergency</Stamp>;
+  if (r.intent === "emergency") return <Stamp tone="alarm" land={land} sub="ticket opened">Emergency</Stamp>;
   if (r.read_only) return <Stamp tone="alarm" land={land} sub="changes paused">Read-only</Stamp>;
   if (r.handoff_ticket) return <Stamp tone="ink" land={land} sub={`ticket ${r.handoff_ticket}`}>With a person</Stamp>;
   if (r.abstained) return <Stamp tone="warn" land={land} sub="no source found">Not answered</Stamp>;
@@ -364,12 +365,13 @@ export function Chat({ user, demo, copy, onMenu }: { user: string; demo: boolean
             </div>
           )}
           {error && <div className="err" role="alert">{error}</div>}
+          <CareRequests user={user} changed={msgs.length} />
           <div ref={end} />
         </div>
 
         <div className="dock">
           {composer}
-          <p className="pad-foot">Personal details are hidden before processing. Emergencies reach a person right away.</p>
+          <p className="pad-foot">Personal details are hidden before processing. In an emergency call 112.</p>
         </div>
       </section>
 

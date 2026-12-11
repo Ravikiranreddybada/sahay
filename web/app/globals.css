@@ -843,3 +843,9 @@ body { background: var(--bg); font-size: 15px; letter-spacing: 0; font-variant-n
 
 .consent-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid rgba(43, 29, 19, 0.12); }
 .consent-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; flex-basis: 100%; }
+
+.care-requests { margin: 12px 0; padding: 10px 14px; border: 1px solid rgba(43, 29, 19, 0.14); border-radius: 14px; }
+.care-requests summary { cursor: pointer; font-weight: 600; }
+.care-requests ul { list-style: none; padding: 0; }
+.care-requests li { padding: 8px 0; border-top: 1px solid rgba(43, 29, 19, 0.1); }
+.care-reply { padding: 8px 12px; border-radius: 12px; background: rgba(155, 173, 105, 0.18); }

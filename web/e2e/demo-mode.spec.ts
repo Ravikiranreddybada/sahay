@@ -103,6 +103,33 @@ test("operations is read-only and shows only your own activity until unlocked", 
   }
 });
 
+test("a care request is logged honestly, and an operations reply reaches the member", async ({ page }) => {
+  await openApp(page);
+  const answer = await ask(page, "I want to talk to a human");
+  await expect(answer).toContainText("nobody is on duty");
+  const mine = page.locator(".care-requests");
+  await mine.locator("summary").click();
+  await expect(mine).toContainText("No reply yet");
+  test.skip(!process.env.OPS_KEY, "needs OPS_KEY to reply");
+
+  const ticket = (await mine.locator(".mono").first().innerText()).trim();
+  await page.getByRole("tab", { name: "Operations" }).click();
+  const banner = page.getByRole("region", { name: "Operations access" });
+  await banner.getByLabel("Operations key").fill(process.env.OPS_KEY!);
+  await banner.getByRole("button", { name: "Unlock" }).click();
+  await expect(banner).toHaveCount(0);
+  await page.locator("nav.nav").getByRole("tab", { name: "Knowledge" }).click();
+  await page.getByLabel(`Reply to ${ticket}`).fill("A specialist has read this. (test reply)");
+  await page.getByRole("row").filter({ hasText: ticket }).getByRole("button", { name: "Send reply" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Reply sent" })).toBeVisible();
+
+  await page.getByRole("tab", { name: "Patient" }).click();
+  // it arrives without pressing anything
+  await expect(mine.locator("summary")).toContainText("1 reply", { timeout: 30_000 });
+  if (!(await mine.evaluate((d) => (d as HTMLDetailsElement).open))) await mine.locator("summary").click();
+  await expect(mine).toContainText("A specialist has read this");
+});
+
 test("the WhatsApp simulator works on the visitor's own number", async ({ page }) => {
   await openApp(page);
   await ask(page, "Where is my order ORD-1042?");

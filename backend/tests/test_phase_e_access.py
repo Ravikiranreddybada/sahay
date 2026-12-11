@@ -315,3 +315,11 @@ def _pdf(text: str) -> bytes:
     out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
     out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
     return out + b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref)
+
+
+def test_a_member_reads_their_own_requests_and_cannot_reply(client):
+    _, h = login(client, "U1001")
+    client.post("/v1/chat", headers=h, json={"message": "I have severe chest pain", "thread_id": "care-1"})
+    mine = client.get("/v1/me/handoffs", headers=h).json()
+    assert mine and set(mine[0]) == {"ticket_id", "status", "urgent", "created_at", "replies"} and mine[0]["urgent"]
+    assert client.post(f"/v1/handoffs/{mine[0]['ticket_id']}/reply", headers=h, json={"message": "x"}).status_code == 403

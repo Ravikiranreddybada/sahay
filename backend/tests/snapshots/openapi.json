@@ -264,6 +264,26 @@
         "title": "ReceiptIn",
         "type": "object"
       },
+      "ReplyIn": {
+        "properties": {
+          "close": {
+            "default": false,
+            "title": "Close",
+            "type": "boolean"
+          },
+          "message": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "ReplyIn",
+        "type": "object"
+      },
       "ResolveIn": {
         "properties": {
           "note": {
@@ -1417,6 +1437,57 @@
         "summary": "Handoffs"
       }
     },
+    "/v1/handoffs/{ticket_id}/reply": {
+      "post": {
+        "operationId": "reply_handoff_v1_handoffs__ticket_id__reply_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "title": "Ticket Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Reply Handoff V1 Handoffs  Ticket Id  Reply Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reply Handoff"
+      }
+    },
     "/v1/handoffs/{ticket_id}/resolve": {
       "post": {
         "operationId": "resolve_handoff_v1_handoffs__ticket_id__resolve_post",
@@ -1779,6 +1850,30 @@
           }
         },
         "summary": "Accept Disclaimer"
+      }
+    },
+    "/v1/me/handoffs": {
+      "get": {
+        "description": "The member's own requests: status and replies only, never the packet or the internal note.",
+        "operationId": "my_handoffs_v1_me_handoffs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response My Handoffs V1 Me Handoffs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "My Handoffs"
       }
     },
     "/v1/me/history": {
