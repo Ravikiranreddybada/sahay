@@ -204,6 +204,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             app.state.limiter = TokenBucket(s.rate_limit_per_min)
             app.state.ip_limiter = TokenBucket(s.ip_rate_limit_per_min)
             app.state.webhook_limiter = TokenBucket(s.webhook_ip_rate_limit_per_min)
+        app.state.mcp = app.state.mcp_app = None
+        if s.mcp_public_url:
+            from .. import mcp_gateway
+
+            async def allow(user_id: str) -> bool:
+                return (await app.state.limiter.acquire(f"mcp:{user_id}"))[0]
+
+            assert agent.deps.sql is not None  # build_agent always sets one
+            gateway, app.state.mcp, app.state.mcp_app = mcp_gateway.build(
+                hub=lambda: agent.deps.hub, allow=allow, sql=agent.deps.sql, base_url=s.mcp_public_url, web_url=s.web_public_url)
+            await stack.enter_async_context(gateway.session_manager.run())
         sweeper = asyncio.create_task(_reminder_loop(app, s.reminder_interval_s)) if s.env == "dev" and s.reminder_interval_s > 0 else None
         # Outside dev the worker process owns retention and erasure retries.
         maintenance = asyncio.create_task(_maintenance_loop(app)) if s.env in {"dev", "demo"} else None
@@ -336,6 +347,30 @@ app.add_middleware(
 app.add_middleware(RequestSizeLimitMiddleware)
 
 
+class McpGatewayPaths:
+    """Hand the outside-client OAuth and MCP paths to the gateway, rate limited by address."""
+
+    def __init__(self, inner: Any) -> None:
+        self.inner = inner
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        from ..mcp_gateway import PATHS
+
+        state = getattr(scope.get("app"), "state", None)
+        mcp_app = getattr(state, "mcp_app", None)
+        if scope["type"] != "http" or mcp_app is None or scope["path"] not in PATHS:
+            await self.inner(scope, receive, send)
+            return
+        ok, retry = await scope["app"].state.ip_limiter.acquire(f"mcp:{client_ip(Request(scope))}")
+        if not ok:
+            await JSONResponse({"error": "slow_down"}, status_code=429, headers={"Retry-After": str(int(retry) + 1)})(scope, receive, send)
+            return
+        await mcp_app(scope, receive, send)
+
+
+app.add_middleware(McpGatewayPaths)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build an application instance with CORS derived from its settings."""
     built = FastAPI(title="Sahay API", version=package_version("sahay"), lifespan=lifespan)
@@ -353,6 +388,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         expose_headers=["X-Next-Cursor", "X-Reauth-Required"],
     )
     built.add_middleware(RequestSizeLimitMiddleware)
+    built.add_middleware(McpGatewayPaths)
     return built
 
 
@@ -639,6 +675,62 @@ async def feedback_decide(trace_id: str, body: FeedbackDecision, req: Request, p
 async def feedback_cases(req: Request, p: Principal = Depends(auth.ops)) -> list[dict[str, Any]]:
     """Approved cases, for `python -m evals.feedback_drafts --pull` to add to the gate."""
     return await trace_call(_agent(req).deps.traces.eval_cases)
+
+
+# ------------------------------------------------------------- outside MCP clients (read-only)
+def _mcp(req: Request) -> Any:
+    if getattr(req.app.state, "mcp", None) is None:
+        raise HTTPException(404, "Connecting outside apps is not turned on here.")
+    return req.app.state.mcp
+
+
+def _access_labels(scopes: list[str]) -> list[str]:
+    from ..mcp_gateway import SERVER_LABELS
+
+    return [SERVER_LABELS.get(scope.removesuffix(":read"), scope) for scope in scopes]
+
+
+@app.get("/v1/me/connections")
+async def my_connections(req: Request, p: Principal = Depends(auth.member)) -> dict[str, Any]:
+    provider = getattr(req.app.state, "mcp", None)
+    if provider is None:
+        return {"url": None, "connections": []}
+    rows = await provider.connections(p.sub)
+    return {"url": provider.resource_url, "connections": [{**row, "access": _access_labels(row["scopes"])} for row in rows]}
+
+
+@app.delete("/v1/me/connections/{grant_id}")
+async def remove_connection(grant_id: str, req: Request, p: Principal = Depends(auth.member)) -> dict[str, int]:
+    removed = await _mcp(req).disconnect(p.sub, grant_id)
+    if not removed:
+        raise HTTPException(404, "No such connection.")
+    return {"removed": removed}
+
+
+@app.get("/v1/me/connections/requests/{request_id}")
+async def connection_request(request_id: str, req: Request, p: Principal = Depends(auth.member)) -> dict[str, Any]:
+    found = await _mcp(req).request(request_id)
+    if not found:
+        raise HTTPException(404, "This connection request has expired. Start again from the other app.")
+    client, params = found
+    return {"client": client.client_name or "Unnamed client", "returns_to": params.redirect_uri.host or str(params.redirect_uri),
+            "access": _access_labels(params.scopes or [])}
+
+
+class ConnectionDecision(BaseModel):
+    approve: bool
+
+
+@app.post("/v1/me/connections/requests/{request_id}")
+async def decide_connection(request_id: str, body: ConnectionDecision, req: Request,
+                            p: Principal = Depends(auth.member)) -> dict[str, str]:
+    gate = getattr(_agent(req), "consent_gate", None)
+    if body.approve and gate is not None and await gate.blocks(p.sub):
+        raise HTTPException(403, "Please accept Sahay's notice in the chat first.")
+    redirect = await _mcp(req).decide(request_id, p.sub, body.approve)
+    if redirect is None:
+        raise HTTPException(404, "This connection request has expired. Start again from the other app.")
+    return {"redirect_url": redirect}
 
 
 @app.post("/v1/media/transcriptions")

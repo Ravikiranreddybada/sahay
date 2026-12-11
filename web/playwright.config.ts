@@ -39,6 +39,8 @@ export default defineConfig({
         SAHAY_LLM_PROVIDER: "offline",
         SAHAY_DATA_DIR: resolve(tmpdir(), `sahay-phase4-playwright-${process.pid}`),
         SAHAY_REMINDER_INTERVAL_S: "0",
+        SAHAY_MCP_PUBLIC_URL: api,  // offer MCP to outside clients (connect.spec)
+        SAHAY_WEB_PUBLIC_URL: web,
         // One browser runs every test from 127.0.0.1; lift the per-minute limits so the
         // full suite is not throttled. Production keeps the defaults.
         SAHAY_RATE_LIMIT_PER_MIN: "600",

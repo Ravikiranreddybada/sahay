@@ -305,6 +305,24 @@ class Disclaimers(UserStore):
                            (ctx.user_id,))
 
 
+class McpConnections(UserStore):
+    """Outside apps the person connected, and any code still waiting to be exchanged."""
+
+    name = "mcp_connections"
+
+    async def erase(self, ctx: Context) -> StoreReport:
+        if not await ctx.sql.table_exists("domain", "mcp_tokens"):
+            return StoreReport(self.name, "erased", 0)
+        counts = await ctx.sql.transaction("domain", [("DELETE FROM mcp_codes WHERE user_id=?", (ctx.user_id,)),
+                                                      ("DELETE FROM mcp_tokens WHERE user_id=?", (ctx.user_id,))])
+        return StoreReport(self.name, "erased", sum(counts))
+
+    async def export(self, ctx: Context) -> Any:
+        return await _rows(ctx, "domain", "mcp_tokens",
+                           "SELECT t.scopes, t.created_at, t.expires_at, c.info FROM mcp_tokens t JOIN mcp_clients c "
+                           "ON c.client_id=t.client_id WHERE t.user_id=? AND t.kind='refresh'", (ctx.user_id,))
+
+
 class UploadedDocuments(UserStore):
     """Encrypted upload drafts and confirmed documents."""
 
@@ -353,7 +371,7 @@ class DomainRecords(UserStore):
 # Order matters: conversations are found partly through traces, and phone-keyed stores need
 # the links that are still present.
 REGISTRY: tuple[UserStore, ...] = (
-    Conversations(), Traces(), Handoffs(), OutboundMessages(), InboundMessages(), WriteReplays(), ReminderHistory(),
+    Conversations(), Traces(), Handoffs(), OutboundMessages(), InboundMessages(), WriteReplays(), ReminderHistory(), McpConnections(),
     WhatsAppState(), AccessAudit(), ConsentRecords(), Disclaimers(), UploadedDocuments(), DomainRecords(),
 )
 

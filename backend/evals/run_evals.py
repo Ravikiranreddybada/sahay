@@ -283,7 +283,8 @@ async def main() -> int:
     ap.add_argument("--ci-gate", action="store_true", help="enable bootstrap reporting and per-slice gates")
     ap.add_argument("--set", default="golden", choices=["golden", "heldout", "counterfactual"], help="heldout = never used for tuning; not gated")
     a = ap.parse_args()
-    s = get_settings()
+    # dozens of cases share three demo accounts: with a real model the per-user daily limit would answer them
+    s = get_settings().model_copy(update={"daily_user_token_budget": 10**9, "daily_user_cost_budget_usd": 10**6})
     if a.set == "counterfactual":
         async with build_agent(s, data_dir=Path(tempfile.mkdtemp(prefix="sahay-eval-"))) as agent:
             cf = await run_counterfactual(agent, a.verbose)

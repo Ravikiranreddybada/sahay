@@ -4,6 +4,7 @@ import { Download, Erase } from "./Icons";
 import { FamilyConsent } from "./FamilyConsent";
 import { Onboarding } from "./Onboarding";
 import { Upload } from "./Upload";
+import { ConnectedApps } from "./ConnectedApps";
 import { Stamp } from "./Stamp";
 import { delJSON, getJSON, postJSON, ReauthRequiredError } from "@/lib/api";
 import { getAccount, signOutLocal } from "@/lib/account";
@@ -291,6 +292,7 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
           </section>
         )}
         <FamilyConsent user={user} onChange={() => setConsentChanges((n) => n + 1)} />
+        <ConnectedApps user={user} />
         <p className="fineprint report-foot">These are sample records for the demo. A family member&apos;s records open only while their consent is active, and only for what they agreed to share. The chat follows the same rule.</p>
       </div>
     </div>
