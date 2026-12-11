@@ -88,6 +88,8 @@ v0.3 (October 2026, from a sweep of trending GitHub repos — see [research](doc
 The October 2026 audit (INC-009…016 in [docs/07-debugging/incident-log.md](docs/07-debugging/incident-log.md)) found and fixed: emergency phrasings that were missed, a cross-user idempotency replay, a wrong-child vaccine answer, raw PII in traces, no API auth, crashes on LLM outage, lost messages under concurrent turns, and a verifier that trusted numbers from chat memory.
 
 ## Docs
+Measured quality, speed and cost, each dated and sourced: the live site's `/metrics` page.
+
 Start at [docs/README.md](docs/README.md): research (what we took from 30+ repos), tech stack, architecture,
 **system design for 1 lakh users** (capacity math, scaling, caching, degradation ladder, cost model ₹2.3/conversation),
 23 ADRs, eval strategy, failure-mode playbook + 32 logged incidents, build guide, interview kit.
