@@ -15,12 +15,14 @@ from .api._handlers import (  # noqa: F401 - public names of `sahay.main`, impor
     _wait_for_drain,
     check_settings,
     cors_origins_for,
-    get_trace,
-    healthz,
-    readyz,
-    wa_verify,
 )
+from .api.channel_routes import wa_verify  # noqa: F401
+from .api.ops_routes import get_trace  # noqa: F401
 from .api.routers import ROUTERS
+from .api.status_routes import (
+    healthz,  # noqa: F401
+    readyz,  # noqa: F401
+)
 from .config import Settings, get_settings
 
 

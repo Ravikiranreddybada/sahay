@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from sahay.agent.graph import Agent
+from sahay.agent.runner import Agent
 
 
 @pytest.mark.asyncio
@@ -38,6 +38,6 @@ async def test_se7_confirm_wrong_user_cannot_see_thread() -> None:
 
 
 def test_se7_main_does_not_touch_private_pending() -> None:
-    main_source = Path(inspect.getfile(Agent)).parents[1].joinpath("api", "_handlers.py").read_text()
+    main_source = Path(inspect.getfile(Agent)).parents[1].joinpath("api", "chat_routes.py").read_text()
     assert "._pending" not in main_source
     assert main_source.count("Depends(_pending_agent)") == 2

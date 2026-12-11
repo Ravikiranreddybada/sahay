@@ -1,6 +1,6 @@
 """Photo to record: the person checks the rows, and only then are they saved and checked."""
 
-import sahay.api._handlers as handlers
+import sahay.api.records_routes as handlers
 from sahay.health.extract import Extraction
 from sahay.llm.router import _content_chars
 from sahay.llm.vllm_adapter import _openai_messages
