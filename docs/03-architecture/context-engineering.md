@@ -43,3 +43,8 @@ by similarity, but the boundary rule is exactly what the answer must state.
 | Abstain without LLM when no evidence | Let the model try | The model's "try" is where hallucinations come from |
 | Fast model for classify/verify | Smart model everywhere | Narrow tasks; ~3x cheaper, ~2x faster |
 | Deterministic verifier first | LLM-as-judge on every turn | 0 ms, 0 ₹, no judge drift; LLM judge used offline in evals |
+
+## Saved notes (across chats)
+Notes the person typed on the Health tab go into the answer context as preferences, after the profile. They are never part of the
+grounding text the verifier checks facts against, triage does not read them, and a turn with notes neither reads nor writes the
+shared answer cache.

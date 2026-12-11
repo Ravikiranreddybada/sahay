@@ -359,6 +359,22 @@ class BriefLinks(UserStore):
                            "SELECT member, created_at, expires_at, opened FROM brief_shares WHERE user_id=?", (ctx.user_id,))
 
 
+class MemoryNotes(UserStore):
+    """What the person asked to be remembered across chats."""
+
+    name = "memory_notes"
+
+    async def erase(self, ctx: Context) -> StoreReport:
+        if not await ctx.sql.table_exists("domain", "memory_notes"):
+            return StoreReport(self.name, "erased", 0)
+        return StoreReport(self.name, "erased",
+                           await ctx.sql.execute("domain", "DELETE FROM memory_notes WHERE user_id=?", (ctx.user_id,)))
+
+    async def export(self, ctx: Context) -> Any:
+        return await _rows(ctx, "domain", "memory_notes", "SELECT text, created_at FROM memory_notes WHERE user_id=?",
+                           (ctx.user_id,))
+
+
 class UploadedDocuments(UserStore):
     """Encrypted upload drafts and confirmed documents."""
 
@@ -408,7 +424,7 @@ class DomainRecords(UserStore):
 # the links that are still present.
 REGISTRY: tuple[UserStore, ...] = (
     Conversations(), Traces(), Handoffs(), OutboundMessages(), InboundMessages(), WriteReplays(), ReminderHistory(), McpConnections(),
-    MedicineReminders(), BriefLinks(),
+    MedicineReminders(), BriefLinks(), MemoryNotes(),
     WhatsAppState(), AccessAudit(), ConsentRecords(), Disclaimers(), UploadedDocuments(), DomainRecords(),
 )
 

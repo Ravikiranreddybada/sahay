@@ -46,6 +46,7 @@ from ..safety.triage import EMERGENCY_MESSAGES, UNSUPPORTED_LANGUAGE_MESSAGE, tr
 from ..safety.urgency import model_raises_urgency
 from ..store.handoff import HandoffQueue
 from ..store.sql import SqlBackend
+from . import memory_notes
 from .judge import judge
 from .schemas import AnswerOut, IntentResult
 from .specialists import specialist_for
@@ -226,6 +227,9 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
                     "verify": {"ok": True, "problems": [], "deterministic": True},
                     "route": "guardrail_refusal",
                 }
+        if deps.sql is not None and not tri.emergency:
+            # read every turn, so a deleted note is gone from the next answer
+            extra["saved_notes"] = [n["text"] for n in await memory_notes.list_for(deps.sql, state["user_id"])]
         if not state.get("profile") and not tri.emergency:
             # Personalisation (city for doctor search, children's names, plan) comes from the
             # member profile, fetched once per thread through the same scoped MCP gateway.
@@ -388,7 +392,7 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
             from ..rag.normalize import QueryNormalizer
 
             search_query = await QueryNormalizer(s.query_normalizer_endpoint).normalize(search_query)
-        if not state.get("tool_results") and not state.get("read_only"):
+        if not state.get("tool_results") and not state.get("read_only") and not state.get("saved_notes"):
             hit = await deps.cache.get(search_query, intent, s.prompt_version, deps.kb_version)
             if hit:
                 return {"draft": hit["draft"], "evidence": hit["evidence"], "cache_hit": True,
@@ -424,7 +428,8 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
                          "'recorded in Sahay's medicine database' with its severity. Never call a combination safe and never tell the user to "
                          "start, stop or change a medicine; send flags to the prescriber. Lab values: state values, units, dates and range only.")
         ctx = assemble(query=state["query"], budget=s.context_budget_tokens, tool_results=tools_used, evidence=evidence,
-                       profile=state.get("profile"), memory=state.get("messages", []), summary=state.get("summary"), notes=notes)
+                       profile=state.get("profile"), memory=state.get("messages", []), summary=state.get("summary"), notes=notes,
+                       saved_notes=state.get("saved_notes", []))
         feedback = ""
         if attempts and state.get("verify", {}).get("problems"):
             feedback = "\n\nYOUR PREVIOUS DRAFT WAS REJECTED BY THE VERIFIER: " + "; ".join(state["verify"]["problems"]) + ". Fix these issues."
@@ -516,7 +521,7 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         trace = current_trace()
         degraded = bool(trace and trace.meta.get("degraded"))
         # never cache: per-user tool data, suspected injections, or answers from the degraded engine
-        if (not state.get("tool_results") and not state.get("cache_hit") and state.get("verify", {}).get("ok")
+        if (not state.get("tool_results") and not state.get("saved_notes") and not state.get("cache_hit") and state.get("verify", {}).get("ok")
                 and not draft.get("abstained") and not state.get("read_only") and not degraded
                 and intent not in {"emergency", "chitchat", "human_agent", "medical_advice"}):
             await deps.cache.put(state["search_query"], intent, s.prompt_version, deps.kb_version,

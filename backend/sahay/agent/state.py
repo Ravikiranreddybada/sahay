@@ -29,6 +29,7 @@ class AgentState(TypedDict, total=False):
     # turn-level (reset each turn)
     query: str
     deadline: float
+    saved_notes: list[str]  # what the person asked to be remembered; preferences, never grounding
     pii_found: dict[str, int]
     injection_score: float
     read_only: bool
@@ -53,7 +54,7 @@ class AgentState(TypedDict, total=False):
 
 
 TURN_RESET: dict[str, Any] = {
-    "tool_results": [], "tool_steps": 0, "pending_action": None, "evidence": [], "context_refs": [],
+    "saved_notes": [], "tool_results": [], "tool_steps": 0, "pending_action": None, "evidence": [], "context_refs": [],
     "context_text": "", "grounding_text": "", "degraded": False, "draft": {}, "verify": {}, "verify_attempts": 0, "cache_hit": False,
     "final": {}, "route": "", "triage": {}, "pii_found": {}, "injection_score": 0.0, "read_only": False,
 }
