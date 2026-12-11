@@ -130,3 +130,6 @@ The earlier audit and specs (22 tests) passed in `dev` mode. Backend: 406 passed
 - Not checked: restart behaviour, the daily call cap, the maintenance sweep.
 - CI: every step passes except `pip-audit`, which reports four `orjson` advisories with no fixed release
   (PYSEC-2026-4403 to 4406). The gate is left failing.
+
+Later the same day, `main` at d395b8f: `demo-mode.spec.ts` 10 of 10 passed on the live site (adds the waking-server
+notice, WhatsApp number linking and family access).
