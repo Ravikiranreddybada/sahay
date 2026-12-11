@@ -8,6 +8,7 @@ type Notice = { required: boolean; accepted: boolean; version: string; text: str
 export function Disclaimer({ user, label, onAccepted }: { user: string; label: string; onAccepted: () => void }) {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -20,6 +21,7 @@ export function Disclaimer({ user, label, onAccepted }: { user: string; label: s
     setError(null);
     try {
       await postJSON("v1/me/disclaimer", { version: notice.version }, user);
+      setDone(true);
       onAccepted();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -28,6 +30,7 @@ export function Disclaimer({ user, label, onAccepted }: { user: string; label: s
     }
   }
 
+  if (done) return null;
   return (
     <div className="sign">
       {notice && <p>{notice.text}</p>}

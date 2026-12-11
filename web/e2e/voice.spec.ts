@@ -1,10 +1,13 @@
 import { expect, test } from "@playwright/test";
+import { acceptNotice } from "./notice";
 
 /**
  * Record, transcribe on the server, check the text, send, listen. By default the transcription is stubbed.
  * With STT_WAV (a spoken question) and a stack that has SAHAY_STT_ENDPOINT, the real service hears it.
  */
 const wav = process.env.STT_WAV;
+test.beforeEach(async ({ page }) => { await acceptNotice(page); });
+
 test.use({
   permissions: ["microphone"],
   launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", ...(wav ? [`--use-file-for-fake-audio-capture=${wav}`] : [])] },
