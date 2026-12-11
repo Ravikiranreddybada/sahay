@@ -103,3 +103,13 @@ On when `SAHAY_MCP_PUBLIC_URL` is set; `SAHAY_WEB_PUBLIC_URL` is where the perso
 | `GET`, `POST /v1/me/connections/requests/{id}` | member | what is being asked; `{approve}` returns the redirect |
 
 Scopes: `orders:read`, `care_services:read`, `claims:read`, `care_journeys:read`, `health_records:read`.
+
+## Medicine reminders
+In-app only. The person chooses the times; the medicine must be on the current list, read under the same consent as the chat.
+
+| Path | Body | Returns |
+|---|---|---|
+| `GET /v1/me/med-reminders?member=` | | reminders with today's doses (`due`, `later`, `taken`, `skipped`) and `refill_due` (within 7 days); days are India time |
+| `POST /v1/me/med-reminders` | `{member, medicine, times: ["08:00"], refill_on?, confirm: true}` | `{id}`; replaces an earlier one for that medicine |
+| `POST /v1/me/med-reminders/{id}/doses` | `{time, status: "taken"\|"skipped"}` | |
+| `DELETE /v1/me/med-reminders/{id}` | | |

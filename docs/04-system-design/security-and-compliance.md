@@ -30,6 +30,9 @@ patient documents: a provider contract that rules out training and retention, an
 A turn's trace keeps the redacted question and, so a thumbs-down can be reviewed, the first 800 redacted characters of the answer.
 Both are erased with the account.
 
+## Medicine reminders
+Stored per account with the dose log; included in data export and erasure. A relative's reminders are hidden when their consent ends.
+
 ## Installed app
 The service worker caches one static page, the offline emergency numbers. No record or conversation is stored by it.
 

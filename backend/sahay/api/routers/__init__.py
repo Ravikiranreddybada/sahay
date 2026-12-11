@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from .. import _handlers
+from .. import _handlers, med_reminder_routes
 from . import auth, channels, chat, consents, health_records, meta, ops, rights
 
 ROUTERS: tuple[APIRouter, ...] = (
@@ -14,6 +14,7 @@ ROUTERS: tuple[APIRouter, ...] = (
     rights.router,
     meta.router,
     consents.router,
+    med_reminder_routes.router,
 )
 
 

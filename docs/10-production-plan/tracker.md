@@ -144,7 +144,7 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 | F-3 | Red-team report | F1 | BUILT | 40 attacks, red-team.md: rules only 40/40, local Qwen3-8B 35/40, misses listed; harness tests. Gemini not attacked (BLOCKED: needs a key) |
 | F-4 | Feedback to eval loop | F1 | BUILT | review queue, approve to `evals/feedback_cases.yaml` via `--pull`; tests, browser. No case from real feedback yet |
 | F-5 | Demo video and diagram | F1 | BLOCKED | README diagram and two-minute script written; the video needs the owner to record it |
-| F-6 | Medicine reminders | F2 | TODO | |
+| F-6 | Medicine reminders | F2 | BUILT | Health tab: times chosen by the person, confirm step, taken/skipped, refill date; consent checked; in export and erasure; tests and browser. In-app only, nothing is sent |
 | F-7 | Memory across chats | F2 | TODO | |
 | F-8 | Voice in Indian languages | F2 | TODO | |
 | F-9 | Installable app | F2 | TODO | manifest, icons and offline emergency numbers done and browser tested; push notifications come with F-6 |
