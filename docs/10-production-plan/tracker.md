@@ -149,7 +149,7 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 | F-8 | Voice in Indian languages | F2 | TODO | |
 | F-9 | Installable app | F2 | TODO | |
 | F-10 | Shareable doctor brief | F2 | TODO | |
-| F-11 | Public metrics page | F3 | TODO | |
+| F-11 | Public metrics page | F3 | BUILT | `/metrics`, linked from the landing footer; a test ties each value to the document that records it; browser test |
 | F-12 | Model comparison | F3 | TODO | |
 | F-13 | Outside testers | F3 | TODO | |
 | F-14 | FHIR and ABDM (optional) | F4 | TODO | |

@@ -119,6 +119,9 @@ export default function Landing() {
               <a href="/login">Log in</a>
             </li>
             <li>
+              <a href="/metrics">What we measured</a>
+            </li>
+            <li>
               <a href="#top">Back to top</a>
             </li>
           </ul>
