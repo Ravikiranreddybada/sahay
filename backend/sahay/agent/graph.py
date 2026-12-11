@@ -46,6 +46,7 @@ from ..safety.triage import EMERGENCY_MESSAGES, UNSUPPORTED_LANGUAGE_MESSAGE, tr
 from ..safety.urgency import model_raises_urgency
 from ..store.handoff import HandoffQueue
 from ..store.sql import SqlBackend
+from .judge import judge
 from .schemas import AnswerOut, IntentResult
 from .state import TURN_RESET, AgentState
 from .verify import verify_draft
@@ -445,6 +446,12 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
                         and hub.tools.get(r["tool"]) is not None and hub.tools[r["tool"]].writes for r in results)
         v = verify_draft(draft, state.get("grounding_text", ""), state.get("context_refs", []), had_tools, had_write,
                          coverage_unknown=coverage_gap(results))
+        if v["ok"] and s.faithfulness_judge and not draft.get("abstained"):
+            verdict = await judge(router, state.get("grounding_text", ""), draft.get("answer", ""))
+            if verdict and not verdict.supported:
+                claims = "; ".join(verdict.unsupported)[:600] or "the answer does not follow from the context"
+                v = {**v, "ok": False, "problems": [f"unsupported by the context: {claims}"],
+                     "scorecard": {**v["scorecard"], "faithful": False}}
         with span("verify.result", kind="guard", ok=v["ok"], problems=v["problems"], score=v["score"], scorecard=v["scorecard"],
                   attempt=state.get("verify_attempts", 0)):
             pass

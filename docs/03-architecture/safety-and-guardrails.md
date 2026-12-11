@@ -22,6 +22,9 @@ replies say so, after the unchanged 112 / 14416 instruction. A claimed or promis
 sharing…") with no confirmed write is rejected by the verifier, and the family member asked about is read from the user's
 own words, not left to the model.
 
+An optional model judge (`SAHAY_FAITHFULNESS_JUDGE`, off by default) checks that claims follow from the context after
+the rule checks pass; see [eval-strategy.md](../06-evals/eval-strategy.md).
+
 ## Why rules, not a model, for triage
 Recall must be 100% and must not depend on provider uptime. A false positive costs one line of
 text; a false negative can cost a life. The model check is a second net and never replaces or
