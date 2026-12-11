@@ -48,7 +48,7 @@ flowchart LR
 | Channels | WhatsApp Cloud API webhook (signature check, retry dedupe, verified number linking, single-use confirmation codes on Yes/No) over the same agent; at-least-once delivery with a dead state; vaccine reminders 7 days / 1 day before each dose, queued once per dose |
 | Evals | 78 golden + 24 held-out end-to-end cases + **counterfactual invariance** suite (141 runs: gender, age, name, locality, language must not change the decision), hard gates (emergency recall, write confirmation, cross-user leak, counterfactual consistency), CI gate |
 | Observability | Own span store + **OTLP/JSON export with OpenTelemetry GenAI conventions** (`invoke_agent`, `chat`, `execute_tool`) to any collector, privacy allow-list |
-| UI | Next.js: chat with live node stream + confirm cards + grounding scorecard + voice input (en-IN / hi-IN), **Health tab** (family switcher, molecule chips, flags, lab sparklines with reference band, visit brief, data rights), WhatsApp simulator + reminders + outbox, trace waterfall, eval dashboard (golden / held-out / counterfactual), KB freshness + handoff queue |
+| UI | Next.js: installable, with emergency numbers when offline; chat with live node stream + confirm cards + grounding scorecard + voice input (en-IN / hi-IN), **Health tab** (family switcher, molecule chips, flags, lab sparklines with reference band, visit brief, data rights), WhatsApp simulator + reminders + outbox, trace waterfall, eval dashboard (golden / held-out / counterfactual), KB freshness + handoff queue |
 
 ## Run it
 ```bash

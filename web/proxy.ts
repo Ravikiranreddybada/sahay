@@ -12,6 +12,7 @@ export function proxy(request: NextRequest) {
     "font-src 'self'",
     "connect-src 'self'",
     "manifest-src 'self'",
+    "worker-src 'self'",  // the offline worker; 'strict-dynamic' above would otherwise block it
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

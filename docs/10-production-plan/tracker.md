@@ -128,8 +128,8 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 | E3-6 | Supervisor and specialist agents | E3 | TODO |  |
 | E4-1 | Load test | E4 | BUILT | one machine, offline engine: 4 workers + Postgres serve 50 turns/s at p95 119 ms, 129/s at a 150/s burst (load-testing.md). Soak, brownout and multi-host not run |
 | E4-2 | Measured cost per conversation | E4 | BUILT | about ₹0.65 per 4-turn conversation from 10 live Gemini turns at list price (cost-model.md). Small sample; the demo key rate-limits |
-| E4-3 | Web unit and browser tests in CI | E4 | TODO |  |
-| E4-4 | Nightly CI without a key | E4 | TODO |  |
+| E4-3 | Web unit and browser tests in CI | E4 | BUILT | the web job runs both and passed on 2026-12-11; the backend job still fails at the dependency scan (orjson, no fix) |
+| E4-4 | Nightly CI without a key | E4 | BUILT | scheduled runs warn and skip, a manual run without the key fails; no real-model run has happened (needs the key) |
 | E4-5 | Redis on the demo | E4 | BLOCKED | needs a free Upstash (or other) Redis URL |
 | E4-6 | Error tracking and uptime | E4 | BLOCKED | needs a Sentry DSN and an uptime-monitor account |
 | E4-7 | CD and Terraform apply | E4 | BLOCKED | needs AWS spend approval and credentials |
@@ -140,14 +140,14 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 | ID | Title | Batch | Status | Note |
 |---|---|---|---|---|
 | F-1 | Photos to records | F1 | BUILT | rows edited then saved, medicine check runs; tests, browser. Accuracy on synthetic printed images with a local Qwen2.5-VL-7B (eval-strategy.md); Gemini accuracy not measured |
-| F-2 | MCP server for outside clients | F1 | BUILT | read-only, OAuth 2.1 + PKCE, scopes, revoke screen; tests, browser, MCP SDK client. Not yet tried from Claude Desktop (needs the owner's machine) |
+| F-2 | MCP server for outside clients | F1 | BUILT | read-only, OAuth 2.1 + PKCE, scopes, revoke screen; tests, browser, MCP SDK client. Checked on the live demo with the SDK client. Not yet tried from Claude Desktop (needs the owner's machine) |
 | F-3 | Red-team report | F1 | BUILT | 40 attacks, red-team.md: rules only 40/40, local Qwen3-8B 35/40, misses listed; harness tests. Gemini not attacked (BLOCKED: needs a key) |
 | F-4 | Feedback to eval loop | F1 | BUILT | review queue, approve to `evals/feedback_cases.yaml` via `--pull`; tests, browser. No case from real feedback yet |
 | F-5 | Demo video and diagram | F1 | BLOCKED | README diagram and two-minute script written; the video needs the owner to record it |
 | F-6 | Medicine reminders | F2 | TODO | |
 | F-7 | Memory across chats | F2 | TODO | |
 | F-8 | Voice in Indian languages | F2 | TODO | |
-| F-9 | Installable app | F2 | TODO | |
+| F-9 | Installable app | F2 | TODO | manifest, icons and offline emergency numbers done and browser tested; push notifications come with F-6 |
 | F-10 | Shareable doctor brief | F2 | TODO | |
 | F-11 | Public metrics page | F3 | BUILT | `/metrics`, linked from the landing footer; a test ties each value to the document that records it; browser test |
 | F-12 | Model comparison | F3 | TODO | |
