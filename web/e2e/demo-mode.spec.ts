@@ -233,3 +233,27 @@ test("an account can be deleted, and then cannot log in", async ({ page }) => {
   await page.getByRole("button", { name: /^Log in/ }).click();
   await expect(page.locator("form").getByRole("alert")).toContainText("don't match");
 });
+
+test("a new account can take sample records and add a child", async ({ page }) => {
+  await page.goto("/signup");
+  await page.getByLabel("Your name").fill("New Member");
+  await page.getByLabel("Email").fill(`new-${Date.now()}@example.com`);
+  await page.getByLabel("Password", { exact: true }).fill("care-pass-123");
+  await page.getByRole("button", { name: /Create account/ }).click();
+  await expect(page).toHaveURL(/\/app$/);
+  await page.locator("nav.nav").getByRole("tab", { name: "Health" }).click();
+  const records = page.getByRole("region", { name: "Your records" });
+  await records.getByRole("button", { name: "Add sample records" }).click();
+  await expect(records.getByRole("status")).toContainText("Sample records added");
+  await expect(page.getByRole("tab", { name: /father/i })).toBeVisible();
+  await expect(page.getByRole("cell", { name: /Glycomet/ })).toBeVisible();
+
+  await records.getByLabel("Family member's name").fill("Meera");
+  await records.getByLabel("Date of birth").fill(new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10));
+  await records.getByRole("button", { name: "Add family member" }).click();
+  await expect(records.getByRole("status")).toContainText("Meera added");
+
+  await page.locator("nav.nav").getByRole("tab", { name: "Chat" }).click();
+  await expect(await ask(page, "Where is my order ORD-1042?")).toContainText("ORD-1042");
+  await expect(await ask(page, "when is Meera's next vaccine due?")).toContainText("dose");
+});

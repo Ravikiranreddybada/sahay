@@ -9,6 +9,8 @@ Auth: `Authorization: Bearer <token>`. **member** tokens carry the user id (the 
 | POST | `/v1/auth/dev-login` | — (dev and demo) | `{persona: U1001\|U1002\|U1003\|ops, visitor?}`; `X-Ops-Key` for full ops | `{token, role, sub, visitor?}`. In demo mode a family is a private copy and `ops` without the key is role `viewer`; a wrong key is 403 |
 | POST | `/v1/auth/logout` | any session | — | Revokes this session |
 | DELETE | `/v1/me/account` | email account, **recent sign-in** | — | Erases every store, then the login; the account is kept if erasure is incomplete |
+| POST | `/v1/me/sample-records` | email demo account | — | Copies the first demo family into an empty account; 409 if it already has records |
+| POST | `/v1/me/family` | email demo account | `{name, relation: father\|mother\|child, born}` | A child gets upcoming sample doses; a parent starts without consent. Up to 6 |
 | GET | `/v1/channels/whatsapp/numbers` | ops or viewer | — | Numbers the simulator may send from |
 | POST | `/v1/auth/dev-signup` | — (dev only) | `{name, email, password (8+), city?}` | `{token, role, sub, name, city, email}`; 409 if the email exists |
 | POST | `/v1/auth/dev-signin` | — (dev only) | `{email, password}` | same as sign-up; 401 on a wrong email or password |

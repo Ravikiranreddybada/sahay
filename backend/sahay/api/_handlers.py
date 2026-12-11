@@ -11,9 +11,10 @@ import time
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
+from datetime import date
 from importlib.metadata import version as package_version
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -36,7 +37,7 @@ from ..obs.sse import SSEReplayBuffer
 from ..obs.tracing import trace_call
 from ..reliability.ratelimit import TokenBucket
 from ..safety.injection import rules_catalog
-from ..store import sandbox
+from ..store import family, sandbox
 from ..store.checkpoint import setup_checkpointer
 from ..store.demo_accounts import Account, DemoAccounts, EmailTaken
 from ..store.erasure import Context as ErasureContext
@@ -74,6 +75,12 @@ class LoginIn(BaseModel):
 
 class ResolveIn(BaseModel):
     note: str | None = Field(None, max_length=500)
+
+
+class FamilyIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60, pattern=r"^[^\d<>{}\[\]]+$")
+    relation: Literal["father", "mother", "child"]
+    born: date
 
 
 class ReplyIn(BaseModel):
@@ -459,6 +466,34 @@ async def logout(req: Request) -> dict[str, bool]:
 async def me(p: Principal = Depends(auth.member)) -> dict[str, Any]:
     rows = await asyncio.to_thread(servers.store().q, "SELECT name, city, plan FROM users WHERE user_id=?", (p.sub,))
     return {"user_id": p.sub, **(rows[0] if rows else {})}
+
+
+async def _account_profile(req: Request, p: Principal) -> tuple[str, str]:
+    """(name, city) of an email demo account; onboarding is only for those."""
+    rows = await _agent(req).deps.sql.fetch("domain", "SELECT name, city FROM demo_accounts WHERE id=?", (p.sub,))
+    if not rows or not req.app.state.settings.dev_login:
+        raise HTTPException(400, "Sample records and family can be added to an email account only.")
+    return rows[0]["name"], rows[0]["city"]
+
+
+@app.post("/v1/me/sample-records")
+async def add_sample(req: Request, p: Principal = Depends(auth.member)) -> dict[str, bool]:
+    name, city = await _account_profile(req, p)
+    try:
+        await family.add_sample_records(_agent(req).deps.sql, p.sub, name, city)
+    except family.FamilyError as exc:
+        raise HTTPException(exc.status, exc.message) from exc
+    return {"added": True}
+
+
+@app.post("/v1/me/family")
+async def add_family(body: FamilyIn, req: Request, p: Principal = Depends(auth.member)) -> dict[str, str]:
+    name, city = await _account_profile(req, p)
+    try:
+        return await family.add_family_member(_agent(req).deps.sql, p.sub, name, city, member=body.name.strip(),
+                                              relation=body.relation, born=body.born)
+    except family.FamilyError as exc:
+        raise HTTPException(exc.status, exc.message) from exc
 
 
 @app.delete("/v1/me/account")
