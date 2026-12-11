@@ -40,6 +40,12 @@ class _Entry:
     query_key: str
 
 
+def cache_threshold(configured: float, embedder_id: str) -> float:
+    """Neural similarities run much higher than hashed ones: two questions with different answers
+    reached 0.92 on bge-m3, so a cached answer needs a closer match there."""
+    return configured if embedder_id.startswith("hashing") else max(configured, 0.97)
+
+
 class SemanticCache:
     def __init__(self, embedder: Embedder, threshold: float = 0.93, ttl_s: int = 3600, max_entries: int = 5000) -> None:
         self.e = embedder

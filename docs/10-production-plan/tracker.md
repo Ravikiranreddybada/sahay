@@ -22,7 +22,8 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 
 ## Where things stand (2026-12-11)
 - E0 and E1 are on `main` and live (5ffd706); live checks are in `docs/04-system-design/deployment-free.md`.
-- Next: E3-1 to E3-3, then the rest of E2, E3, E4, then phase F in its file's order.
+- E2-3, E2-4, E2-7, E3-1 and E3-3 are built; E3-2 waits for the owner. Next: E2-1, E2-2 (with F-1), E2-5, E2-6, then
+  E3-4 to E3-6, E4, and phase F in its file's order.
 - Live demo has **no database** (SQLite, wiped on restart). Needs `SAHAY_DATABASE_URL` from the owner.
 - CI is red only on `pip-audit`: `orjson` advisories PYSEC-2026-4403 to 4406 have no fixed release. Re-check when a
   new `orjson` ships; owner decides whether to ignore them meanwhile.
@@ -44,12 +45,12 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 | D-7 | Retention job, off by default | A3 | BUILT | no time expiry for conversation checkpoints |
 | S-2 | Complete erasure and export | A3 | BUILT | OIDC tokens need `auth_time`; backups not covered |
 | S-3 | Access audit | A3 | BUILT | migration 013 |
-| S-4 | Consent grant and revoke | A3 | BUILT | migration 014; fake OTP sender only; API, no web screen |
+| S-4 | Consent grant and revoke | A3 | BUILT | migration 014; fake OTP sender only; web screen under E2-3 |
 | S-17 | Own consent and disclaimer | A3 | BUILT | migration 018; flag off, draft wording |
 | P0-E | Interaction coverage unknown + source interface | A4 | BUILT | curated demo source only |
 | M-3 | Pin sampling parameters | A4 | BUILT | Gemini, vLLM, offline. Anthropic not pinned: installed SDK's API version rejects `temperature` |
 | S-9 | IP rate limit, trusted proxy | A4 | BUILT | WAF rate rule already existed; `render.yaml` sets no proxy range |
-| P23-S3 | WhatsApp ownership and write confirm | A4 | BUILT | migration 019; existing Postgres users must link; API, no web screen for the code |
+| P23-S3 | WhatsApp ownership and write confirm | A4 | BUILT | migration 019; existing Postgres users must link; web screen under E2-4 |
 | P23-SE4 | Cursor pagination | A4 | BUILT | `before=` and `X-Next-Cursor` |
 
 ## Phase B — Models
@@ -114,14 +115,14 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 | E1-8 | `demo` mode | E1 | BUILT | no API docs or fake OTP; strong secrets required; tests, browser |
 | E2-1 | Onboarding with sample records and family | E2 | TODO |  |
 | E2-2 | Photo upload with OCR | E2 | TODO |  |
-| E2-3 | Family consent screens | E2 | TODO |  |
-| E2-4 | WhatsApp linking screen | E2 | TODO |  |
+| E2-3 | Family consent screens | E2 | BUILT | view, withdraw, request with code, receipts; tests, browser (`demo-mode`, `consent-dev`). The public demo cannot send a code, so it offers view and withdraw only |
+| E2-4 | WhatsApp linking screen | E2 | BUILT | link, list, unlink; demo uses a spare simulator number; tests, browser |
 | E2-5 | Ops reply and ticket status | E2 | TODO |  |
 | E2-6 | Server voice wired or removed | E2 | TODO |  |
-| E2-7 | Warm-up and loading state | E2 | TODO |  |
-| E3-1 | Real-model eval baseline | E3 | TODO |  |
-| E3-2 | Stronger smart model | E3 | TODO |  |
-| E3-3 | Neural retrieval, larger KB, retrieval benchmark | E3 | TODO |  |
+| E2-7 | Warm-up and loading state | E2 | BUILT | readiness ping with a waking notice; browser test with a delayed API |
+| E3-1 | Real-model eval baseline | E3 | BUILT | local Qwen3-8B-AWQ: golden 50 %, gate failed; held-out 50 %; two safety bugs found and fixed with tests. Gemini baseline BLOCKED: needs a key in `.env` |
+| E3-2 | Stronger smart model | E3 | BLOCKED | raises spend on the owner's Gemini key: needs a yes, and a key to eval it |
+| E3-3 | Neural retrieval, larger KB, retrieval benchmark | E3 | BUILT | 20 docs, 81-question benchmark, recall@5 0.58 hashing / 0.94 bge-m3+reranker; tests, gates. Free demo stays on hashing (no model servers) |
 | E3-4 | Faithfulness judge | E3 | TODO |  |
 | E3-5 | Larger medicine data | E3 | TODO |  |
 | E3-6 | Supervisor and specialist agents | E3 | TODO |  |

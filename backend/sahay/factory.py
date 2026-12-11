@@ -30,7 +30,7 @@ from .obs.tracing import AsyncPostgresTraceStore, TraceStore
 from .rag.index import HybridIndex
 from .reliability.admission import AdmissionController
 from .reliability.budget import UserBudget
-from .reliability.cache import SemanticCache
+from .reliability.cache import SemanticCache, cache_threshold
 from .reliability.degradation import DegradationController
 from .safety.consent import DisclaimerGate
 from .store.consent_grants import ConsentGrants
@@ -94,11 +94,17 @@ async def build_agent(settings: Settings | None = None, *, provider: LLM | None 
         from .rag.rerank import TEIReranker
         from .rag.tei_client import TEIEmbedder
 
+        reranker = TEIReranker(s.reranker_endpoint, timeout_s=s.reranker_timeout_s) if s.reranker_endpoint else None
         index: Any = HybridIndex(
-            TEIEmbedder(s.tei_endpoint, model=s.tei_model) if s.tei_endpoint else None,
-            reranker=TEIReranker(s.reranker_endpoint) if s.reranker_endpoint else None,
+            TEIEmbedder(s.tei_endpoint, model=s.tei_model, timeout_s=s.tei_timeout_s, hashing_fallback=False)
+            if s.tei_endpoint else None,
+            reranker=reranker,
         )
         index.load_dir(s.kb_dir)
+        if s.tei_endpoint and not index.vectors.any(axis=1).all():
+            log.warning("embedding server unavailable at startup; the index uses the hashing embedder")
+            index = HybridIndex(reranker=reranker)
+            index.load_dir(s.kb_dir)
         # Postgres holds one transactional version shared by every replica.  Keep
         # the local snapshot if the database is temporarily unavailable at startup.
         if s.shared_index_enabled and s.database_url and pool is not None:
@@ -109,12 +115,13 @@ async def build_agent(settings: Settings | None = None, *, provider: LLM | None 
                 index = pg_index
             except Exception as exc:
                 log.warning("shared retrieval index unavailable at startup: %s", type(exc).__name__)
+        threshold = cache_threshold(s.semantic_cache_threshold, index.embedder.id)
         if redis is not None:
             from .reliability.redis_backends import RedisSemanticCache
 
-            cache: Any = RedisSemanticCache(redis, index.embedder, s.semantic_cache_threshold, s.semantic_cache_ttl_s)
+            cache: Any = RedisSemanticCache(redis, index.embedder, threshold, s.semantic_cache_ttl_s)
         else:
-            cache = SemanticCache(index.embedder, s.semantic_cache_threshold, s.semantic_cache_ttl_s)
+            cache = SemanticCache(index.embedder, threshold, s.semantic_cache_ttl_s)
         hub = MCPHub()
         await hub.start()
         stack.push_async_callback(hub.stop)

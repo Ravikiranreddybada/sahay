@@ -28,13 +28,34 @@ flowchart LR
 | BM25 + dense + RRF | Ids/drug names need lexical; paraphrase needs dense | "my kid's jab" vs "HbA1c" |
 | Relative cut-offs before RRF | RRF rewards appearing in both lists, even low ranks | Noise chunk beats the right chunk (see incident INC-001) |
 | Diversity cap 3/doc | Context budget is shared | 5 chunks of one doc crowd out the second relevant doc |
-| Min score → abstain | No evidence → no LLM call → no hallucination | Confident answer from irrelevant text |
+| Min score → abstain | No evidence → no LLM call → no hallucination (a suspected injection gets a refusal) | Confident answer from irrelevant text |
 
 ## Top-k reasoning
 `top_k=5` with a 6k-token budget: typical chunk ≈ 90-150 tokens, so 5 chunks ≈ 600 tokens — retrieval
 is not the budget pressure; tool results and history are. We keep k small because each extra
 irrelevant chunk measurably increases the chance the model cites the wrong section (precision
 matters more than recall once recall@5 ≥ 0.95 on the golden set).
+
+## Knowledge base and measured retrieval (2026-12-11)
+20 synthetic documents, 79 chunks (`backend/data/kb/`). Benchmark: 81 labelled questions in
+`evals/retrieval_bench.yaml` (59 English, 10 Hindi, 12 Hinglish), run with `python -m evals.retrieval_benchmark`.
+
+| Retriever | recall@1 | recall@5 | MRR@5 | Median per query |
+|---|---|---|---|---|
+| Hashed words (default, and the free demo) | 0.35 | 0.58 | 0.42 | under 1 ms |
+| bge-m3 | 0.58 | 0.90 | 0.70 | 108 ms (CPU) |
+| bge-m3 + bge-reranker-v2-m3 | 0.88 | 0.94 | 0.90 | 3.1 s (CPU) |
+
+- By language with the reranker, recall@5: English 1.0, Hindi 1.0 (only 10 questions), **Hinglish 0.58** (still weak).
+  Hashing finds no Hindi question at all.
+- The questions were written by the author of the documents, after reading them. Read the numbers as a comparison
+  between retrievers, not as quality on real user questions.
+- The golden gate passes on both paths. **The free demo has no model servers, so it uses hashed words.** Reranker
+  latency was measured on CPU only.
+- Settings: `SAHAY_TEI_ENDPOINT`, `SAHAY_RERANKER_ENDPOINT`, `SAHAY_TEI_TIMEOUT_S` and `SAHAY_RERANKER_TIMEOUT_S`
+  (both 3 s; a CPU reranker needs more). If the embedder does not answer at startup the app indexes with hashed words
+  and logs a warning, so two vector spaces are never mixed. The semantic cache needs similarity of at least 0.97 with a
+  neural embedder, because bge-m3 puts questions with different answers as close as 0.92.
 
 ## Production path 🧭
 - Embeddings: Voyage/Cohere (multilingual for Hinglish), stored in pgvector with HNSW (`m=16, ef_construction=64`).
