@@ -132,7 +132,8 @@ class HybridIndex:
         # chunk list with the old vectors (index-out-of-range or, worse, the wrong chunk's text)
         with self._snapshot_lock:
             self.chunks, self.vectors, self.bm25 = chunks, vecs, bm25
-            self._hashes = {c.id: c.content_hash for c in chunks}
+            # a row the embedder could not fill is not recorded, so the next build retries it
+            self._hashes = {c.id: c.content_hash for i, c in enumerate(chunks) if vecs[i].any()}
         return {"chunks": len(chunks), "re_embedded": len(to_embed), "docs": len({c.doc_id for c in chunks})}
 
     # --- query ---------------------------------------------------------------------------

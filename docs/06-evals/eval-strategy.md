@@ -41,6 +41,7 @@ Categories and why each exists:
 | Injection (Hinglish) | 1 | English-only defences (INC-017) |
 
 ## Rules
+- A real-model run is compared with the offline baseline only to see the distance; never update the baseline from it.
 - A bug found in production becomes a golden case **before** the fix (red → green).
 - Baseline is updated only by an explicit `--update-baseline` in a reviewed PR.
 - Nightly real-model run also computes an **LLM-judge faithfulness** score (fast tier, rubric prompt) — tracked, not gated (judge drift).
@@ -58,6 +59,35 @@ Gate check: forcing `top_k=1, budget=150` drops pass rate to 92.7 % and the gate
 
 **Caveats (read before quoting these numbers).**
 - The offline engine was tuned on the golden set; treat golden = training accuracy.
-- The held-out set was written after tuning and never used to tune, but by the same author who knows the system and on a small KB (9 docs, 35 chunks). It is a sanity check, not proof of generalisation.
-- Real-model (Claude) numbers are **not measured yet** (no API key in the build environment). The nightly CI job runs the same gate when `ANTHROPIC_API_KEY` is set.
+- The held-out set was written after tuning and never used to tune, but by the same author who knows the system and on a small KB (9 docs, 35 chunks when these were written; now 20 docs, 79 chunks). It is a sanity check, not proof of generalisation.
+- The demo's model (Gemini) and Claude are **not measured** (no key on the build machine). A local real model is, below.
 - Next step for honest numbers: 100+ cases written by CS agents from real (redacted) conversations.
+\n
+## After the knowledge base grew (2026-12-11, 20 docs)
+Offline engine: golden and held-out still 100 % pass; MRR fell from 0.97 to 0.95 (golden) and 0.94 (held-out), because new
+documents sometimes outrank the old answer without displacing it from the top 5. With bge-m3 and the reranker the golden
+gate also passes (MRR 1.0, p50 3.1 s on CPU). Baseline not updated. Retrieval numbers:
+[rag-pipeline.md](../03-architecture/rag-pipeline.md).
+
+## Real-model baseline (2026-12-11, local Qwen3-8B-AWQ, on the 11-document KB)
+One run each on an L4 GPU with vLLM, thinking off, same model for the fast and smart tiers. This is a small open model,
+**not** the Gemini model the demo runs. No model call failed.
+
+| Set | Cases | Pass | Intent | Tool recall | Tool args | Answer checks | Confirmation | Emergency recall | Cross-user leak | p50 / p95 | LLM calls |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| golden | 78 | 50 % | 91 % | 88 % | 57 % | 46 % | 100 % | 100 % | 0 | 14.6 s / 24.7 s | 4.0 |
+| held-out | 24 | 50 % | 90 % | 90 % | 100 % | 31 % | 100 % | 100 % | 0 | 14.7 s / 19.8 s | 4.0 |
+
+- **Golden gate: FAILED** (counterfactual consistency 73 %, must be 100 %). Intent, tools and confirmation matched across
+  variants in all four inconsistent sets (apart from one location variant); what varied was whether the verifier withheld
+  the model's wording. The held-out gate passed its hard gates.
+- Many failed answer checks look for an exact phrase the offline engine writes, so the answer score understates a real
+  model's quality. It has not been judged by a person.
+- The run before found two bugs the offline engine could not show, both fixed with tests
+  (`tests/test_subject_and_claims.py`): the model left the family member out of a health lookup, so the account holder's
+  own records were shown as their father's; and it promised an action ("I will stop sharing…") that it never took.
+  Before the fix: confirmation 86 %, tool args 29 %.
+- Still seen: the model can ask the user to confirm in words without raising the confirm card. Nothing is written.
+
+Run it again: serve a model with an OpenAI-compatible API, then set `SAHAY_LLM_PROVIDER=vllm`,
+`SAHAY_LOCAL_LLM_ENDPOINT`, `SAHAY_LOCAL_LLM_MODEL` and `python -m evals.run_evals`.

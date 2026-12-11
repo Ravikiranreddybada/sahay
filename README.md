@@ -39,6 +39,8 @@ Set `GEMINI_API_KEY` to use Gemini (3.5 Flash-Lite default tier), or
 `ANTHROPIC_API_KEY` to use Claude. With `SAHAY_LLM_PROVIDER=auto` (the default), Gemini takes
 precedence when both keys are set. Without either key, the deterministic offline engine runs
 everything — it is also the production degradation mode (ADR-0015).
+To use a self-hosted model, set `SAHAY_LLM_PROVIDER=vllm`, `SAHAY_LOCAL_LLM_ENDPOINT` and
+`SAHAY_LOCAL_LLM_MODEL` (any OpenAI-compatible server with tool calling).
 
 ## Status (honest)
 Current work follows the build-only [work plan](docs/10-production-plan/README.md): items marked `BUILT` there are written
@@ -52,7 +54,7 @@ and wired, not necessarily tested. The table below predates that plan and was no
 | Health tab in a browser | ⏳ typecheck + prod build pass; not yet clicked through in a browser |
 | Docker compose (API ×2 workers, Postgres, Redis, remote MCP, web) | ✅ built and run end-to-end; first run found a migration race (fixed) |
 | Terraform | ✅ `init` + `validate` + `fmt` pass; never `apply`-ed (no AWS account used) |
-| Real-model eval numbers | ⏳ not measured (needs `ANTHROPIC_API_KEY`) |
+| Real-model eval numbers | Local Qwen3-8B only: golden 50 % pass, gate failed; emergency recall 100 %. Demo model (Gemini) not measured. [Details](docs/06-evals/eval-strategy.md) |
 | WhatsApp to a real number | ⏳ needs a Meta app, number and token; today replies go to the outbox as `simulated` |
 | Traces / handoffs / outbox in Postgres | 🧭 still SQLite files; checkpoints, cache, limiter and locks have prod backends |
 

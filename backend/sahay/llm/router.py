@@ -43,6 +43,12 @@ class ModelRouter:
                                            daily_cost_usd=settings.daily_user_cost_budget_usd)
         if provider is not None:
             self.provider = provider
+        elif settings.llm_provider == "vllm":
+            from .vllm_adapter import VLLMAdapter
+
+            if not settings.local_llm_endpoint:
+                raise RuntimeError("SAHAY_LOCAL_LLM_ENDPOINT is required when SAHAY_LLM_PROVIDER=vllm")
+            self.provider = VLLMAdapter(settings.local_llm_endpoint, timeout_s=settings.llm_timeout_s)
         elif settings.llm_provider == "gemini" or (
             settings.llm_provider == "auto" and os.environ.get("GEMINI_API_KEY")
         ):
@@ -59,7 +65,7 @@ class ModelRouter:
             self.provider = OfflineLLM()
         if local_provider is not None:
             self.local_provider = local_provider
-        elif settings.local_llm_enabled and settings.local_llm_endpoint:
+        elif settings.local_llm_enabled and settings.local_llm_endpoint and self.provider.name != "vllm":
             from .vllm_adapter import VLLMAdapter
 
             self.local_provider = VLLMAdapter(settings.local_llm_endpoint, timeout_s=settings.llm_timeout_s)
@@ -82,9 +88,13 @@ class ModelRouter:
     def _model_for(self, tier: Tier) -> str:
         if self.provider.name == "gemini":
             return self.s.gemini_model_fast if tier == "fast" else self.s.gemini_model_smart
+        if self.provider.name == "vllm":
+            return self.s.local_llm_model
         return self.s.model_fast if tier == "fast" else self.s.model_smart
 
     def _fallback_model(self) -> str:
+        if self.provider.name == "vllm":
+            return self.s.local_llm_model
         return self.s.gemini_model_fallback if self.provider.name == "gemini" else self.s.model_fallback
 
     def temperature_for(self, task: str, *, repair: bool = False) -> float:

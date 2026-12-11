@@ -23,6 +23,7 @@ from evals.stats import bootstrap_rate_ci, slice_gate
 from sahay.config import get_settings
 from sahay.factory import build_agent
 from sahay.mcp_servers import servers
+from sahay.obs.metrics import LLM_ERRORS
 
 HERE = Path(__file__).parent
 BASELINE = HERE / "baseline.json"
@@ -269,6 +270,11 @@ def retrieval_recall_by_intent(results: list[dict[str, Any]], spec: dict[str, di
     return {intent: round(sum(values) / len(values), 4) for intent, values in sorted(totals.items())}
 
 
+def llm_error_count() -> int:
+    return int(sum(sample.value for metric in LLM_ERRORS.collect() for sample in metric.samples
+                   if sample.name.endswith("_total")))
+
+
 async def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--only")
@@ -289,7 +295,8 @@ async def main() -> int:
     spec = {c["id"]: c for c in spec_list}
     async with build_agent(s, data_dir=Path(tempfile.mkdtemp(prefix="sahay-eval-"))) as agent:
         results = [await run_case(agent, c, a.verbose) for c in spec_list]
-        mode, kb_version = agent.deps.router.mode, agent.deps.kb_version
+        router, kb_version = agent.deps.router, agent.deps.kb_version
+        mode, model_fast, model_smart = router.mode, router._model_for("fast"), router._model_for("smart")
     m = metrics(results, spec)
     cf: dict[str, Any] | None = None
     if a.set == "golden" and not a.only:
@@ -321,7 +328,12 @@ async def main() -> int:
             print(f"  {name:<32} [{low:.4f}, {high:.4f}] n={len(values)}")
 
     REPORTS.mkdir(exist_ok=True)
-    config = {"provider": mode, "model_fast": s.model_fast, "model_smart": s.model_smart, "prompt_version": s.prompt_version,
+    # A real-model score is only meaningful next to how often the model call itself failed.
+    errors = llm_error_count()
+    if mode != "offline":
+        print(f"\nprovider: {mode} · {model_fast} / {model_smart} · failed model calls (all runs): {errors}")
+    config = {"provider": mode, "model_fast": model_fast, "model_smart": model_smart, "llm_errors": errors,
+              "prompt_version": s.prompt_version,
               "kb_version": kb_version, "top_k": s.retrieval_top_k, "budget": s.context_budget_tokens}
     report = {"set": a.set, "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S"), "config": config, "metrics": m,
               "emergency_recall_by_language": by_language, "retrieval_recall_by_intent": by_intent, "cases": results,

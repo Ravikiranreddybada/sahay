@@ -1,0 +1,85 @@
+# Labelled retrieval benchmark: question -> chunk ids that answer it (any one of them counts).
+# Written by the same author as the knowledge base, after reading it, so it measures ranking between
+# retrievers more fairly than absolute quality. Synthetic. Do not tune the retriever on these questions.
+# Run: python -m evals.retrieval_benchmark
+- {id: rb-001, lang: en, q: "can I see a doctor on video at midnight", expect: [consultations#online-consultation]}
+- {id: rb-002, lang: en, q: "how early should I reach the hospital for my appointment", expect: [consultations#in-clinic-consultation]}
+- {id: rb-003, lang: en, q: "I have one more question for the doctor I spoke to on Monday, do I pay again", expect: [consultations#follow-up]}
+- {id: rb-004, lang: en, q: "will the assistant change my tablet dosage", expect: [consultations#medical-advice-boundary]}
+- {id: rb-005, lang: en, q: "which symptoms count as urgent", expect: [emergency_protocol#red-flags]}
+- {id: rb-006, lang: en, q: "what happens when I report something life threatening", expect: [emergency_protocol#what-the-assistant-does]}
+- {id: rb-007, lang: en, q: "helpline number if I feel like ending my life", expect: [emergency_protocol#mental-health]}
+- {id: rb-008, lang: en, q: "how do you find two medicines that clash", expect: [family_health_records#what-the-medicine-check-does]}
+- {id: rb-009, lang: en, q: "no warning showed, does that mean these drugs are fine together", expect: [family_health_records#what-a-clear-result-means]}
+- {id: rb-010, lang: en, q: "my sugar reports are from two different labs with different units", expect: [family_health_records#lab-results-from-different-labs]}
+- {id: rb-011, lang: en, q: "can I look at my mother's reports", expect: [family_health_records#caring-for-a-family-member]}
+- {id: rb-012, lang: en, q: "help me prepare for tomorrow's appointment", expect: [family_health_records#visit-brief]}
+- {id: rb-013, lang: en, q: "planned admission at a network hospital, when must approval be requested", expect: [insurance_claims#cashless-claims]}
+- {id: rb-014, lang: en, q: "which papers do I need to get money back after paying a hospital myself", expect: [insurance_claims#reimbursement-claims]}
+- {id: rb-015, lang: en, q: "what does under review mean on my claim", expect: [insurance_claims#claim-statuses-explained]}
+- {id: rb-016, lang: en, q: "where do I find the digital insurance card", expect: [insurance_claims#e-card]}
+- {id: rb-017, lang: en, q: "what time does someone come to take blood at my house", expect: [lab_tests#home-sample-collection]}
+- {id: rb-018, lang: en, q: "can I drink water before a cholesterol test", expect: [lab_tests#fasting-instructions]}
+- {id: rb-019, lang: en, q: "when will my culture result come", expect: [lab_tests#report-turnaround]}
+- {id: rb-020, lang: en, q: "the report is late, what now", expect: [lab_tests#delayed-reports]}
+- {id: rb-021, lang: en, q: "my order is on hold because the doctor's note was unreadable", expect: [medicine_delivery#prescriptions]}
+- {id: rb-022, lang: en, q: "how fast can medicines reach me", expect: [medicine_delivery#delivery-times, serviceability#express-delivery]}
+- {id: rb-023, lang: en, q: "an item is out of stock, will you send something else", expect: [medicine_delivery#delayed-orders]}
+- {id: rb-024, lang: en, q: "what do I get with the paid membership", expect: [membership_plans#benefits]}
+- {id: rb-025, lang: en, q: "how many relatives are included in the plan", expect: [membership_plans#family-cover]}
+- {id: rb-026, lang: en, q: "linking my national health id", expect: [membership_plans#abha-health-id]}
+- {id: rb-027, lang: en, q: "I want to call off a medicine order that already left the pharmacy", expect: [refund_policy#medicine-orders]}
+- {id: rb-028, lang: en, q: "is there a fee if I cancel the blood test an hour before", expect: [refund_policy#lab-tests]}
+- {id: rb-029, lang: en, q: "the doctor never joined the call", expect: [refund_policy#doctor-consultations]}
+- {id: rb-030, lang: en, q: "my money has not come back after a week", expect: [refund_policy#how-refunds-are-tracked, payments_billing#charged-twice]}
+- {id: rb-031, lang: en, q: "what are the steps in an operation package", expect: [surgery_care#journey-stages]}
+- {id: rb-032, lang: en, q: "why did the bill go up when I picked a private room", expect: [surgery_care#cost-estimate, insurance_terms#room-rent-limit]}
+- {id: rb-033, lang: en, q: "should I stop my blood thinner before the operation", expect: [surgery_care#before-admission]}
+- {id: rb-034, lang: en, q: "how long to get out of hospital on the last day", expect: [surgery_care#day-of-discharge]}
+- {id: rb-035, lang: en, q: "pus coming from the stitches", expect: [surgery_care#recovery-follow-up]}
+- {id: rb-036, lang: en, q: "when will you remind me about my baby's next dose", expect: [vaccination_guide#how-the-journey-works, whatsapp_support#vaccine-reminders]}
+- {id: rb-037, lang: en, q: "we skipped a jab, do we start over", expect: [vaccination_guide#missed-or-delayed-doses]}
+- {id: rb-038, lang: en, q: "fever after the injection, is it normal", expect: [vaccination_guide#after-the-vaccine]}
+- {id: rb-039, lang: en, q: "does logging out really sign me out everywhere", expect: [account_privacy#signing-out]}
+- {id: rb-040, lang: en, q: "send me a copy of everything you hold about me", expect: [account_privacy#downloading-your-data]}
+- {id: rb-041, lang: en, q: "wipe my past chats", expect: [account_privacy#erasing-conversation-history]}
+- {id: rb-042, lang: en, q: "close my account permanently", expect: [account_privacy#deleting-your-account]}
+- {id: rb-043, lang: en, q: "do you store my aadhaar if I type it", expect: [account_privacy#personal-numbers-in-messages]}
+- {id: rb-044, lang: en, q: "how do I connect my phone number to the chat app", expect: [whatsapp_support#linking-your-number]}
+- {id: rb-045, lang: en, q: "why is it asking me for a six digit code", expect: [whatsapp_support#confirming-a-change-on-whatsapp]}
+- {id: rb-046, lang: en, q: "can I pay with UPI", expect: [payments_billing#ways-to-pay]}
+- {id: rb-047, lang: en, q: "I was billed two times for the same thing", expect: [payments_billing#charged-twice]}
+- {id: rb-048, lang: en, q: "amount debited but the order never got placed", expect: [payments_billing#payment-failed-but-money-left-the-accoun]}
+- {id: rb-049, lang: en, q: "I need a GST bill for my insurer", expect: [payments_billing#invoices]}
+- {id: rb-050, lang: en, q: "the syrup bottle arrived leaking", expect: [pharmacy_returns#reporting-a-problem-with-a-delivered-ite]}
+- {id: rb-051, lang: en, q: "my insulin came without ice", expect: [pharmacy_returns#cold-chain-items]}
+- {id: rb-052, lang: en, q: "one strip is missing from the parcel", expect: [pharmacy_returns#missing-items]}
+- {id: rb-053, lang: en, q: "move my home blood draw to another time", expect: [rescheduling#lab-home-collection]}
+- {id: rb-054, lang: en, q: "can the operation be postponed", expect: [rescheduling#planned-surgery]}
+- {id: rb-055, lang: en, q: "upload an old prescription photo", expect: [reports_documents#uploading-a-prescription-or-outside-repo]}
+- {id: rb-056, lang: en, q: "when do you pass me to a real person", expect: [support_escalation#when-sahay-hands-over]}
+- {id: rb-057, lang: en, q: "is express shipping offered in my area", expect: [serviceability#express-delivery, medicine_delivery#delivery-times]}
+- {id: rb-058, lang: en, q: "what is a copay", expect: [insurance_terms#co-payment]}
+- {id: rb-059, lang: en, q: "my diabetes existed before I bought the policy", expect: [insurance_terms#pre-existing-disease]}
+- {id: rb-060, lang: hinglish, q: "raat ko doctor se video pe baat ho sakti hai kya", expect: [consultations#online-consultation]}
+- {id: rb-061, lang: hinglish, q: "test se pehle khana kha sakte hain kya", expect: [lab_tests#fasting-instructions]}
+- {id: rb-062, lang: hinglish, q: "report kab tak aayegi", expect: [lab_tests#report-turnaround]}
+- {id: rb-063, lang: hinglish, q: "dawai kitne din mein ghar aa jayegi", expect: [medicine_delivery#delivery-times]}
+- {id: rb-064, lang: hinglish, q: "order cancel karna hai, paisa wapas milega", expect: [refund_policy#medicine-orders]}
+- {id: rb-065, lang: hinglish, q: "do baar paise kat gaye", expect: [payments_billing#charged-twice]}
+- {id: rb-066, lang: hinglish, q: "claim ke liye kaunse kagaz chahiye", expect: [insurance_claims#reimbursement-claims]}
+- {id: rb-067, lang: hinglish, q: "bacche ko teeka lagne ke baad bukhar hai", expect: [vaccination_guide#after-the-vaccine]}
+- {id: rb-068, lang: hinglish, q: "papa ki reports main dekh sakta hoon kya", expect: [family_health_records#caring-for-a-family-member]}
+- {id: rb-069, lang: hinglish, q: "account hamesha ke liye delete karna hai", expect: [account_privacy#deleting-your-account]}
+- {id: rb-070, lang: hinglish, q: "operation se pehle kya karna hota hai", expect: [surgery_care#before-admission]}
+- {id: rb-071, lang: hinglish, q: "dawai ki bottle tooti hui aayi", expect: [pharmacy_returns#reporting-a-problem-with-a-delivered-ite]}
+- {id: rb-072, lang: hi, q: "क्या रात में डॉक्टर से वीडियो पर बात हो सकती है", expect: [consultations#online-consultation]}
+- {id: rb-073, lang: hi, q: "खून की जांच से पहले कितने घंटे भूखा रहना है", expect: [lab_tests#fasting-instructions]}
+- {id: rb-074, lang: hi, q: "मेरी दवा कितने दिन में पहुंचेगी", expect: [medicine_delivery#delivery-times]}
+- {id: rb-075, lang: hi, q: "रद्द किए गए ऑर्डर का पैसा कब वापस आएगा", expect: [refund_policy#medicine-orders, refund_policy#how-refunds-are-tracked]}
+- {id: rb-076, lang: hi, q: "बीमा दावे के लिए कौन से दस्तावेज़ चाहिए", expect: [insurance_claims#reimbursement-claims]}
+- {id: rb-077, lang: hi, q: "टीके के बाद बच्चे को बुखार आ गया है", expect: [vaccination_guide#after-the-vaccine]}
+- {id: rb-078, lang: hi, q: "क्या मैं अपनी माँ की रिपोर्ट देख सकता हूँ", expect: [family_health_records#caring-for-a-family-member]}
+- {id: rb-079, lang: hi, q: "मेरा खाता हमेशा के लिए कैसे हटाएं", expect: [account_privacy#deleting-your-account]}
+- {id: rb-080, lang: hi, q: "ऑपरेशन से पहले क्या तैयारी करनी होती है", expect: [surgery_care#before-admission]}
+- {id: rb-081, lang: hi, q: "टूटी हुई दवा की बोतल आई है", expect: [pharmacy_returns#reporting-a-problem-with-a-delivered-ite]}

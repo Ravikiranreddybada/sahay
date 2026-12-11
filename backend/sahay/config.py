@@ -31,7 +31,7 @@ class Settings(BaseSettings):
 
     # LLM. Provider "auto" prefers Gemini when GEMINI_API_KEY is present, then Anthropic,
     # and otherwise uses the deterministic offline engine.
-    llm_provider: str = "auto"  # auto | gemini | anthropic | offline
+    llm_provider: str = "auto"  # auto | gemini | anthropic | vllm | offline
     model_fast: str = Field(default_factory=lambda: _model_default("anthropic", "fast"))  # intent, routing, verification
     model_smart: str = Field(default_factory=lambda: _model_default("anthropic", "smart"))  # answer synthesis, tool planning
     model_fallback: str = Field(default_factory=lambda: _model_default("anthropic", "fallback"))
@@ -70,6 +70,8 @@ class Settings(BaseSettings):
     tei_endpoint: str | None = None
     tei_model: str = "bge-m3"
     reranker_endpoint: str | None = None
+    tei_timeout_s: float = 3.0  # one query embedding; past it, keyword search answers alone
+    reranker_timeout_s: float = 3.0  # past it, the fused order is kept
     local_llm_enabled: bool = False
     local_llm_endpoint: str | None = None
     local_llm_model: str = Field(default_factory=_local_model_default)
