@@ -103,7 +103,7 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 |---|---|---|---|---|
 | E0-1 | Wider deterministic emergency triage and raise-only model check | E0 | BUILT | `test_phase_e_safety.py`, browser. Model check: stub test, and on live Gemini it caught 3 of 3 probes the rules missed (2026-12-11) |
 | E0-2 | History and paperwork false alarms | E0 | BUILT | only the literal heart attack / stroke match is excused, never when a present symptom word appears |
-| E0-3 | Held-out emergency set written separately | E0 | TODO | `evals/emergency_dev.yaml` is a development set: 28/28, but rules were edited with it in view (first rules: 6/28). Clinician review BLOCKED: needs a clinician |
+| E0-3 | Held-out emergency set written separately | E0 | BLOCKED | `evals/emergency_dev.yaml` is a development set: 28/28, but rules were edited with it in view (first rules: 6/28). A blind set needs an author who has not seen the rules, and review needs a clinician |
 | E0-4 | Telugu, Tamil and other scripts | E0 | BUILT | Telugu/Tamil red flags; other scripts get a 112 notice; tests, browser |
 | E1-1 | Operations access on the public demo | E1 | BUILT | read-only `viewer`, own activity only; `SAHAY_OPS_KEY` unlocks; tests, browser |
 | E1-2 | Private copy of the demo data per visitor | E1 | BUILT | migration 023; tests, browser |
@@ -147,11 +147,11 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 | F-6 | Medicine reminders | F2 | BUILT | Health tab: times chosen by the person, confirm step, taken/skipped, refill date; consent checked; in export and erasure; tests and browser. In-app only, nothing is sent |
 | F-7 | Memory across chats | F2 | BUILT | notes the person adds and removes on the Health tab (not picked up from chat); used as preferences only; export, erasure; tests and browser |
 | F-8 | Voice in Indian languages | F2 | BUILT | server transcription with a self-hosted service, text shown before sending, replies read by device voices; real run with Whisper small (synthetic speech, English and Hindi). The live demo has no speech service, so it keeps browser recognition |
-| F-9 | Installable app | F2 | TODO | manifest, icons and offline emergency numbers done and browser tested; push notifications come with F-6 |
+| F-9 | Installable app | F2 | BLOCKED | install and offline emergency numbers built, tested, checked live. Push for reminders needs VAPID keys, an API that does not sleep (the free one does) and a real device to confirm delivery |
 | F-10 | Shareable doctor brief | F2 | BUILT | expiring link (1 to 7 days), removable, every open audited, consent re-checked; PDF through the browser's print; tests and browser |
 | F-11 | Public metrics page | F3 | BUILT | `/metrics`, linked from the landing footer; a test ties each value to the document that records it; browser test |
 | F-12 | Model comparison | F3 | TODO | |
-| F-13 | Outside testers | F3 | TODO | |
+| F-13 | Outside testers | F3 | BLOCKED | needs the owner to find 10 to 20 people |
 | F-14 | FHIR and ABDM (optional) | F4 | BLOCKED | FHIR R4 export and reviewed import built, tested, used in a browser; export checked with fhir.resources (R4B). ABDM sandbox needs the owner's registration |
 
 ## Already built
