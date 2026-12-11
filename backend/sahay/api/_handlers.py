@@ -818,6 +818,11 @@ _DEMO_NUMBERS = (("919800000001", "Ananya", "U1001"), ("919800000002", "Rahul", 
                  ("919800000003", "Fatima", "U1003"))
 
 
+def _spare_number(p: Principal) -> str:
+    """One unlinked number per visitor, so linking can be tried in the simulator."""
+    return sandbox.sandbox_phone(f"spare-{p.sub.removeprefix('viewer-')}")
+
+
 async def _viewer_numbers(req: Request, p: Principal) -> list[tuple[str, str, str]]:
     """(phone, name, account) for the visitor's own copies of the demo families, creating any missing."""
     visitor, sql = p.sub.removeprefix("viewer-"), _agent(req).deps.sql
@@ -832,7 +837,8 @@ async def _viewer_numbers(req: Request, p: Principal) -> list[tuple[str, str, st
 async def wa_numbers(req: Request, p: Principal = Depends(auth.ops_view)) -> list[dict[str, str]]:
     """Numbers the simulator may send from."""
     if p.role == "viewer":
-        return [{"phone": phone, "who": f"{name} (your copy)"} for phone, name, _ in await _viewer_numbers(req, p)]
+        mine = [{"phone": phone, "who": f"{name} (your copy)"} for phone, name, _ in await _viewer_numbers(req, p)]
+        return [*mine, {"phone": _spare_number(p), "who": "Spare number (not linked)"}]
     shared = [{"phone": phone, "who": f"{name} ({account})"} for phone, name, account in _DEMO_NUMBERS]
     return [*shared, {"phone": "911111111111", "who": "Unlinked number"}]
 
@@ -843,7 +849,7 @@ async def wa_simulate(body: SimulateIn, req: Request, p: Principal = Depends(aut
     if req.app.state.settings.env not in {"dev", "demo"}:
         # Outside dev and the synthetic demo this would let an operator speak as any member and confirm their writes.
         raise HTTPException(404, "Not found")
-    if p.role == "viewer" and body.phone not in {phone for phone, _, _ in await _viewer_numbers(req, p)}:
+    if p.role == "viewer" and body.phone not in {_spare_number(p), *(n for n, _, _ in await _viewer_numbers(req, p))}:
         raise HTTPException(403, "In the public demo you can message only from your own demo numbers.")
     ch = req.app.state.channels
     ids = await ch.whatsapp.handle(wa.Inbound(msg_id=f"sim-{uuid.uuid4().hex[:10]}", phone=body.phone, text=body.text))
@@ -857,7 +863,8 @@ async def outbox(req: Request, response: Response, limit: int = 50, before: str 
     if p.role == "viewer":
         rows, _ = await store_call(req.app.state.channels.outbox.page, _page_size(200))
         own = set(_visible_to_viewer(p))
-        return [row for row in rows if row["user_id"] in own][:_page_size(limit)]
+        spare = _spare_number(p)  # replies to it have no account until it is linked
+        return [row for row in rows if row["user_id"] in own or row["recipient"] == spare][:_page_size(limit)]
     rows, cursor = await store_call(req.app.state.channels.outbox.page, _page_size(limit), before=before)
     _next_page(response, cursor)
     return rows

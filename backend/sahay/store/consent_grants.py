@@ -245,4 +245,8 @@ class ConsentGrants:
             "domain",
             "SELECT receipt_id, consent_id, member_id, action, scopes, wording_version, channel, created_at "
             "FROM consent_receipts WHERE grantee_user_id=? ORDER BY created_at DESC", (account,))
-        return {"consents": consents, "receipts": receipts}
+        members = await self.sql.fetch(
+            "domain", "SELECT member_id, name, relation FROM members WHERE account_user_id=? AND relation <> 'self' "
+            "ORDER BY member_id", (account,))
+        # `available`: whether a new grant can be started at all, which needs a way to send the member a code
+        return {"consents": consents, "receipts": receipts, "members": members, "available": self.sender is not None}

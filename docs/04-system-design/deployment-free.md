@@ -51,7 +51,8 @@ Redis is not used; run a single API instance.
    pick a demo family; `/auth/login` redirects to `/login`.
 
 ## Limits
-- Free instances sleep when idle, so the first request can be slow. Check current plan limits.
+- Free instances sleep when idle, so the first request can be slow. The web app pings `/api/readyz` on load and says it is
+  waking the server if the answer takes more than 3 seconds. Check current plan limits.
 - The shared seed rows keep the dates of the day the database was seeded; each visitor's copy is dated the day
   it is made. Email accounts are not copies.
 - All browser traffic reaches the API through the web proxy, so unauthenticated rate limits are shared.

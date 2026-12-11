@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Download, Erase } from "./Icons";
+import { FamilyConsent } from "./FamilyConsent";
 import { Stamp } from "./Stamp";
 import { delJSON, getJSON, postForm, postJSON, ReauthRequiredError } from "@/lib/api";
 import { getAccount, signOutLocal } from "@/lib/account";
@@ -36,6 +37,7 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [reauth, setReauth] = useState(false);
   const [intake, setIntake] = useState<IntakeDraft | null>(null);
+  const [consentChanges, setConsentChanges] = useState(0);
 
   useEffect(() => {
     setMember("self");
@@ -47,10 +49,13 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
     getJSON<{ members: Member[] }>("v1/health/members", user).then((r) => setMembers(r.members)).catch((e) => setErr(String(e.message)));
   }, [user]);
   useEffect(() => {
+    if (consentChanges) getJSON<{ members: Member[] }>("v1/health/members", user).then((r) => setMembers(r.members)).catch((e) => setErr(String(e.message)));
+  }, [consentChanges]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
     setData(null);
     const q = member === "self" ? "" : `?member=${encodeURIComponent(member)}`;
     getJSON<Overview>(`v1/health/overview${q}`, user).then(setData).catch((e) => setErr(String(e.message)));
-  }, [user, member]);
+  }, [user, member, consentChanges]);
 
   async function exportData() {
     const d = await getJSON<Record<string, unknown>>("v1/me/data", user);
@@ -301,6 +306,7 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
             ) : <p className="muted">Nothing in the records needs flagging.</p>}
           </section>
         )}
+        <FamilyConsent user={user} onChange={() => setConsentChanges((n) => n + 1)} />
         <p className="fineprint report-foot">These are sample records for the demo. A family member&apos;s records open only while their consent is active, and only for what they agreed to share. The chat follows the same rule.</p>
       </div>
     </div>
