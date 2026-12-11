@@ -855,3 +855,9 @@ body { background: var(--bg); font-size: 15px; letter-spacing: 0; font-variant-n
 .upload-row .cell-input:first-child { flex-basis: 200px; }
 
 .review { border-top: 1px solid var(--line, #ddd); padding: 12px 0; }
+
+/* A printed page (the shared visit brief) must hold everything, not one scrolled screen. */
+@media print {
+  html, body, .page { height: auto; overflow: visible; }
+  .page button { display: none; }
+}

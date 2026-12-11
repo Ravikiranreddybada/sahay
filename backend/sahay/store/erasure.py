@@ -343,6 +343,22 @@ class MedicineReminders(UserStore):
                                      "SELECT schedule_id, day, time, status FROM med_doses WHERE user_id=?", (ctx.user_id,))}
 
 
+class BriefLinks(UserStore):
+    """Links to a visit brief that the person made. The token is stored hashed and is not exported."""
+
+    name = "brief_links"
+
+    async def erase(self, ctx: Context) -> StoreReport:
+        if not await ctx.sql.table_exists("domain", "brief_shares"):
+            return StoreReport(self.name, "erased", 0)
+        count = await ctx.sql.execute("domain", "DELETE FROM brief_shares WHERE user_id=?", (ctx.user_id,))
+        return StoreReport(self.name, "erased", count)
+
+    async def export(self, ctx: Context) -> Any:
+        return await _rows(ctx, "domain", "brief_shares",
+                           "SELECT member, created_at, expires_at, opened FROM brief_shares WHERE user_id=?", (ctx.user_id,))
+
+
 class UploadedDocuments(UserStore):
     """Encrypted upload drafts and confirmed documents."""
 
@@ -392,7 +408,7 @@ class DomainRecords(UserStore):
 # the links that are still present.
 REGISTRY: tuple[UserStore, ...] = (
     Conversations(), Traces(), Handoffs(), OutboundMessages(), InboundMessages(), WriteReplays(), ReminderHistory(), McpConnections(),
-    MedicineReminders(),
+    MedicineReminders(), BriefLinks(),
     WhatsAppState(), AccessAudit(), ConsentRecords(), Disclaimers(), UploadedDocuments(), DomainRecords(),
 )
 

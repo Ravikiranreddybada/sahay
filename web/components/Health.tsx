@@ -6,6 +6,7 @@ import { Onboarding } from "./Onboarding";
 import { Upload } from "./Upload";
 import { ConnectedApps } from "./ConnectedApps";
 import { MedicineReminders } from "./MedicineReminders";
+import { ShareBrief } from "./ShareBrief";
 import { Stamp } from "./Stamp";
 import { delJSON, getJSON, postJSON, ReauthRequiredError } from "@/lib/api";
 import { getAccount, signOutLocal } from "@/lib/account";
@@ -292,6 +293,7 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
                 <ol className="questions">{brief.questions.map((q) => <li key={q}>{q}</li>)}</ol>
               </>
             ) : <p className="muted">Nothing in the records needs flagging.</p>}
+            <ShareBrief key={member} user={user} member={member} />
           </section>
         )}
         <FamilyConsent user={user} onChange={() => setConsentChanges((n) => n + 1)} />

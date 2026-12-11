@@ -25,6 +25,7 @@ renumbered or reused.
 | `024` | reviews of thumbs-down answers |
 | `025` | outside MCP clients: registrations, consent requests, codes and tokens |
 | `026` | medicine reminders and taken or skipped doses |
+| `027` | visit-brief share links (hashed token, no health data) |
 
 `013` and `014` were reserved before `015` and `016` shipped. The runner applies every file
 that has not been applied yet, so a database already at `016` picks them up.
