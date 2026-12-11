@@ -221,6 +221,18 @@ def test_demo_mode_needs_a_strong_secret():
     check_settings(get_settings().model_copy(update=base | {"auth_secret": "x" * 32, "ops_key": None}))
 
 
+def test_demo_mode_starts_without_a_database(monkeypatch):
+    """The free demo has no database: the API runs on SQLite, and the tool store must open."""
+    from sahay.mcp_servers import servers
+
+    settings = get_settings().model_copy(update={
+        "env": "demo", "dev_login": True, "database_url": None, "auth_secret": "x" * 32, "otp_provider": "none"})
+    check_settings(settings)
+    monkeypatch.setattr(servers, "_store", None)
+    monkeypatch.setattr(servers, "get_settings", lambda: settings)
+    assert servers.store() is not None
+
+
 async def test_daily_call_cap_falls_back_to_the_offline_engine(agent):
     from sahay.llm.base import LLMResponse
     from sahay.store.usage import CallQuota

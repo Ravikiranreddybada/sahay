@@ -43,8 +43,8 @@ def store() -> DomainStore | PostgresDomainStore:
     global _store
     if _store is None:
         settings = get_settings()
-        if settings.env != "dev" and not settings.database_url:
-            raise RuntimeError("SAHAY_DATABASE_URL is required for MCP outside dev")
+        if settings.env not in {"dev", "demo"} and not settings.database_url:
+            raise RuntimeError("SAHAY_DATABASE_URL is required for MCP outside dev and demo")
         _store = PostgresDomainStore(settings.database_url) if settings.database_url else DomainStore(settings.domain_db)
     return _store
 

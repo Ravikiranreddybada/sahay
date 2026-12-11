@@ -15,6 +15,9 @@ with the link. Never enter real health information. For production see [deployme
   engine answers and the turn is marked degraded. This caps calls, not money: set a limit in the model
   provider's console as well.
 - The API refuses to start with the default or a short (<32 characters) auth secret.
+- `demo` also starts without a database, on SQLite, and logs a warning. On a free instance that disk is
+  temporary: accounts, records and logouts are lost on every restart. A signed-out token that has not yet
+  expired works again after a restart.
 - Email accounts can be deleted from the Health tab. Email verification, password reset and a bot check on
   sign-up are not built (they need provider keys).
 
