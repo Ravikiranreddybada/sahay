@@ -8,7 +8,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import HTTPException
 
 from sahay import auth
-from sahay.agent.graph import Agent
+from sahay.agent.runner import Agent
 from sahay.config import Settings
 
 

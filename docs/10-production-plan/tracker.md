@@ -134,7 +134,7 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 | E4-6 | Error tracking and uptime | E4 | BLOCKED | needs a Sentry DSN and an uptime-monitor account |
 | E4-7 | CD and Terraform apply | E4 | BLOCKED | needs AWS spend approval and credentials |
 | E4-8 | WhatsApp real number and dedupe | E4 | BLOCKED | dedupe by message id exists and is tested; a real number needs a Meta developer app |
-| E4-9 | Split `_handlers.py` and `graph.py` | E4 | TODO |  |
+| E4-9 | Split `_handlers.py` and `graph.py` | E4 | BUILT | routes by group in `api/*_routes.py`, runner in `agent/runner.py` (502 and 580 lines); same OpenAPI; suites pass |
 
 ## Phase F — Standout features
 | ID | Title | Batch | Status | Note |

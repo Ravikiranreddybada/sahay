@@ -11,7 +11,8 @@ from pathlib import Path
 from typing import Any, cast
 from urllib.parse import urlparse
 
-from .agent.graph import Agent, Deps, load_prompts
+from .agent.graph import Deps, load_prompts
+from .agent.runner import Agent
 from .channels.otp import build_otp_sender
 from .channels.outbox import Outbox, PostgresOutbox
 from .channels.ownership import WhatsAppOwnership

@@ -5,7 +5,7 @@ def test_i2_metrics_port_not_publicly_routed() -> None:
     from pathlib import Path
     source = Path("../infra/terraform/services.tf").read_text()
     assert 'path_pattern' not in source or '"/metrics"' not in source
-    assert 'Depends(auth.ops)' in Path("sahay/api/_handlers.py").read_text()
+    assert 'Depends(auth.ops)' in Path("sahay/api/status_routes.py").read_text()
 
 
 def test_i2_metrics_endpoint_has_expected_series() -> None:

@@ -4,7 +4,7 @@ from types import MethodType, SimpleNamespace
 
 import fakeredis.aioredis
 
-from sahay.agent.graph import Agent
+from sahay.agent.runner import Agent
 from sahay.obs import metrics
 
 
