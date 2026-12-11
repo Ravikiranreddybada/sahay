@@ -2665,6 +2665,27 @@
         "summary": "Add Family"
       }
     },
+    "/v1/me/fhir": {
+      "get": {
+        "description": "The member's own records, and their children's vaccines, as a FHIR R4 bundle.",
+        "operationId": "my_fhir_v1_me_fhir_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response My Fhir V1 Me Fhir Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "My Fhir"
+      }
+    },
     "/v1/me/handoffs": {
       "get": {
         "description": "The member's own requests: status and replies only, never the packet or the internal note.",

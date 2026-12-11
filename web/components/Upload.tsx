@@ -76,10 +76,11 @@ export function Upload({ user, onSaved }: { user: string; onSaved: () => void })
   return (
     <section className="block" aria-label="Add a document">
       <h3 className="section-head">Add a prescription or lab report</h3>
+      <p className="muted">A PDF, a photo, or a FHIR bundle (.json) from another health system.</p>
       <p className="muted small">A PDF or a photo. We read it, show you what we found, and save nothing until you confirm.
         A photo is sent to the AI model to be read, so use only made-up documents in this demo.</p>
       <label className="btn file-pick">
-        <input className="sr-only" aria-label="Upload prescription or lab report" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" disabled={busy} onChange={(e) => upload(e.target)} />
+        <input className="sr-only" aria-label="Upload prescription or lab report" type="file" accept="application/pdf,image/jpeg,image/png,image/webp,application/json,application/fhir+json,.json" disabled={busy} onChange={(e) => upload(e.target)} />
         {busy ? "Reading…" : "Choose a file"}
       </label>
       {err && <div className="err" role="alert">{err}</div>}
