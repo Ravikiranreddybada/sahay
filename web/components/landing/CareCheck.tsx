@@ -26,7 +26,7 @@ function band(n: number) {
   if (n >= 40)
     return {
       label: "Average",
-      text: "The basics are in place, with a few gaps. Sahay can help close them, starting with refills and documents.",
+      text: "The basics are in place. Keep medicine lists and lab reports together so they are ready for the next visit.",
     };
   return {
     label: "Getting started",

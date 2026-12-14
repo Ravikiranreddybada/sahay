@@ -19,6 +19,7 @@
 - Health discards late responses for previous family selections, reports export failures, and clears the visible chat after the server processes history erasure.
 - Health, WhatsApp and Operations tables keep horizontal scrolling inside keyboard-accessible regions. Mobile navigation and answer sources support Escape and return focus to the opener. The voice-language selector is available on phones. Eval tabs show only the selected report, and inactive tabs use a darker label.
 - A visit-brief URL without a complete token shows instructions without making a request. Long share URLs and extracted document text wrap inside the page. Upload copy explains that extracted text is stored as a draft before confirmation.
+- Sidebar tabs enable after the account session loads so a click immediately after sign-up opens the selected screen. Account pages describe available records and sharing features.
 - Browser checks used disposable synthetic data. The voice test uses a simulated microphone and transcription response. Photo extraction with a real provider and delivery to a real WhatsApp number require configured services. Screenshots support visual inspection. There is no committed screenshot baseline.
 
 ## Dependencies for a real-user pilot

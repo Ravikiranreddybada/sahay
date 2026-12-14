@@ -18,7 +18,9 @@ test("deleting an account shows the confirmation even while other requests are s
   await page.getByLabel("Email").fill(`gone-${Date.now()}@example.com`);
   await page.getByLabel("Password", { exact: true }).fill("care-pass-123");
   await page.getByRole("button", { name: /Create account/ }).click();
-  await page.locator("nav.nav").getByRole("tab", { name: "Health" }).click();
+  const health = page.locator("nav.nav").getByRole("tab", { name: "Health" });
+  await health.click();
+  await expect(health).toHaveAttribute("aria-selected", "true");
   await page.getByRole("button", { name: "Delete account" }).click();
   await page.getByRole("button", { name: "Delete my account for good" }).click();
   await expect(page).toHaveURL(/account=deleted/);

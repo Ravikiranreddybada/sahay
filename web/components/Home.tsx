@@ -152,14 +152,14 @@ export default function Home() {
         </div>
         <div className="areas" role="tablist" aria-label={copy.app.area}>
           {availableAreas.map((a) => (
-            <button key={a} role="tab" aria-selected={area === a} className="area" onClick={() => pickArea(a)}>{a === "patient" ? copy.app.patient : copy.app.operations}</button>
+            <button key={a} role="tab" aria-selected={area === a} className="area" disabled={!authenticated} onClick={() => pickArea(a)}>{a === "patient" ? copy.app.patient : copy.app.operations}</button>
           ))}
         </div>
         <nav className="nav" role="tablist" aria-label={area === "patient" ? copy.app.patient : copy.app.operations}>
           {AREAS[area].tabs.map((t) => {
             const Icon = TAB_ICON[t];
             return (
-              <button key={t} role="tab" className="nav-item" aria-selected={current === t} onClick={() => { setTab({ ...tab, [area]: t }); if (navOpen) closeNav(); }}>
+              <button key={t} role="tab" className="nav-item" aria-selected={current === t} disabled={!authenticated} onClick={() => { setTab({ ...tab, [area]: t }); if (navOpen) closeNav(); }}>
                 <Icon size={17} />{copy.app[t.toLowerCase() as keyof typeof copy.app]}
               </button>
             );
