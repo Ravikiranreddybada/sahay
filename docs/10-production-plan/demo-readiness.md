@@ -20,6 +20,8 @@
 - **Clinical and model evidence.** A held-out triage author who has never seen the rules, a clinician, a licensed medicine dataset and a Gemini credential with approval to run provider-backed evals and red-team cases.
 - **Delivery and support.** A real Meta number and app, an always-on service for delivery, VAPID keys and a device for push, and named staff to answer care requests. Ops monitoring requires a Sentry DSN and uptime monitor.
 - **Pilot and deployment.** Outside testers, real integration partners, ABDM sandbox registration if chosen, and credentials and spend approval for AWS. Use sample data to show the workflow until those dependencies are in place.
-- **CI.** Keep the dependency vulnerability gate enabled. The currently published `orjson` release is affected by PYSEC-2026-4403 through 4406. Track an upstream fix or a supported dependency path that removes it.
+## Dependency audit
 
-India's 112 guidance is from the [Ministry of Home Affairs](https://www.mha.gov.in/emergency-response-support-system-erss). The published version and advisory can be checked on [PyPI](https://pypi.org/project/orjson/) and [OSV](https://osv.dev/vulnerability/PYSEC-2026-4403).
+The API lock uses LangSmith 0.16.12, LangGraph SDK 0.4.16 and LangGraph's Postgres checkpointer 3.3.0. These releases replace `orjson` with `meteorjson`. The strict scan found no known vulnerabilities in the updated API lock. The audit gate remains enabled. The separate model-serving lock was outside this API update.
+
+India's 112 guidance is from the [Ministry of Home Affairs](https://www.mha.gov.in/emergency-response-support-system-erss). The dependency change and original advisory are documented in the [LangSmith changelog](https://github.com/langchain-ai/langsmith-python/blob/main/CHANGELOG.md) and [OSV](https://osv.dev/vulnerability/PYSEC-2026-4403).

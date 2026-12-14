@@ -30,8 +30,9 @@ findings are listed separately from the phase totals above.
 - Live demo (Vercel web, Render API) runs `main`. It has **no database** (SQLite, wiped on each deploy), no model server
   and no speech service, so voice there uses the browser.
 - Biggest unmeasured thing: Gemini, which the demo runs, has no eval, red-team or comparison run (needs a key).
-- CI is red only on `pip-audit`: `orjson` advisories PYSEC-2026-4403 to 4406 have no fixed release. Re-check when a
-  new `orjson` ships; owner decides whether to ignore them meanwhile.
+- The 2026-12-13 CI run failed on `orjson` advisories PYSEC-2026-4403 through 4406. The 2026-12-14 API lock update
+  replaces `orjson` with `meteorjson` through supported releases of LangSmith, LangGraph SDK and the Postgres checkpointer.
+  The updated lock passes the local strict dependency scan.
 - The live ops key is in `~/.config/sahay/demo-ops-key` on the development machine (not in git).
 
 ## Phase A — Core
@@ -133,7 +134,7 @@ findings are listed separately from the phase totals above.
 | E3-6 | Supervisor and specialist agents | E3 | BUILT | behind `SAHAY_SPECIALISTS`, tested and compared on a local model; kept off: pass 51 to 54 %, counterfactual consistency 73 to 67 % |
 | E4-1 | Load test | E4 | BUILT | one machine, offline engine: 4 workers + Postgres serve 50 turns/s at p95 119 ms, 129/s at a 150/s burst (load-testing.md). Soak, brownout and multi-host not run |
 | E4-2 | Measured cost per conversation | E4 | BUILT | about ₹0.65 per 4-turn conversation from 10 live Gemini turns at list price (cost-model.md). Small sample; the demo key rate-limits |
-| E4-3 | Web unit and browser tests in CI | E4 | BUILT | the web job runs both and passed on 2026-12-11; the backend job still fails at the dependency scan (orjson, no fix) |
+| E4-3 | Web unit and browser tests in CI | E4 | BUILT | the web job runs both. The API lock upgrade removes the dependency that failed the December 13 scan. |
 | E4-4 | Nightly CI without a key | E4 | BUILT | scheduled runs warn and skip, a manual run without the key fails; no real-model run has happened (needs the key) |
 | E4-5 | Redis on the demo | E4 | BLOCKED | needs a free Upstash (or other) Redis URL |
 | E4-6 | Error tracking and uptime | E4 | BLOCKED | needs a Sentry DSN and an uptime-monitor account |
