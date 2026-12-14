@@ -1,5 +1,15 @@
 import { expect, test } from "@playwright/test";
 
+test("visiting without a complete link shows instructions without an API request", async ({ page }) => {
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/v1/briefs/open")) requests.push(request.url());
+  });
+  await page.goto("/brief");
+  await expect(page.getByRole("alert").filter({ hasText: "Open the full link" })).toBeVisible();
+  expect(requests).toEqual([]);
+});
+
 test("a doctor opens the shared brief without signing in, and removing the link closes it", async ({ page, browser }) => {
   await page.goto("/app");  // the notice is accepted once, in the chat
   await page.getByRole("textbox", { name: "Message" }).fill("Where is my order ORD-1042?");

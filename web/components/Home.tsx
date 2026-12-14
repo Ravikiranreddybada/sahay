@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Channels } from "@/components/Channels";
 import { Chat } from "@/components/Chat";
 import { Evals } from "@/components/Evals";
@@ -31,6 +31,9 @@ export default function Home() {
   const [area, setArea] = useState<Area>("patient");
   // Small screens: the sidebar becomes a drawer opened from the round menu button.
   const [navOpen, setNavOpen] = useState(false);
+  const navTrigger = useRef<HTMLButtonElement>(null);
+  const closeNavButton = useRef<HTMLButtonElement>(null);
+  const [chatRevision, setChatRevision] = useState(0);
   const [locale, setLocale] = useState<Locale>("en");
   const [connection, setConnection] = useState<"offline" | "reconnected" | null>(null);
   const copy = messages[locale];
@@ -41,6 +44,26 @@ export default function Home() {
   const [demoReady, setDemoReady] = useState(!demoAuthEnabled);
   const [account, setAccount] = useState<Account | null>(null);
   const [role, setRole] = useState<"ops" | "viewer" | null>(null);
+  useEffect(() => {
+    if (!navOpen) return;
+    closeNavButton.current?.focus();
+    const desktop = window.matchMedia("(min-width: 861px)");
+    const resize = (event: MediaQueryListEvent) => { if (event.matches) setNavOpen(false); };
+    desktop.addEventListener("change", resize);
+    return () => desktop.removeEventListener("change", resize);
+  }, [navOpen]);
+  function openNav(trigger: HTMLButtonElement) {
+    navTrigger.current = trigger;
+    setNavOpen(true);
+  }
+  function closeNav() {
+    setNavOpen(false);
+    requestAnimationFrame(() => {
+      const trigger = navTrigger.current;
+      const menu = trigger?.getClientRects().length ? trigger : document.querySelector<HTMLButtonElement>(".mobile-bar button, .keep:not([hidden]) .nav-menu");
+      menu?.focus();
+    });
+  }
   // Demo builds: pick up who signed in on /login or /signup (kept in this browser).
   useEffect(() => {
     if (!demoAuthEnabled) return;
@@ -112,7 +135,7 @@ export default function Home() {
 
   return (
     <div className={`app area-${area}${navOpen ? " nav-open" : ""}`} lang={locale === "hinglish" ? "hi-Latn" : locale}>
-      <aside className="side" aria-label="Sahay">
+      <aside id="sahay-sidebar" className="side" aria-label="Sahay" onKeyDown={(event) => { if (navOpen && event.key === "Escape") closeNav(); }}>
         <div className="brand">
           <a href="/" className="brand-home" aria-label="Sahay home">
             <span className="brand-mark"><Clover size={24} /></span>
@@ -125,7 +148,7 @@ export default function Home() {
               {Object.entries(localeLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
           </label>
-          <button type="button" className="round side-close" onClick={() => setNavOpen(false)} aria-label={copy.app.closeMenu}><Cross size={16} /></button>
+          <button ref={closeNavButton} type="button" className="round side-close" onClick={closeNav} aria-label={copy.app.closeMenu}><Cross size={16} /></button>
         </div>
         <div className="areas" role="tablist" aria-label={copy.app.area}>
           {availableAreas.map((a) => (
@@ -136,7 +159,7 @@ export default function Home() {
           {AREAS[area].tabs.map((t) => {
             const Icon = TAB_ICON[t];
             return (
-              <button key={t} role="tab" className="nav-item" aria-selected={current === t} onClick={() => { setTab({ ...tab, [area]: t }); setNavOpen(false); }}>
+              <button key={t} role="tab" className="nav-item" aria-selected={current === t} onClick={() => { setTab({ ...tab, [area]: t }); if (navOpen) closeNav(); }}>
                 <Icon size={17} />{copy.app[t.toLowerCase() as keyof typeof copy.app]}
               </button>
             );
@@ -187,19 +210,19 @@ export default function Home() {
           </div>
         </div>
       </aside>
-      {navOpen && <button className="side-scrim" aria-label={copy.app.closeMenu} onClick={() => setNavOpen(false)} />}
-      <main className="main">
+      {navOpen && <button className="side-scrim" tabIndex={-1} aria-hidden="true" onClick={closeNav} />}
+      <main className="main" inert={navOpen}>
         {current !== "Chat" && <div className="mobile-bar">
-          <button type="button" className="round" onClick={() => setNavOpen(true)} aria-label={copy.chat.menu}><Menu size={19} /></button>
+          <button type="button" className="round" onClick={(event) => openNav(event.currentTarget)} aria-label={copy.chat.menu} aria-controls="sahay-sidebar" aria-expanded={navOpen}><Menu size={19} /></button>
           <span className="mobile-title">{copy.app[current.toLowerCase() as keyof typeof copy.app]}</span>
         </div>}
         {connection && <div className="connection-banner" role="status" aria-live="polite">{connection === "offline" ? copy.app.offline : copy.app.reconnected}</div>}
         {!authenticated ? <section className="page"><div className="closed"><h2>{(!demoReady || session === undefined) ? copy.app.checkingSession : copy.app.signInPrompt}</h2>{demoReady && session !== undefined && <p><a className="btn primary" href="/auth/login?next=/app">{copy.app.signIn}</a></p>}</div></section> : <>
           {/* Chat stays mounted so a conversation survives a look at Health or Operations. */}
-          <div className="keep" hidden={current !== "Chat"}><Chat key={activeUser} user={activeUser} demo={demoPersona} locale={locale} copy={copy} onMenu={() => setNavOpen(true)} /></div>
+          <div className="keep" hidden={current !== "Chat"}><Chat key={`${activeUser}:${chatRevision}`} user={activeUser} demo={demoPersona} locale={locale} copy={copy} onMenu={openNav} navOpen={navOpen} /></div>
           {area === "office" && role === "viewer" && <OpsAccess onUnlocked={() => setRole("ops")} />}
-          {current === "Health" && <Health user={activeUser} demo={demoPersona} localAccount={!!account} copy={copy} />}
-          {current === "WhatsApp" && (demoPersona ? <Channels user={activeUser} /> : <div className="page"><div className="page-head">
+          {current === "Health" && <Health key={activeUser} user={activeUser} demo={demoPersona} localAccount={!!account} copy={copy} onHistoryErased={() => setChatRevision((n) => n + 1)} />}
+          {current === "WhatsApp" && (demoPersona ? <Channels key={activeUser} user={activeUser} /> : <div className="page"><div className="page-head">
             <h2>{copy.app.whatsapp}</h2><p className="sub">{copy.app.whatsappUnavailable}</p>
           </div></div>)}
           {current === "Traces" && <Traces key={role} readOnly={role === "viewer"} />}

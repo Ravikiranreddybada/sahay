@@ -96,7 +96,7 @@ function speechCtor(): (new () => SpeechRec) | null {
 
 const newThread = () => `t-${Math.random().toString(36).slice(2, 10)}`;
 
-export function Chat({ user, demo, locale, copy, onMenu }: { user: string; demo: boolean; locale: Locale; copy: Messages; onMenu?: () => void }) {
+export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: string; demo: boolean; locale: Locale; copy: Messages; onMenu: (trigger: HTMLButtonElement) => void; navOpen: boolean }) {
   const [thread, setThread] = useState("");
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
@@ -107,7 +107,26 @@ export function Chat({ user, demo, locale, copy, onMenu }: { user: string; demo:
   // The drawer animates only once someone has used it, so a window resize past the
   // breakpoint does not slide it across the screen.
   const [marginUsed, setMarginUsed] = useState(false);
-  const setMarginOpen = (open: boolean) => { setMarginUsed(true); setMarginOpenRaw(open); };
+  const sourceTrigger = useRef<HTMLButtonElement>(null);
+  const closeSourcesButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!marginOpen) return;
+    closeSourcesButton.current?.focus();
+    const desktop = window.matchMedia("(min-width: 1241px)");
+    const resize = (event: MediaQueryListEvent) => { if (event.matches) setMarginOpenRaw(false); };
+    desktop.addEventListener("change", resize);
+    return () => desktop.removeEventListener("change", resize);
+  }, [marginOpen]);
+  function openSources(trigger: HTMLButtonElement) {
+    if (!window.matchMedia("(max-width: 1240px)").matches) return;
+    sourceTrigger.current = trigger;
+    setMarginUsed(true);
+    setMarginOpenRaw(true);
+  }
+  function closeSources() {
+    setMarginOpenRaw(false);
+    requestAnimationFrame(() => sourceTrigger.current?.focus());
+  }
   const [group, setGroup] = useState(0);
   const end = useRef<HTMLDivElement>(null);
   const rec = useRef<SpeechRec | null>(null);
@@ -238,12 +257,12 @@ export function Chat({ user, demo, locale, copy, onMenu }: { user: string; demo:
 
   return (
     <div className="chat">
-      <section className="pad" aria-label="Chat">
+      <section className="pad" aria-label="Chat" inert={marginOpen}>
         <header className="pad-top">
           <div className="pad-nav">
-            {onMenu && <button type="button" className="round nav-menu" onClick={onMenu} aria-label={copy.chat.menu}><Menu size={19} /></button>}
+            <button type="button" className="round nav-menu" onClick={(event) => onMenu(event.currentTarget)} aria-label={copy.chat.menu} aria-controls="sahay-sidebar" aria-expanded={navOpen}><Menu size={19} /></button>
             <span className="spacer" />
-            <button type="button" className="round margin-toggle" onClick={() => setMarginOpen(true)} aria-label={copy.chat.details}><Panel size={18} /></button>
+            <button type="button" className="round margin-toggle" onClick={(event) => openSources(event.currentTarget)} aria-label={copy.chat.details} aria-controls="answer-sources" aria-expanded={marginOpen}><Panel size={18} /></button>
             <details className="menu">
               <summary className="round" aria-label={copy.chat.more}><More size={20} /></summary>
               <div className="menu-pop">
@@ -317,7 +336,7 @@ export function Chat({ user, demo, locale, copy, onMenu }: { user: string; demo:
                   {m.result.intent === "emergency" && (
                     <div className="alarm-band" role="alert"><b>{copy.chat.emergency}</b> {copy.chat.callEmergency}</div>
                   )}
-                  <Answer text={m.result.answer ?? ""} copy={copy} onCite={() => { setFocus(m.result); setMarginOpen(true); }} />
+                  <Answer text={m.result.answer ?? ""} copy={copy} onCite={(trigger) => { setFocus(m.result); openSources(trigger); }} />
                   {m.result.status === "consent_required" && !m.resolved && (
                     <Disclaimer user={user} label={copy.chat.acceptNotice} onAccepted={() => {
                       const asked = msgs[i - 1];
@@ -368,10 +387,10 @@ export function Chat({ user, demo, locale, copy, onMenu }: { user: string; demo:
         </div>
       </section>
 
-      <aside className={`margin${marginOpen ? " open" : ""}${marginUsed ? " animate" : ""}`} aria-label={copy.chat.details}>
+      <aside id="answer-sources" className={`margin${marginOpen ? " open" : ""}${marginUsed ? " animate" : ""}`} aria-label={copy.chat.details} onKeyDown={(event) => { if (marginOpen && event.key === "Escape") closeSources(); }}>
         <div className="margin-head">
           <h3 className="label">{copy.chat.details}</h3>
-          <button className="icon-btn margin-close" onClick={() => setMarginOpen(false)} aria-label={copy.chat.close}><Cross size={16} /></button>
+          <button ref={closeSourcesButton} className="icon-btn margin-close" onClick={closeSources} aria-label={copy.chat.close}><Cross size={16} /></button>
         </div>
         {focus?.citations?.length ? (
           <ul className="ledger">
@@ -379,7 +398,7 @@ export function Chat({ user, demo, locale, copy, onMenu }: { user: string; demo:
           </ul>
         ) : <p className="muted small">{copy.chat.noSources}</p>}
       </aside>
-      {marginOpen && <button className="scrim" aria-label={copy.chat.close} onClick={() => setMarginOpen(false)} />}
+      {marginOpen && <button className="scrim" tabIndex={-1} aria-hidden="true" onClick={closeSources} />}
     </div>
   );
 }

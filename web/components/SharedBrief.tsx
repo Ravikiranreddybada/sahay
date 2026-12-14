@@ -15,6 +15,10 @@ export function SharedBrief() {
 
   useEffect(() => {
     const token = window.location.hash.slice(1);
+    if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) {
+      setErr("This link is incomplete. Open the full link shared with you.");
+      return;
+    }
     fetch("/api/v1/briefs/open", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }), cache: "no-store" })
       .then((r) => (r.ok ? r.json().then(setData) : setErr(r.status === 429 ? "Too many tries. Wait a minute." : "This link is no longer available.")))
       .catch(() => setErr("Could not reach Sahay. Try again."));

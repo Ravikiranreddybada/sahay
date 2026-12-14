@@ -39,7 +39,7 @@ export function ShareBrief({ user, member }: { user: string; member: string }) {
           <button className="btn ghost" onClick={() => setAsking(false)}>Not now</button>
         </div>
       )}
-      {url && <p className="notice">Copy it now; it is not shown again: <a href={url} target="_blank" rel="noreferrer">{url}</a></p>}
+      {url && <p className="notice share-link">Copy it now; it is not shown again: <a href={url} target="_blank" rel="noreferrer">{url}</a></p>}
       {links.map((l) => (
         <div key={l.id} className="row">
           <span>Link ends {when(l.expires_at)} · opened {l.opened} {l.opened === 1 ? "time" : "times"}</span>

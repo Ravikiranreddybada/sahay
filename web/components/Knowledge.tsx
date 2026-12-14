@@ -56,7 +56,7 @@ export function Knowledge({ readOnly = false }: { readOnly?: boolean }) {
       {msg && <p className="notice" role="status">{msg}</p>}
       {err && <div className="err" role="alert">{err}</div>}
       {kb && (
-        <section className="sheet flush">
+        <section className="sheet flush" aria-label="Knowledge base" tabIndex={0}>
           <div className="sheet-head padded">
             <h3 className="label">Knowledge base</h3>
             <span className="mono muted">kb {kb.kb_version} · {kb.embedder} · {kb.files.length} files → {kb.indexed_docs.length} indexed</span>
@@ -82,7 +82,7 @@ export function Knowledge({ readOnly = false }: { readOnly?: boolean }) {
             {!!kb.scheduled?.length && <> Scheduled, not yet in force: <span className="mono">{kb.scheduled.join(", ")}</span>.</>}</p>
         </section>
       )}
-      <section className="sheet flush">
+      <section className="sheet flush" aria-label="Handoff queue" tabIndex={0}>
         <div className="sheet-head padded"><h3 className="label">Handoff queue</h3><span className="muted small">{open} open</span></div>
         <table className="table dense">
           <thead><tr><th>Ticket</th><th>Priority</th><th>Reason</th><th>Member</th><th>Context packet for the human agent</th><th>Status</th></tr></thead>

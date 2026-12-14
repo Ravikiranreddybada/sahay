@@ -9,6 +9,7 @@ const wav = process.env.STT_WAV;
 test.beforeEach(async ({ page }) => { await acceptNotice(page); });
 
 test.use({
+  viewport: { width: 375, height: 812 },
   permissions: ["microphone"],
   launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", ...(wav ? [`--use-file-for-fake-audio-capture=${wav}`] : [])] },
 });
@@ -28,6 +29,7 @@ test("a spoken question becomes text to check before it is sent, and the reply c
   const offered = page.waitForResponse("**/v1/media/voice");
   await page.goto("/app");
   expect((await (await offered).json()).server).toBe(true);
+  await expect(page.getByRole("radio", { name: "हिं" })).toBeVisible();
   await page.getByRole("button", { name: "Speak your message" }).click();
   await page.waitForTimeout(wav ? 5000 : 800);
   await page.getByRole("button", { name: "Stop voice input" }).click();
