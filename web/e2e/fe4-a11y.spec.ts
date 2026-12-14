@@ -36,3 +36,25 @@ test("test_fe4_keyboard_order_reaches_message_and_send", async ({ page }) => {
   }
   await expect(send).toBeFocused();
 });
+
+test("mobile Health, WhatsApp and Operations keep wide data in keyboard-accessible panels", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 900 });
+  await page.goto("/app");
+  for (const [tab, ready] of [
+    ["Health", "Current medicines"],
+    ["WhatsApp", "From number"],
+    ["Traces", "Traces"],
+    ["Evals", "Evaluation cases"],
+    ["Knowledge", "Knowledge base"],
+  ]) {
+    await page.getByRole("button", { name: "Open menu", exact: true }).click();
+    if (tab === "Traces") await page.getByRole("tab", { name: "Operations", exact: true }).click();
+    await page.locator("nav.nav").getByRole("tab", { name: tab, exact: true }).click();
+    await expect(page.getByText(ready, { exact: true }).or(page.getByLabel(ready, { exact: true })).first()).toBeVisible();
+    const panel = page.locator("main .page").first();
+    const overflow = await panel.evaluate((element) => element.scrollWidth - element.clientWidth);
+    expect(overflow, `${tab} page overflow`).toBeLessThanOrEqual(1);
+    const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    expect(result.violations.filter(({ impact }) => impact === "serious" || impact === "critical"), tab).toEqual([]);
+  }
+});

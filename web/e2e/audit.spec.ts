@@ -273,19 +273,71 @@ test.describe("app", () => {
     await page.goto("/app");
     const rail = page.getByRole("complementary", { name: "Answer sources" });
     await expect(rail).not.toBeInViewport();
-    await page.getByRole("button", { name: "Answer sources" }).click();
+    const sources = page.getByRole("button", { name: "Answer sources" });
+    await sources.press("Enter");
     await expect(rail).toBeInViewport();
-    await rail.getByRole("button", { name: "Close" }).click();
-    await expect(rail).not.toBeInViewport();
+    await expect(rail.getByRole("button", { name: "Close" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(sources).toBeFocused();
+    await expect(page.locator("#answer-sources")).toBeHidden();
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/app");
     await noHorizontalScroll(page);
-    await page.getByRole("button", { name: "Open menu" }).first().click();
+    const menu = page.getByRole("button", { name: "Open menu" }).first();
+    await menu.press("Enter");
     const side = page.getByRole("complementary", { name: "Sahay" });
     await expect(side).toBeInViewport();
-    await side.getByRole("button", { name: "Close menu" }).click();
-    await expect(side).not.toBeInViewport();
+    await expect(side.getByRole("button", { name: "Close menu" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeFocused();
+    await expect(page.locator("#sahay-sidebar")).not.toBeInViewport();
+  });
+
+  test("Health keeps the latest selected family record when requests finish out of order", async ({ page }) => {
+    await page.goto("/app");
+    const health = page.locator("nav.nav").getByRole("tab", { name: "Health" });
+    await health.click();
+    const self = page.getByRole("tab", { name: "Me", exact: true });
+    const father = page.getByRole("tab", { name: /Venkat/ });
+    await expect(self).toBeVisible();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route("**/v1/health/overview?member=father", async (route) => { await held; await route.continue(); });
+    const pending = page.waitForRequest("**/v1/health/overview?member=father");
+    await father.click();
+    await pending;
+    const refreshed = page.waitForResponse((response) => response.url().endsWith("/v1/health/overview"));
+    await self.click();
+    await refreshed;
+    const ownMedicine = page.getByRole("cell", { name: "Shelcal 500" });
+    await expect(ownMedicine).toBeVisible();
+    const delayed = page.waitForResponse("**/v1/health/overview?member=father");
+    release();
+    await (await delayed).finished();
+    await expect(self).toHaveAttribute("aria-selected", "true");
+    await expect(ownMedicine).toBeVisible();
+    await expect(page.getByRole("cell", { name: "Ecosprin 75" })).toHaveCount(0);
+  });
+
+  test("Health reports download errors and removes erased chat from the screen", async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto("/app");
+    await page.getByRole("textbox", { name: "Message" }).fill("Where is my order ORD-1042?");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.locator(".entry-a .answer")).toContainText("ORD-1042");
+    const nav = page.locator("nav.nav");
+    await nav.getByRole("tab", { name: "Health" }).click();
+    await page.route("**/v1/me/data", (route) => route.fulfill({ status: 409, json: { detail: "Please retry the export." } }));
+    await page.getByRole("button", { name: "Download my data" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Please retry the export." })).toBeVisible();
+    const erase = page.getByRole("button", { name: "Erase chat history" });
+    await erase.click();
+    await erase.click();
+    await expect(page.getByRole("status").filter({ hasText: /Erased .* conversation/ })).toBeVisible();
+    await nav.getByRole("tab", { name: "Chat" }).click();
+    await expect(page.locator(".entry-a")).toHaveCount(0);
+    expect(errors).toEqual([]);
   });
 
   test("app follows the home theme, even when the OS is in dark mode", async ({ page }) => {

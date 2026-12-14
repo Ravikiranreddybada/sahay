@@ -161,7 +161,7 @@ export function Channels({ user }: { user: string }) {
               <span className="spacer" />
               <button className="btn ghost" disabled={busy} onClick={sweep}><Refresh size={16} />Run reminder sweep</button>
             </div>
-            <table className="table">
+            <div className="table-scroll" role="region" aria-label="Vaccine reminders due" tabIndex={0}><table className="table">
               <thead><tr><th>Child</th><th>Vaccine</th><th>Due</th><th>Reminder</th><th>Channel</th></tr></thead>
               <tbody>
                 {due.map((d, i) => (
@@ -175,11 +175,11 @@ export function Channels({ user }: { user: string }) {
                 ))}
                 {!due.length && <tr><td colSpan={5} className="muted">Nothing due. To turn reminders on, ask in chat: “Remind me about Aarav&apos;s vaccines on WhatsApp”.</td></tr>}
               </tbody>
-            </table>
+            </table></div>
           </section>
           <section className="sheet">
             <div className="sheet-head"><h3 className="label">Outbox</h3><span className="spacer" /><span className="muted small">{outbox.length} {outbox.length === 1 ? "message" : "messages"}</span></div>
-            <table className="table">
+            <div className="table-scroll" role="region" aria-label="Outbox" tabIndex={0}><table className="table">
               <thead><tr><th>Time</th><th>To</th><th>Kind</th><th>Message</th><th>Status</th></tr></thead>
               <tbody>
                 {outbox.map((o) => (
@@ -193,7 +193,7 @@ export function Channels({ user }: { user: string }) {
                 ))}
                 {!outbox.length && <tr><td colSpan={5} className="muted">The outbox is empty.</td></tr>}
               </tbody>
-            </table>
+            </table></div>
           </section>
         </div>
       </div>

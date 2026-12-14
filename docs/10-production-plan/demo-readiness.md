@@ -14,6 +14,13 @@
 | A11–A13 Patient and demo views | Patients see sources and feedback. Operations has diagnostics. Signed-up members have their own account name and see a WhatsApp availability message. The separate synthetic persona flow retains the simulator. | Real WhatsApp messaging requires Meta provisioning. |
 | A14 Cold start | Page entry triggers readiness as before. Startup now times out even if a readiness request hangs, cancels on navigation and avoids developer instructions in proxy errors. | Free Render idle suspension remains. No new cold-start latency claim. |
 
+## Second browser pass
+
+- Health discards late responses for previous family selections, reports export failures, and clears the visible chat after the server processes history erasure.
+- Health, WhatsApp and Operations tables keep horizontal scrolling inside keyboard-accessible regions. Mobile navigation and answer sources support Escape and return focus to the opener. The voice-language selector is available on phones. Eval tabs show only the selected report, and inactive tabs use a darker label.
+- A visit-brief URL without a complete token shows instructions without making a request. Long share URLs and extracted document text wrap inside the page. Upload copy explains that extracted text is stored as a draft before confirmation.
+- Browser checks used disposable synthetic data. The voice test uses a simulated microphone and transcription response. Photo extraction with a real provider and delivery to a real WhatsApp number require configured services. Screenshots support visual inspection. There is no committed screenshot baseline.
+
 ## Dependencies for a real-user pilot
 
 - **Accounts and data.** The live API reported SQLite checkpoints and an in-memory cache. It needs a persistent Postgres target and a migration of existing accounts and records before redeploying. Redis requires a URL. Email verification and password reset require a verified sender or configured identity provider. Turnstile needs site and secret keys. Phone OTP needs a provider account and real receipt testing.

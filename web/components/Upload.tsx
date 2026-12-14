@@ -77,8 +77,8 @@ export function Upload({ user, onSaved }: { user: string; onSaved: () => void })
     <section className="block" aria-label="Add a document">
       <h3 className="section-head">Add a prescription or lab report</h3>
       <p className="muted">A PDF, a photo, or a FHIR bundle (.json) from another health system.</p>
-      <p className="muted small">A PDF or a photo. We read it, show you what we found, and save nothing until you confirm.
-        A photo is sent to the AI model to be read, so use only made-up documents in this demo.</p>
+      <p className="muted small">Sahay stores the extracted text as a draft. Review it before adding anything to your health record.
+        Photo reading may use an AI service. Use sample documents in this demo.</p>
       <label className="btn file-pick">
         <input className="sr-only" aria-label="Upload prescription or lab report" type="file" accept="application/pdf,image/jpeg,image/png,image/webp,application/json,application/fhir+json,.json" disabled={busy} onChange={(e) => upload(e.target)} />
         {busy ? "Reading…" : "Choose a file"}
@@ -87,7 +87,7 @@ export function Upload({ user, onSaved }: { user: string; onSaved: () => void })
       {draft && (
         <div className="notice">
           <p><b>{draft.filename}</b> · {saved ? "confirmed" : "draft"}</p>
-          {!rows && <pre className="small">{draft.text}</pre>}
+          {!rows && <pre className="small upload-text">{draft.text}</pre>}
           {rows && !saved && (
             <>
               <p className="small">Check every row against your document. Empty means it could not be read.</p>

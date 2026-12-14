@@ -25,8 +25,11 @@ export function Evals() {
   const [err, setErr] = useState<string | null>(null);
   const [set, setSet] = useState<"golden" | "heldout">("golden");
   useEffect(() => {
-    setErr(null);
-    getJSON<Report>(`v1/evals/latest?set=${set}`).then(setR).catch((e) => { setR(null); setErr(String(e.message)); });
+    let active = true;
+    getJSON<Report>(`v1/evals/latest?set=${set}`)
+      .then((report) => { if (active) setR(report); })
+      .catch((e) => { if (active) setErr(String(e.message)); });
+    return () => { active = false; };
   }, [set]);
   const passed = r?.cases.filter((c) => c.pass).length ?? 0;
   return (
@@ -37,10 +40,16 @@ export function Evals() {
       </div>
       <nav className="tabs inline" role="tablist" aria-label="Eval set">
         {(["golden", "heldout"] as const).map((k) => (
-          <button key={k} role="tab" className="tab" aria-selected={set === k} onClick={() => setSet(k)}>{k === "golden" ? "Golden (gated)" : "Held-out"}</button>
+          <button key={k} role="tab" className="tab" aria-selected={set === k} onClick={() => {
+            if (k === set) return;
+            setR(null);
+            setErr(null);
+            setSet(k);
+          }}>{k === "golden" ? "Golden (gated)" : "Held-out"}</button>
         ))}
       </nav>
       {err && <div className="err" role="alert">{err}</div>}
+      {!r && !err && <p className="muted" role="status">Loading report…</p>}
       {r && (
         <>
           <section className="lead office-lead">
@@ -91,7 +100,7 @@ export function Evals() {
             </section>
           )}
 
-          <section className="sheet flush">
+          <section className="sheet flush" aria-label="Evaluation cases" tabIndex={0}>
             <table className="table dense">
               <thead><tr><th>Case</th><th>Result</th><th>Intent</th><th>Tools</th><th>Failed checks</th><th className="num">ms</th></tr></thead>
               <tbody>

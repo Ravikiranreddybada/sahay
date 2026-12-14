@@ -22,8 +22,8 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 
 ## Visitor readiness follow-up (2026-12-14)
 
-[Demo readiness follow-up](demo-readiness.md) tracks A1–A14, including the remaining language and hosting gaps. These
-findings are listed separately from the phase totals above.
+[Demo readiness follow-up](demo-readiness.md) tracks A1–A14, the second browser pass, and the remaining language and hosting
+gaps. These findings are listed separately from the phase totals above.
 
 ## Where things stand (2026-12-11)
 - **No `TODO` item is left.** Every phase E and F item is `BUILT` or `BLOCKED`; each blocked row says what unblocks it.

@@ -33,11 +33,12 @@ const isErr = (x: unknown): x is Err => !!x && typeof x === "object" && "error" 
 const FLAG: Record<string, string> = { high: "H", low: "L" };
 const fmtDate = (d: string) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
-export function Health({ user, demo, localAccount, copy }: { user: string; demo: boolean; localAccount: boolean; copy: Messages }) {
+export function Health({ user, demo, localAccount, copy, onHistoryErased }: { user: string; demo: boolean; localAccount: boolean; copy: Messages; onHistoryErased: () => void }) {
   const t = copy.health;
   const [members, setMembers] = useState<Member[]>([]);
   const [member, setMember] = useState<string>("self");
-  const [data, setData] = useState<Overview | null>(null);
+  const [overview, setOverview] = useState<{ member: string; revision: number; data: Overview } | null>(null);
+  const [overviewError, setOverviewError] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [rights, setRights] = useState<string | null>(null);
   const [confirmErase, setConfirmErase] = useState(false);
@@ -46,48 +47,45 @@ export function Health({ user, demo, localAccount, copy }: { user: string; demo:
   const [consentChanges, setConsentChanges] = useState(0);
 
   useEffect(() => {
-    setMember("self");
-    setRights(null);
-    setErr(null);
-    setConfirmErase(false);
-    setConfirmDelete(false);
-    setReauth(false);
-    getJSON<{ members: Member[] }>("v1/health/members", user).then((r) => setMembers(r.members)).catch((e) => setErr(String(e.message)));
-  }, [user]);
+    let active = true;
+    getJSON<{ members: Member[] }>("v1/health/members", user)
+      .then((r) => { if (active) setMembers(r.members); })
+      .catch((e) => { if (active) setErr(String(e.message)); });
+    return () => { active = false; };
+  }, [user, consentChanges]);
   useEffect(() => {
-    if (consentChanges) getJSON<{ members: Member[] }>("v1/health/members", user).then((r) => setMembers(r.members)).catch((e) => setErr(String(e.message)));
-  }, [consentChanges]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    setData(null);
+    let active = true;
+    setOverviewError(null);
     const q = member === "self" ? "" : `?member=${encodeURIComponent(member)}`;
-    getJSON<Overview>(`v1/health/overview${q}`, user).then(setData).catch((e) => setErr(String(e.message)));
+    getJSON<Overview>(`v1/health/overview${q}`, user)
+      .then((data) => { if (active) setOverview({ member, revision: consentChanges, data }); })
+      .catch((e) => { if (active) setOverviewError(String(e.message)); });
+    return () => { active = false; };
   }, [user, member, consentChanges]);
 
-  async function exportData() {
-    const d = await getJSON<Record<string, unknown>>("v1/me/data", user);
-    const url = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: "application/json" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `sahay-my-data.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setRights("Downloaded everything Sahay holds about you (right of access).");
-  }
-  async function exportFhir() {
-    const d = await getJSON<Record<string, unknown>>("v1/me/fhir", user);
-    const url = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: "application/fhir+json" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "sahay-records.fhir.json";
-    a.click();
-    URL.revokeObjectURL(url);
-    setRights("Downloaded your records, and your children's vaccines, in the FHIR format other health systems read.");
+  async function exportRecords(format: "data" | "fhir") {
+    setErr(null);
+    setRights(null);
+    try {
+      const records = await getJSON<Record<string, unknown>>(`v1/me/${format}`, user);
+      const fhir = format === "fhir";
+      const url = URL.createObjectURL(new Blob([JSON.stringify(records, null, 2)], { type: fhir ? "application/fhir+json" : "application/json" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fhir ? "sahay-records.fhir.json" : "sahay-my-data.json";
+      link.click();
+      URL.revokeObjectURL(url);
+      setRights(fhir ? "Your FHIR export is ready." : "Your data export is ready.");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
   }
   async function erase() {
     setErr(null);
     setReauth(false);
     try {
       const r = await delJSON<Erasure>("v1/me/history", user);
+      onHistoryErased();
       setRights(`Erased ${r.threads_erased} conversation thread(s) and ${r.traces_erased} trace(s). Orders, claims and medical records stay (legal retention).`);
       if (!r.complete) {
         const failed = r.stores.filter((s) => s.status === "failed").map((s) => s.store.replace(/_/g, " ")).join(", ");
@@ -114,6 +112,7 @@ export function Health({ user, demo, localAccount, copy }: { user: string; demo:
     }
   }
 
+  const data = overview?.member === member && overview.revision === consentChanges ? overview.data : null;
   const meds = data && !isErr(data.medications) ? data.medications : null;
   const labs = data && !isErr(data.labs) ? data.labs : null;
   const brief = data && !isErr(data.brief) ? data.brief : null;
@@ -134,8 +133,8 @@ export function Health({ user, demo, localAccount, copy }: { user: string; demo:
             <p className="sub">{t.description}</p>
           </div>
           <div className="report-actions">
-            <button className="btn ghost" onClick={exportData}><Download size={16} />{t.download}</button>
-            <button className="btn ghost" onClick={exportFhir}><Download size={16} />{t.fhir}</button>
+            <button className="btn ghost" onClick={() => exportRecords("data")}><Download size={16} />{t.download}</button>
+            <button className="btn ghost" onClick={() => exportRecords("fhir")}><Download size={16} />{t.fhir}</button>
             {confirmErase ? (
               <span className="row">
                 <button className="btn danger" onClick={erase}>{t.erase}</button>
@@ -181,9 +180,10 @@ export function Health({ user, demo, localAccount, copy }: { user: string; demo:
         {rights && <p className="notice" role="status">{rights}</p>}
         {reauth && <p className="notice" role="alert">Please <a href="/auth/login?reauth=1">sign in again</a> to confirm it is you, then try again.</p>}
         {err && <div className="err" role="alert">{err}</div>}
+        {overviewError && <div className="err" role="alert">{overviewError}</div>}
         <Upload key={user} user={user} onSaved={() => setConsentChanges((n) => n + 1)} />
         {localAccount && /^M\d{6}$/.test(user) && <Onboarding user={user} empty={!members.some((m) => m.relation !== "self")} onChange={() => { setErr(null); setConsentChanges((n) => n + 1); }} />}
-        {!data && !err && <p className="muted loading">{t.loading}</p>}
+        {!data && !overviewError && <p className="muted loading">{t.loading}</p>}
         {blocked && (
           <section className="closed" role="alert">
             <Stamp tone="alarm">{t.accessClosed}</Stamp>
@@ -206,22 +206,24 @@ export function Health({ user, demo, localAccount, copy }: { user: string; demo:
         {meds && (
           <section className="block">
             <h3 className="section-head">{t.medicines}</h3>
-            <table className="table">
-              <thead><tr><th>{t.product}</th><th>{t.ingredients}</th><th>{t.instructions}</th><th>{t.prescriber}</th></tr></thead>
-              <tbody>
-                {meds.medications.map((m) => (
-                  <tr key={m.name}>
-                    <td><b>{m.name}</b><span className="cell-sub mono">{m.strength}</span></td>
-                    <td>{m.molecules.length ? m.molecules.map((x) => {
-                      const dup = meds.duplicates.some((d) => d.molecule === x);
-                      return <span key={x} className={`mol${dup ? " dup" : ""}`} title={dup ? "Also in another product on this list" : undefined}>{x}{dup && <sup>2×</sup>}</span>;
-                    }) : <span className="warn">not in database</span>}</td>
-                    <td>{m.instructions}</td>
-                    <td>{m.prescriber}<span className="cell-sub">{m.specialty}</span></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="table-scroll" role="region" aria-label={t.medicines} tabIndex={0}>
+              <table className="table">
+                <thead><tr><th>{t.product}</th><th>{t.ingredients}</th><th>{t.instructions}</th><th>{t.prescriber}</th></tr></thead>
+                <tbody>
+                  {meds.medications.map((m) => (
+                    <tr key={m.name}>
+                      <td><b>{m.name}</b><span className="cell-sub mono">{m.strength}</span></td>
+                      <td>{m.molecules.length ? m.molecules.map((x) => {
+                        const dup = meds.duplicates.some((d) => d.molecule === x);
+                        return <span key={x} className={`mol${dup ? " dup" : ""}`} title={dup ? "Also in another product on this list" : undefined}>{x}{dup && <sup>2×</sup>}</span>;
+                      }) : <span className="warn">not in database</span>}</td>
+                      <td>{m.instructions}</td>
+                      <td>{m.prescriber}<span className="cell-sub">{m.specialty}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
             {!!meds.stopped.length && <p className="muted small">Stopped: {meds.stopped.join(", ")}</p>}
           </section>
         )}
@@ -265,24 +267,26 @@ export function Health({ user, demo, localAccount, copy }: { user: string; demo:
             <h3 className="section-head">{t.labs}</h3>
             {labs.note && <p className="muted">{labs.note}</p>}
             {!!labs.trends.length && (
-              <table className="table labs">
-                <thead><tr><th>{t.test}</th><th className="num">{t.latest}</th><th>{t.flag}</th><th>{t.reference}</th><th>{t.trend}</th><th>{t.reported}</th></tr></thead>
-                <tbody>
-                  {labs.trends.map((t) => {
-                    const last = t.points.at(-1)!;
-                    return (
-                      <tr key={t.analyte}>
-                        <td><b>{t.analyte}</b><span className="cell-sub">{t.direction}{t.steady_rise ? " on every report" : ""}</span></td>
-                        <td className="num"><b className={FLAG[last.flag] ? "out" : ""}>{last.value}</b> <span className="muted">{t.unit}</span></td>
-                        <td>{FLAG[last.flag] ? <span className="flag-letter">{FLAG[last.flag]}</span> : <span className="muted">—</span>}</td>
-                        <td className="mono small">{t.reference_range ?? "n/a"}</td>
-                        <td><Spark t={t} /></td>
-                        <td className="small">{t.labs.join(", ")}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+              <div className="table-scroll" role="region" aria-label={t.labs} tabIndex={0}>
+                <table className="table labs">
+                  <thead><tr><th>{t.test}</th><th className="num">{t.latest}</th><th>{t.flag}</th><th>{t.reference}</th><th>{t.trend}</th><th>{t.reported}</th></tr></thead>
+                  <tbody>
+                    {labs.trends.map((t) => {
+                      const last = t.points.at(-1)!;
+                      return (
+                        <tr key={t.analyte}>
+                          <td><b>{t.analyte}</b><span className="cell-sub">{t.direction}{t.steady_rise ? " on every report" : ""}</span></td>
+                          <td className="num"><b className={FLAG[last.flag] ? "out" : ""}>{last.value}</b> <span className="muted">{t.unit}</span></td>
+                          <td>{FLAG[last.flag] ? <span className="flag-letter">{FLAG[last.flag]}</span> : <span className="muted">—</span>}</td>
+                          <td className="mono small">{t.reference_range ?? "n/a"}</td>
+                          <td><Spark t={t} /></td>
+                          <td className="small">{t.labs.join(", ")}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
             {!!footnotes.length && (
               <ol className="footnotes">
