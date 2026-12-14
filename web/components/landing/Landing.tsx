@@ -114,7 +114,7 @@ export default function Landing() {
               <a href="#top">Back to top</a>
             </li>
           </ul>
-          <p className={s.footSmall}>© 2026 Sahay. Nothing is ordered, shared or sent without your yes.</p>
+          <p className={s.footSmall}>© 2026 Sahay. You confirm before Sahay adds reviewed records to Health or creates a share link.</p>
         </footer>
       </div>
     </div>

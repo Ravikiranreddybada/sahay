@@ -56,7 +56,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
 
   const title = mode === "login" ? "Welcome back" : "Create your account";
   const lede = mode === "login"
-    ? "Log in to see your family's orders, claims and care in one place."
+    ? "Log in to see your family's medicines, lab results and visit notes."
     : "One account for everyone you look after. It takes a minute.";
 
   return (
@@ -78,9 +78,9 @@ export default function AuthForm({ mode }: { mode: Mode }) {
             <p className={s.sideKicker}>Sahay सहाय</p>
             <p className={s.sideTitle}>Care for the whole <span>family</span></p>
             <ul className={s.sideList}>
-              <li>Refills that arrive before they run out</li>
-              <li>Claims tracked without the phone calls</li>
-              <li>Nothing is ordered or shared without your yes</li>
+              <li>See family medicines and lab results you have access to</li>
+              <li>Review an uploaded document before adding it to your record</li>
+              <li>Prepare a visit brief to share with a doctor</li>
             </ul>
           </section>
 
