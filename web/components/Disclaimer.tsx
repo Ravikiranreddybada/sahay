@@ -30,14 +30,14 @@ export function Disclaimer({ user, label, onAccepted }: { user: string; label: s
     }
   }
 
-  if (done) return null;
+  if (done || (!error && (!notice?.required || notice.accepted))) return null;
   return (
     <div className="sign">
       {notice && <p>{notice.text}</p>}
       {error && <div className="err" role="alert">{error}</div>}
-      <div className="row">
+      {notice && <div className="row">
         <button className="btn primary" disabled={busy || !notice} onClick={(e) => { e.stopPropagation(); accept(); }}>{label}</button>
-      </div>
+      </div>}
     </div>
   );
 }

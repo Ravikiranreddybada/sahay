@@ -191,7 +191,7 @@ export async function publicJSON<T>(path: string): Promise<T> {
 }
 
 /** POST + parse an SSE stream of node events (chat turns and confirmations). */
-async function streamTurn(as: As, path: string, body: unknown, onNode: (node: string) => void): Promise<TurnResult> {
+async function streamTurn(as: As, path: string, body: unknown, onNode?: (node: string) => void): Promise<TurnResult> {
   const r = await authed(as, path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   if (!r.body) throw new Error("no response body");
   const reader = r.body.getReader();
@@ -199,7 +199,7 @@ async function streamTurn(as: As, path: string, body: unknown, onNode: (node: st
   const events = new SSEDecoder();
   let final: TurnResult | null = null;
   const accept = (ev: { type: string; node?: string; result?: TurnResult }) => {
-    if (ev.type === "node" && ev.node) onNode(ev.node);
+    if (ev.type === "node" && ev.node) onNode?.(ev.node);
     if (ev.type === "final" && ev.result) final = ev.result;
   };
   for (;;) {
@@ -213,8 +213,8 @@ async function streamTurn(as: As, path: string, body: unknown, onNode: (node: st
   return final;
 }
 
-export const streamChat = (as: As, body: { thread_id: string; message: string }, onNode: (n: string) => void) =>
+export const streamChat = (as: As, body: { thread_id: string; message: string }, onNode?: (n: string) => void) =>
   streamTurn(as, "v1/chat/stream", body, onNode);
 
-export const streamConfirm = (as: As, body: { thread_id: string; approved: boolean }, onNode: (n: string) => void) =>
+export const streamConfirm = (as: As, body: { thread_id: string; approved: boolean }, onNode?: (n: string) => void) =>
   streamTurn(as, "v1/chat/confirm/stream", body, onNode);

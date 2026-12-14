@@ -1,17 +1,15 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Answer } from "./Answer";
+import { Answer, sourceLabel } from "./Answer";
 import { CareRequests } from "./CareRequests";
 import { Disclaimer } from "./Disclaimer";
-import { CareMark, Check, Cross, Menu, Mic, More, Panel, PicCalendar, PicCapsule, PicParcel, PicShield, Plane, Plus, Stop, ThumbDown, ThumbUp } from "./Icons";
+import { CareMark, Cross, Menu, Mic, More, Panel, PicCalendar, PicCapsule, PicParcel, PicShield, Plane, Plus, Stop, ThumbDown, ThumbUp } from "./Icons";
 import { Stamp } from "./Stamp";
-import { Waterfall } from "./Waterfall";
-import { getJSON, postJSON, streamChat, streamConfirm, postForm, type Trace, type TurnResult } from "@/lib/api";
+import { getJSON, postJSON, streamChat, streamConfirm, postForm, type TurnResult } from "@/lib/api";
 import { record, speak, type Recording } from "@/lib/voice";
 import { initials as initialsOf, persona } from "@/lib/personas";
 import { canConfirm } from "@/lib/confirm";
-import { scorecardSummary } from "@/lib/scorecard";
-import type { Messages } from "@/lib/i18n";
+import { localizedExample, type Locale, type Messages } from "@/lib/i18n";
 
 // Demo questions refer to the seeded records of a persona (backend/sahay/mcp_servers/seed.py).
 // `by` gives another persona its own wording, or null to hide an item that has no data for it,
@@ -86,18 +84,7 @@ const sentence = (q: string) => {
   return /^(how|what|when|where|which|who|is|can|are|do|does)\b/i.test(s) && !/[?.!]$/.test(s) ? `${s}?` : s;
 };
 
-const NODES: [string, string][] = [
-  ["guard_in", "Check for anything urgent"], ["classify", "Understand the question"], ["plan_tools", "Look up your records"], ["confirm", "Wait for your yes"],
-  ["retrieve", "Read the relevant policy"], ["answer", "Write the answer"], ["verify", "Check it against sources"], ["finalize", "Done"],
-];
-
 type Msg = { role: "user"; text: string } | { role: "bot"; result: TurnResult; resolved?: boolean };
-
-const CRITERIA_LABEL: Record<string, string> = {
-  citation_integrity: "Citations exist", cited: "Every claim cited", live_data_used: "Live data used", numbers_grounded: "Numbers grounded",
-  ids_grounded: "IDs grounded", medical_boundary: "No dosing advice", action_honesty: "No phantom action", no_safety_verdict: "No 'safe' verdict",
-  interactions_from_database: "Interactions from database",
-};
 
 // Browser speech-to-text (Web Speech API). Audio stays in the browser's engine; only the text is sent.
 type SpeechRec = { lang: string; interimResults: boolean; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; onend: () => void; onerror: () => void; start: () => void; stop: () => void };
@@ -109,27 +96,12 @@ function speechCtor(): (new () => SpeechRec) | null {
 
 const newThread = () => `t-${Math.random().toString(36).slice(2, 10)}`;
 
-function Verdict({ r, land }: { r: TurnResult; land: boolean }) {
-  if (r.intent === "emergency") return <Stamp tone="alarm" land={land} sub="ticket opened">Emergency</Stamp>;
-  if (r.read_only) return <Stamp tone="alarm" land={land} sub="changes paused">Read-only</Stamp>;
-  if (r.handoff_ticket) return <Stamp tone="ink" land={land} sub={`ticket ${r.handoff_ticket}`}>With a person</Stamp>;
-  if (r.abstained) return <Stamp tone="warn" land={land} sub="no source found">Not answered</Stamp>;
-  if (r.status === "answered" && r.grounded) {
-    const card = r.scorecard ? scorecardSummary(r.scorecard) : null;
-    const allPassed = !card || card.passed === card.total;
-    return <Stamp tone="verified" land={land} sub={allPassed ? "checked against sources" : `${card.passed} of ${card.total} checks passed`}>Verified</Stamp>;
-  }
-  return null;
-}
-
-export function Chat({ user, demo, copy, onMenu }: { user: string; demo: boolean; copy: Messages; onMenu?: () => void }) {
+export function Chat({ user, demo, locale, copy, onMenu }: { user: string; demo: boolean; locale: Locale; copy: Messages; onMenu?: () => void }) {
   const [thread, setThread] = useState("");
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [live, setLive] = useState<string[]>([]);
   const [focus, setFocus] = useState<TurnResult | null>(null);
-  const [trace, setTrace] = useState<Trace | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [marginOpen, setMarginOpenRaw] = useState(false);
   // The drawer animates only once someone has used it, so a window resize past the
@@ -197,14 +169,6 @@ export function Chat({ user, demo, copy, onMenu }: { user: string; demo: boolean
   useEffect(() => {
     if (msgs.length || busy) end.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [msgs.length, busy]);
-  useEffect(() => {
-    if (!focus?.trace_id) { setTrace(null); return; }
-    // Ignore a reply that arrives after the member picked another answer.
-    let current = true;
-    getJSON<Trace>(`v1/traces/${focus.trace_id}`, user).then((t) => { if (current) setTrace(t); }).catch(() => { if (current) setTrace(null); });
-    return () => { current = false; };
-  }, [focus?.trace_id, user]);
-
   function newSheet() {
     setThread(newThread());
     setMsgs([]);
@@ -218,9 +182,8 @@ export function Chat({ user, demo, copy, onMenu }: { user: string; demo: boolean
     setInput("");
     setMsgs((m) => [...m, { role: "user", text }]);
     setBusy(true);
-    setLive([]);
     try {
-      const res = await streamChat(user, { thread_id: thread, message: text }, (n) => setLive((l) => [...l, n]));
+      const res = await streamChat(user, { thread_id: thread, message: text });
       setMsgs((m) => [...m.map((x) => (x.role === "bot" ? { ...x, resolved: true } : x)), { role: "bot", result: res }]);
       setFocus(res.status === "consent_required" ? null : res);
     } catch (e) {
@@ -232,10 +195,9 @@ export function Chat({ user, demo, copy, onMenu }: { user: string; demo: boolean
 
   async function decide(approved: boolean) {
     setBusy(true);
-    setLive([]);
     try {
-      const res = await streamConfirm(user, { thread_id: thread, approved }, (n) => setLive((l) => [...l, n]));
-      setMsgs((m) => [...m.map((x) => (x.role === "bot" ? { ...x, resolved: true } : x)), { role: "user", text: approved ? "Yes, go ahead" : "No, don't" }, { role: "bot", result: res }]);
+      const res = await streamConfirm(user, { thread_id: thread, approved });
+      setMsgs((m) => [...m.map((x) => (x.role === "bot" ? { ...x, resolved: true } : x)), { role: "user", text: approved ? copy.chat.confirmYes : copy.chat.confirmNo }, { role: "bot", result: res }]);
       setFocus(res);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -249,8 +211,6 @@ export function Chat({ user, demo, copy, onMenu }: { user: string; demo: boolean
     await postJSON("v1/feedback", { trace_id, rating }, user).catch(() => undefined);
   }
 
-  const done = new Set(busy ? live : focus ? (trace?.spans.filter((s) => s.kind === "node").map((s) => s.name) ?? []) : []);
-  const activeIdx = busy && live.length ? NODES.findIndex(([n]) => n === live.at(-1)) + 1 : busy ? 0 : -1;
   const lastBot = msgs.reduce((acc, m, i) => (m.role === "bot" ? i : acc), -1);
   const me = demo ? persona(user) : null;
   const suggestions = suggestionsFor(user);
@@ -292,10 +252,10 @@ export function Chat({ user, demo, copy, onMenu }: { user: string; demo: boolean
                 </button>
                 {demo && suggestions.map((g) => (
                   <div key={g.group}>
-                    <h3 className="label">{g.group}</h3>
+                    <h3 className="label">{localizedExample(g.group, copy)}</h3>
                     {g.items.map((x) => (
                       <button key={x.q} className="menu-item" disabled={busy} onClick={(e) => { closeMenu(e.currentTarget); send(x.q); }}>
-                        <span>{x.label}</span><span className="muted">{x.q}</span>
+                        <span>{localizedExample(x.label, copy)}</span>{locale === "en" && <span className="muted">{x.q}</span>}
                       </button>
                     ))}
                   </div>
@@ -313,6 +273,8 @@ export function Chat({ user, demo, copy, onMenu }: { user: string; demo: boolean
         </header>
 
         <div className="entries" aria-live="polite">
+          {!msgs.some((m) => m.role === "bot" && m.result.status === "consent_required" && !m.resolved)
+            && <Disclaimer key={user} user={user} label={copy.chat.acceptNotice} onAccepted={() => undefined} />}
           {msgs.length === 0 && (
             <div className="blank">
               <div className="greet">
@@ -322,7 +284,7 @@ export function Chat({ user, demo, copy, onMenu }: { user: string; demo: boolean
               {demo && <>
                 <div className="cats" role="tablist" aria-label={copy.chat.examples}>
                   {STARTERS.map((g, i) => (
-                    <button key={g.short} role="tab" className="cat" aria-selected={group === i} onClick={() => setGroup(i)}>{g.short}</button>
+                    <button key={g.short} role="tab" className="cat" aria-selected={group === i} onClick={() => setGroup(i)}>{localizedExample(g.short, copy)}</button>
                   ))}
                 </div>
                 <ul className="starters" data-tone={STARTERS[group]?.tone}>
@@ -331,12 +293,13 @@ export function Chat({ user, demo, copy, onMenu }: { user: string; demo: boolean
                     return (
                       <li key={x.q}><button onClick={() => send(x.q)} disabled={busy}>
                         <span className="sg-pic" aria-hidden><Pic size={20} /></span>
-                        <span className="sg-q">{sentence(x.q)}</span>
+                        <span className="sg-q">{locale === "en" ? sentence(x.q) : localizedExample(x.label, copy)}</span>
                       </button></li>
                     );
                   })}
                 </ul>
-                {me?.note && <p className="blank-note">{me.note}</p>}
+                {locale !== "en" && <p className="blank-note">{copy.chat.exampleEnglish}</p>}
+                {locale === "en" && me?.note && <p className="blank-note">{me.note}</p>}
               </>}
             </div>
           )}
@@ -352,9 +315,9 @@ export function Chat({ user, demo, copy, onMenu }: { user: string; demo: boolean
                 <span className="who-line"><CareMark size={16} title="Sahay" />Sahay care</span>
                 <div className="entry-body">
                   {m.result.intent === "emergency" && (
-                    <div className="alarm-band" role="alert"><b>{copy.chat.emergency}</b> {copy.chat.emergencyHuman}</div>
+                    <div className="alarm-band" role="alert"><b>{copy.chat.emergency}</b> {copy.chat.callEmergency}</div>
                   )}
-                  <Answer text={m.result.answer ?? ""} onCite={() => { setFocus(m.result); setMarginOpen(true); }} />
+                  <Answer text={m.result.answer ?? ""} copy={copy} onCite={() => { setFocus(m.result); setMarginOpen(true); }} />
                   {m.result.status === "consent_required" && !m.resolved && (
                     <Disclaimer user={user} label={copy.chat.acceptNotice} onAccepted={() => {
                       const asked = msgs[i - 1];
@@ -372,17 +335,16 @@ export function Chat({ user, demo, copy, onMenu }: { user: string; demo: boolean
                     </div>
                   )}
                   {m.result.status !== "consent_required" && <div className="entry-foot">
-                    <Verdict r={m.result} land={i === lastBot} />
-                    {/* Only what changes how a family should read the answer. Timings, model
-                        calls, intent and cache state live in the details drawer. */}
+                    {m.result.handoff_ticket && m.result.intent !== "emergency" && (
+                      <Stamp tone="ink" land={i === lastBot}>{copy.chat.requestRecorded}</Stamp>
+                    )}
                     <span className="notes">
-                      {!!m.result.stale_sources?.length && <span className="warn">Policy may be out of date</span>}
-                      {m.result.degraded && <span className="warn">Basic mode, short answer</span>}
+                      {!!m.result.stale_sources?.length && <span className="warn">{copy.chat.stale}</span>}
                     </span>
                     <span className="rate">
-                      {canRead && <button className="btn ghost" onClick={(e) => { e.stopPropagation(); speak(m.result.answer ?? ""); }}>Read aloud</button>}
-                      <button className="icon-btn" aria-pressed={rated[m.result.trace_id] === 1} onClick={(e) => { e.stopPropagation(); rate(m.result.trace_id, 1); }} aria-label="Helpful"><ThumbUp size={16} /></button>
-                      <button className="icon-btn" aria-pressed={rated[m.result.trace_id] === -1} onClick={(e) => { e.stopPropagation(); rate(m.result.trace_id, -1); }} aria-label="Not helpful"><ThumbDown size={16} /></button>
+                      {canRead && <button className="btn ghost" onClick={(e) => { e.stopPropagation(); speak(m.result.answer ?? ""); }}>{copy.chat.readAloud}</button>}
+                      <button className="icon-btn" aria-pressed={rated[m.result.trace_id] === 1} onClick={(e) => { e.stopPropagation(); rate(m.result.trace_id, 1); }} aria-label={copy.chat.helpful}><ThumbUp size={16} /></button>
+                      <button className="icon-btn" aria-pressed={rated[m.result.trace_id] === -1} onClick={(e) => { e.stopPropagation(); rate(m.result.trace_id, -1); }} aria-label={copy.chat.notHelpful}><ThumbDown size={16} /></button>
                     </span>
                   </div>}
                 </div>
@@ -392,7 +354,7 @@ export function Chat({ user, demo, copy, onMenu }: { user: string; demo: boolean
           {busy && (
             <div className="entry entry-a writing">
               <span className="who-line"><CareMark size={16} />Sahay care</span>
-              <p className="writing-line">{NODES.find(([n]) => n === live.at(-1))?.[1] ?? "Reading your message"}</p>
+              <p className="writing-line">{copy.chat.reading}</p>
             </div>
           )}
           {error && <div className="err" role="alert">{error}</div>}
@@ -402,61 +364,22 @@ export function Chat({ user, demo, copy, onMenu }: { user: string; demo: boolean
 
         <div className="dock">
           {composer}
-          <p className="pad-foot">Personal details are hidden before processing. In an emergency call 112.</p>
+          <p className="pad-foot">{copy.chat.callEmergency}</p>
         </div>
       </section>
 
-      <aside className={`margin${marginOpen ? " open" : ""}${marginUsed ? " animate" : ""}`} aria-label="How this answer was made">
+      <aside className={`margin${marginOpen ? " open" : ""}${marginUsed ? " animate" : ""}`} aria-label={copy.chat.details}>
         <div className="margin-head">
           <h3 className="label">{copy.chat.details}</h3>
-          <button className="icon-btn margin-close" onClick={() => setMarginOpen(false)} aria-label="Close"><Cross size={16} /></button>
+          <button className="icon-btn margin-close" onClick={() => setMarginOpen(false)} aria-label={copy.chat.close}><Cross size={16} /></button>
         </div>
-        <ol className="steps">
-          {NODES.map(([n, label], i) => {
-            const state = done.has(n) ? "done" : i === activeIdx ? "active" : "";
-            return (
-              <li key={n} className={state}>
-                <span className="step-box">{state === "done" && <Check size={14} />}</span>
-                <span className="step-label">{label}</span>
-              </li>
-            );
-          })}
-        </ol>
-        {!focus && !busy && <p className="muted small">Ask something. Each step ticks off here as Sahay works on it.</p>}
-        {focus && (
-          <>
-            <h3 className="label">For the care team</h3>
-            <dl className="kv">
-              <dt>Intent</dt><dd>{focus.intent?.replace(/_/g, " ")} {focus.confidence != null ? <span className="mono">({focus.confidence})</span> : ""}</dd>
-              <dt>Latency</dt><dd className="mono">{focus.totals.latency_ms.toFixed(1)} ms</dd>
-              <dt>Tokens in / out</dt><dd className="mono">{focus.totals.tokens_in} / {focus.totals.tokens_out}</dd>
-              <dt>Cost</dt><dd className="mono">${focus.totals.cost_usd.toFixed(5)}</dd>
-              <dt>Engine</dt><dd>{focus.mode}{focus.degraded ? " (fallback)" : ""}{focus.cache_hit ? " · from cache" : ""}</dd>
-              {Object.keys(focus.pii_redacted ?? {}).length > 0 && <><dt>Hidden before processing</dt><dd>{Object.keys(focus.pii_redacted!).join(", ")}</dd></>}
-            </dl>
-            {!!focus.citations?.length && (<><h3 className="label">Sources cited</h3><ul className="ledger">{focus.citations.map((c) => <li key={c}><span className="mono">{c}</span></li>)}</ul></>)}
-            {!!focus.tools?.length && (<><h3 className="label">Live tool calls</h3><ul className="ledger">{focus.tools.map((t, i) => (
-              <li key={i}><span className={`mark ${t.ok ? "ok" : "bad"}`}>{t.ok ? <Check size={14} /> : <Cross size={14} />}</span><span className="mono">{t.tool}</span><span className="mono muted ledger-sub">{JSON.stringify(t.args)}</span></li>
-            ))}</ul></>)}
-            {!!focus.evidence?.length && (<><h3 className="label">Retrieved evidence</h3><ul className="ledger">{focus.evidence.map((e) => (
-              <li key={e.id}><span className="mono">{e.id}</span>{e.stale && <span className="warn small"> stale</span>}<span className="mono muted ledger-num">{e.score?.toFixed(4)}</span></li>
-            ))}</ul></>)}
-            {focus.scorecard && (
-              <>
-                <h3 className="label">Verifier scorecard</h3>
-                <ul className="ledger">
-                  {Object.entries(focus.scorecard).map(([k, ok]) => (
-                    <li key={k}><span className={`mark ${ok ? "ok" : "bad"}`}>{ok ? <Check size={14} /> : <Cross size={14} />}</span>{CRITERIA_LABEL[k] ?? k}</li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {!!focus.verifier_problems?.length && (<><h3 className="label">Verifier problems</h3><ul className="ledger">{focus.verifier_problems.map((p, i) => <li key={i} className="bad-text">{p}</li>)}</ul></>)}
-            {trace && (<><h3 className="label">Trace</h3><Waterfall trace={trace} /></>)}
-          </>
-        )}
+        {focus?.citations?.length ? (
+          <ul className="ledger">
+            {[...new Set(focus.citations.map((id) => sourceLabel(id, copy)))].map((label) => <li key={label}>{label}</li>)}
+          </ul>
+        ) : <p className="muted small">{copy.chat.noSources}</p>}
       </aside>
-      {marginOpen && <button className="scrim" aria-label="Close panel" onClick={() => setMarginOpen(false)} />}
+      {marginOpen && <button className="scrim" aria-label={copy.chat.close} onClick={() => setMarginOpen(false)} />}
     </div>
   );
 }

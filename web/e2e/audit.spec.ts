@@ -79,12 +79,12 @@ test.describe("landing", () => {
   test("example carousel moves both ways", async ({ page }) => {
     await openLanding(page);
     const counter = page.locator("#assistant").getByText(/0\d\/0\d/);
-    await expect(counter).toContainText("01/04");
+    await expect(counter).toContainText("01/03");
     await page.getByRole("button", { name: "Next example" }).click();
-    await expect(counter).toContainText("02/04");
+    await expect(counter).toContainText("02/03");
     await page.getByRole("button", { name: "Previous example" }).click();
     await page.getByRole("button", { name: "Previous example" }).click();
-    await expect(counter).toContainText("04/04");
+    await expect(counter).toContainText("03/03");
   });
 
   test("care check-up scores and links to the app", async ({ page }) => {
@@ -133,10 +133,12 @@ test.describe("accounts", () => {
     await page.getByRole("button", { name: /Create account/ }).click();
 
     await expect(page).toHaveURL(/\/app$/);
-    await expect(page.getByText("Meera Iyer · Chennai")).toBeVisible();
-    // A new account has no seeded orders, so only record-free questions are offered.
+    await expect(page.getByText("Meera Iyer", { exact: true })).toBeVisible();
+    // A signed-up member has no demo families or seeded examples in their chat.
     await expect(page.getByText("Where is my order ORD-1042?")).toHaveCount(0);
-    await page.getByRole("button", { name: /refund take for a cancelled medicine order/ }).click();
+    await expect(page.getByRole("combobox", { name: "Signed in as" })).toHaveCount(0);
+    await page.getByRole("textbox", { name: "Message" }).fill("How long does a refund take for a cancelled medicine order?");
+    await page.getByRole("button", { name: "Send" }).click();
     await expect(page.locator(".entry-a .answer").last()).toContainText(/refund/i, { timeout: 20_000 });
 
     await page.getByRole("button", { name: "Sign out" }).click();
@@ -150,7 +152,7 @@ test.describe("accounts", () => {
     await page.getByLabel("Password", { exact: true }).fill("care-pass-123");
     await page.getByRole("button", { name: /^Log in/ }).click();
     await expect(page).toHaveURL(/\/app$/);
-    await expect(page.getByText("Meera Iyer · Chennai")).toBeVisible();
+    await expect(page.getByText("Meera Iyer", { exact: true })).toBeVisible();
 
     await page.goto("/signup");
     await page.getByLabel("Your name").fill("Someone");
@@ -242,15 +244,15 @@ test.describe("app", () => {
     expect(errors).toEqual([]);
   });
 
-  test("write needs a yes, and the details rail fills in", async ({ page }) => {
+  test("write needs a yes, and the source panel omits diagnostic data", async ({ page }) => {
     await page.goto("/app");
     await page.getByRole("textbox", { name: "Message" }).fill("Cancel order ORD-1043");
     await page.getByRole("button", { name: "Send" }).click();
     await expect(page.getByText("Confirmation needed")).toBeVisible({ timeout: 20_000 });
     await page.getByRole("button", { name: "No, don’t" }).click();
     await expect(page.getByText("Confirmation needed")).toHaveCount(0, { timeout: 20_000 });
-    const rail = page.getByRole("complementary", { name: "How this answer was made" });
-    await expect(rail.getByText("Intent")).toBeVisible({ timeout: 15_000 });
+    const rail = page.getByRole("complementary", { name: "Answer sources" });
+    await expect(rail.getByText(/Tokens|Cost|Live tool calls|^Trace$/)).toHaveCount(0);
   });
 
   test("details rail never overlaps the chat on desktop", async ({ page }) => {
@@ -258,7 +260,7 @@ test.describe("app", () => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/app");
       const pad = await page.locator("section.pad").boundingBox();
-      const rail = await page.getByRole("complementary", { name: "How this answer was made" }).boundingBox();
+      const rail = await page.getByRole("complementary", { name: "Answer sources" }).boundingBox();
       expect(pad && rail).toBeTruthy();
       expect(pad!.x + pad!.width).toBeLessThanOrEqual(rail!.x + 1);
       expect(rail!.x + rail!.width).toBeLessThanOrEqual(width + 1);
@@ -269,9 +271,9 @@ test.describe("app", () => {
   test("details drawer and side menu open and close on small screens", async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 800 });
     await page.goto("/app");
-    const rail = page.getByRole("complementary", { name: "How this answer was made" });
+    const rail = page.getByRole("complementary", { name: "Answer sources" });
     await expect(rail).not.toBeInViewport();
-    await page.getByRole("button", { name: "How this answer was made" }).click();
+    await page.getByRole("button", { name: "Answer sources" }).click();
     await expect(rail).toBeInViewport();
     await rail.getByRole("button", { name: "Close" }).click();
     await expect(rail).not.toBeInViewport();

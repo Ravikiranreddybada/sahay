@@ -66,6 +66,7 @@ async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> })
     headers,
     body,
     cache: "no-store",
+    signal: req.signal,
   };
   try {
     let res = await fetch(target, init);
@@ -100,7 +101,7 @@ async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> })
     }
     return response;
   } catch {
-    return Response.json({ detail: "Backend is not reachable. Start it with: uvicorn sahay.main:app --port 8000" }, { status: 502 });
+    return Response.json({ detail: "Sahay’s service is unavailable. Please try again shortly. In an emergency, call 112." }, { status: 502 });
   }
 }
 

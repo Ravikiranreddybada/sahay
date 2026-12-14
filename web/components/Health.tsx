@@ -10,7 +10,8 @@ import { MemoryNotes } from "./MemoryNotes";
 import { ShareBrief } from "./ShareBrief";
 import { Stamp } from "./Stamp";
 import { delJSON, getJSON, postJSON, ReauthRequiredError } from "@/lib/api";
-import { getAccount, signOutLocal } from "@/lib/account";
+import { signOutLocal } from "@/lib/account";
+import type { Messages } from "@/lib/i18n";
 import { persona } from "@/lib/personas";
 
 type Member = { member: string; relation: string; consent?: "active" | "expired" | "none"; consent_scopes?: string[]; consent_expires?: string };
@@ -32,7 +33,8 @@ const isErr = (x: unknown): x is Err => !!x && typeof x === "object" && "error" 
 const FLAG: Record<string, string> = { high: "H", low: "L" };
 const fmtDate = (d: string) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
-export function Health({ user, demo }: { user: string; demo: boolean }) {
+export function Health({ user, demo, localAccount, copy }: { user: string; demo: boolean; localAccount: boolean; copy: Messages }) {
+  const t = copy.health;
   const [members, setMembers] = useState<Member[]>([]);
   const [member, setMember] = useState<string>("self");
   const [data, setData] = useState<Overview | null>(null);
@@ -66,7 +68,7 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
     const url = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `sahay-my-data-${user}.json`;
+    a.download = `sahay-my-data.json`;
     a.click();
     URL.revokeObjectURL(url);
     setRights("Downloaded everything Sahay holds about you (right of access).");
@@ -118,7 +120,6 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
   const blocked = data && isErr(data.medications) ? data.medications.error : null;
   const sel = members.find((m) => (m.relation === "self" ? "self" : m.relation) === member);
   const me = demo ? persona(user) : null;
-  const isAccount = demo && getAccount()?.sub === user;
   // The one big number: the latest value that is out of range, else the one rising on every report.
   const lead = labs?.trends.find((t) => t.latest_flag && t.latest_flag !== "in_range") ?? labs?.trends.find((t) => t.steady_rise);
   const leadPt = lead?.points.at(-1);
@@ -129,38 +130,38 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
       <div className="report-sheet">
         <header className="report-head">
           <div>
-            <h2>Family health record</h2>
-            <p className="sub">Every medicine is matched to what it contains, so the same ingredient under two brand names shows up. Lab results from different labs are shown in one unit, with the conversion noted.</p>
+            <h2>{t.title}</h2>
+            <p className="sub">{t.description}</p>
           </div>
           <div className="report-actions">
-            <button className="btn ghost" onClick={exportData}><Download size={16} />Download my data</button>
-            <button className="btn ghost" onClick={exportFhir}><Download size={16} />Records as FHIR</button>
+            <button className="btn ghost" onClick={exportData}><Download size={16} />{t.download}</button>
+            <button className="btn ghost" onClick={exportFhir}><Download size={16} />{t.fhir}</button>
             {confirmErase ? (
               <span className="row">
-                <button className="btn danger" onClick={erase}>Erase chat history</button>
-                <button className="btn ghost" onClick={() => setConfirmErase(false)}>Keep it</button>
+                <button className="btn danger" onClick={erase}>{t.erase}</button>
+                <button className="btn ghost" onClick={() => setConfirmErase(false)}>{t.keep}</button>
               </span>
-            ) : <button className="btn ghost" onClick={() => setConfirmErase(true)}><Erase size={16} />Erase chat history</button>}
-            {isAccount && (confirmDelete ? (
+            ) : <button className="btn ghost" onClick={() => setConfirmErase(true)}><Erase size={16} />{t.erase}</button>}
+            {localAccount && (confirmDelete ? (
               <span className="row">
-                <button className="btn danger" onClick={deleteAccount}>Delete my account for good</button>
-                <button className="btn ghost" onClick={() => setConfirmDelete(false)}>Keep it</button>
+                <button className="btn danger" onClick={deleteAccount}>{t.deleteConfirm}</button>
+                <button className="btn ghost" onClick={() => setConfirmDelete(false)}>{t.keep}</button>
               </span>
-            ) : <button className="btn ghost" onClick={() => setConfirmDelete(true)}>Delete account</button>)}
+            ) : <button className="btn ghost" onClick={() => setConfirmDelete(true)}>{t.delete}</button>)}
           </div>
         </header>
 
         <dl className="patient-block">
-          <div><dt>Requested by</dt><dd>{me ? me.name : "Signed-in member"}</dd></div>
+          <div><dt>{t.requested}</dt><dd>{me ? me.name : t.signedIn}</dd></div>
           <div>
-            <dt>Records of</dt>
+            <dt>{t.recordsOf}</dt>
             <dd>
-              <span className="tabs inline" role="tablist" aria-label="Whose records">
+              <span className="tabs inline" role="tablist" aria-label={t.recordsOf}>
                 {members.map((m) => {
                   const key = m.relation === "self" ? "self" : m.relation;
                   return (
                     <button key={key} role="tab" className="tab" aria-selected={member === key} onClick={() => setMember(key)}>
-                      {m.relation === "self" ? "Me" : `${m.member} · ${m.relation}`}
+                      {m.relation === "self" ? t.me : `${m.member} · ${m.relation}`}
                     </button>
                   );
                 })}
@@ -168,9 +169,9 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
             </dd>
           </div>
           <div>
-            <dt>Consent</dt>
+            <dt>{t.consent}</dt>
             <dd>
-              {!sel || sel.relation === "self" ? <span className="muted">Own record</span>
+              {!sel || sel.relation === "self" ? <span className="muted">{t.ownRecord}</span>
                 : sel.consent === "active" ? <span>Active until {fmtDate(sel.consent_expires!)} · <span className="muted">{sel.consent_scopes?.join(", ")}</span></span>
                 : <Stamp tone="alarm" sub={sel.consent_expires ? `on ${fmtDate(sel.consent_expires)}` : undefined}>Consent {sel.consent}</Stamp>}
             </dd>
@@ -181,18 +182,18 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
         {reauth && <p className="notice" role="alert">Please <a href="/auth/login?reauth=1">sign in again</a> to confirm it is you, then try again.</p>}
         {err && <div className="err" role="alert">{err}</div>}
         <Upload key={user} user={user} onSaved={() => setConsentChanges((n) => n + 1)} />
-        {demo && /^M\d{6}$/.test(user) && <Onboarding user={user} empty={!members.some((m) => m.relation !== "self")} onChange={() => { setErr(null); setConsentChanges((n) => n + 1); }} />}
-        {!data && !err && <p className="muted loading">Opening records…</p>}
+        {localAccount && /^M\d{6}$/.test(user) && <Onboarding user={user} empty={!members.some((m) => m.relation !== "self")} onChange={() => { setErr(null); setConsentChanges((n) => n + 1); }} />}
+        {!data && !err && <p className="muted loading">{t.loading}</p>}
         {blocked && (
           <section className="closed" role="alert">
-            <Stamp tone="alarm">Access closed</Stamp>
+            <Stamp tone="alarm">{t.accessClosed}</Stamp>
             <p>{blocked}</p>
           </section>
         )}
 
         {lead && leadPt && (
           <section className="lead">
-            <span className="label">Worth discussing first</span>
+            <span className="label">{t.discuss}</span>
             <p className="lead-value">
               <span className="lead-name">{lead.analyte}</span>
               <span className="big">{leadPt.value}<small>{leadPt.unit}</small></span>
@@ -204,9 +205,9 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
 
         {meds && (
           <section className="block">
-            <h3 className="section-head">Current medicines</h3>
+            <h3 className="section-head">{t.medicines}</h3>
             <table className="table">
-              <thead><tr><th>Product</th><th>Contains</th><th>How to take</th><th>Prescribed by</th></tr></thead>
+              <thead><tr><th>{t.product}</th><th>{t.ingredients}</th><th>{t.instructions}</th><th>{t.prescriber}</th></tr></thead>
               <tbody>
                 {meds.medications.map((m) => (
                   <tr key={m.name}>
@@ -229,7 +230,7 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
 
         {meds && (
           <section className="block">
-            <h3 className="section-head">Flags from the medicine database</h3>
+            <h3 className="section-head">{t.flags}</h3>
             {!meds.duplicates.length && !meds.interactions.length && <p className="muted">None recorded. That is not a safety verdict.</p>}
             {meds.coverage_note && (
               <p className="notice" role="status">
@@ -261,11 +262,11 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
 
         {labs && (
           <section className="block">
-            <h3 className="section-head">Lab results over time</h3>
+            <h3 className="section-head">{t.labs}</h3>
             {labs.note && <p className="muted">{labs.note}</p>}
             {!!labs.trends.length && (
               <table className="table labs">
-                <thead><tr><th>Test</th><th className="num">Latest</th><th>Flag</th><th>Reference</th><th>Trend</th><th>Reported by</th></tr></thead>
+                <thead><tr><th>{t.test}</th><th className="num">{t.latest}</th><th>{t.flag}</th><th>{t.reference}</th><th>{t.trend}</th><th>{t.reported}</th></tr></thead>
                 <tbody>
                   {labs.trends.map((t) => {
                     const last = t.points.at(-1)!;
@@ -295,23 +296,23 @@ export function Health({ user, demo }: { user: string; demo: boolean }) {
 
         {brief && (
           <section className="block brief">
-            <h3 className="section-head">Visit brief</h3>
+            <h3 className="section-head">{t.visit}</h3>
             {brief.appointment
               ? <p className="appt"><b>{brief.appointment.doctor}</b>, {brief.appointment.specialty} · {brief.appointment.time} · {brief.appointment.mode.replace("_", " ")}</p>
-              : <p className="muted">No upcoming appointment on record.</p>}
+              : <p className="muted">{t.noVisit}</p>}
             {brief.questions.length ? (
               <>
-                <p className="muted small">Questions worth asking</p>
+                <p className="muted small">{t.questions}</p>
                 <ol className="questions">{brief.questions.map((q) => <li key={q}>{q}</li>)}</ol>
               </>
-            ) : <p className="muted">Nothing in the records needs flagging.</p>}
+            ) : <p className="muted">{t.nothing}</p>}
             <ShareBrief key={member} user={user} member={member} />
           </section>
         )}
         <FamilyConsent user={user} onChange={() => setConsentChanges((n) => n + 1)} />
         <MemoryNotes user={user} />
         <ConnectedApps user={user} />
-        <p className="fineprint report-foot">These are sample records for the demo. A family member&apos;s records open only while their consent is active, and only for what they agreed to share. The chat follows the same rule.</p>
+        <p className="fineprint report-foot">{demo ? t.demo : t.scope}</p>
       </div>
     </div>
   );

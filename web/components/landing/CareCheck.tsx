@@ -21,7 +21,7 @@ function band(n: number) {
   if (n >= 75)
     return {
       label: "Well prepared",
-      text: "Your family's care is well organised. Sahay can keep it that way with reminders and one shared record.",
+      text: "Your family's care is well organised. Sahay can help you organise medicines and lab results in a shared record.",
     };
   if (n >= 40)
     return {

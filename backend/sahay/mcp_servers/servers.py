@@ -74,7 +74,7 @@ def get_order_status(user_id: str, order_id: str) -> dict[str, Any]:
 @orders.tool(annotations=READ)
 def list_recent_orders(user_id: str, limit: int = 5) -> dict[str, Any]:
     """List the user's most recent medicine orders, newest first."""
-    rows = store().q("SELECT order_id, status, placed_at, amount FROM orders WHERE user_id=? ORDER BY placed_at DESC LIMIT ?", (user_id, min(limit, 20)))
+    rows = store().q("SELECT order_id, status, placed_at, amount, eta FROM orders WHERE user_id=? ORDER BY placed_at DESC, order_id DESC LIMIT ?", (user_id, min(limit, 20)))
     return {"orders": rows}
 
 
@@ -143,6 +143,20 @@ def search_doctor_slots(user_id: str, specialty: str, city: str = "bangalore", m
         args.append(mode)
     rows = store().q(sql + " ORDER BY time LIMIT 5", tuple(args))
     return {"slots": [{"slot_id": r["slot_id"], "doctor": r["doctor"], "time": r["time"], "fee": r["fee"], "mode": r["mode"]} for r in rows]}
+
+
+@care.tool(annotations=READ)
+def get_consultation_preview(user_id: str, slot_id: str) -> dict[str, Any]:
+    """Read an available slot and the account holder it would be booked for."""
+    rows = store().q(
+        "SELECT doctor, time, mode, fee FROM slots WHERE slot_id=? AND booked_by IS NULL "
+        "AND slot_id NOT IN (SELECT slot_id FROM consults WHERE user_id=?)",
+        (slot_id.upper(), user_id),
+    )
+    patient = store().q("SELECT name FROM users WHERE user_id=?", (user_id,))
+    if not rows or not patient:
+        raise ToolError("This consultation slot is unavailable. Please pick another slot.")
+    return {**rows[0], "patient": patient[0]["name"]}
 
 
 @care.tool(annotations=WRITE)
@@ -350,8 +364,7 @@ def _member(user_id: str, member: str | None, scope: str) -> dict[str, Any]:
     if not hit:
         if want and want != "self":
             _audit(user_id, None, scope, "denied", "unknown_member")
-        others = ", ".join(f"{r['name'].split()[0]} ({r['relation']})" for r in rows if r["relation"] != "self") or "none"
-        raise ToolError(f"No family member '{member}' on your account. Members you care for: {others}.")
+        raise ToolError("No family member with that name is available in this account.")
     if len(hit) > 1:
         permitted = []
         for candidate in hit:

@@ -1,6 +1,6 @@
 // Offline support only: when a page cannot be loaded, show the emergency numbers.
 // Nothing else is cached, so no health record or conversation is ever kept on the device by this worker.
-const CACHE = "sahay-offline-v1";
+const CACHE = "sahay-offline-v2";
 const PAGE = "/offline.html";
 
 self.addEventListener("install", (event) => {

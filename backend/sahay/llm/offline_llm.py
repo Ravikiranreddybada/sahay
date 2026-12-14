@@ -96,6 +96,8 @@ def extract_entities(text: str) -> dict[str, str]:
     m = re.search(r"\b([A-Z][a-z]{2,})(?:'s|’s)\b", text) or re.search(r"\b(?:for|of|remind me about)\s+([A-Z][a-z]{2,})\b", text)
     if m and m.group(1) not in NOT_NAMES and m.group(1).lower() not in CITIES:
         ents["child_name"] = m.group(1)
+        if ents.get("member") == "self" and re.search(r"[’']s$", m.group(0)):
+            ents.pop("member")  # an explicit possessor beats a delivery phrase such as "show me"
     return ents
 
 
@@ -118,12 +120,12 @@ def plan_health(query: str, e: dict[str, str]) -> list[tuple[str, dict[str, Any]
     m = {"member": who} if who and who != "self" else {}
     if re.search(r"\b(revoke|remove|stop (seeing|sharing))\b", low):
         return [("revoke_care_access", {"member": who or ""})] if who else [("list_care_members", {})]
-    if re.search(r"\b(brief|prepare|questions|before (the|his|her|my) (appointment|visit)|visit)\b", low):
-        return [("get_visit_brief", m)]
     named = catalog.find_mentions(query)  # this turn only: a carried medicine is not a new question
     if named and INTERACTION_CUE.search(low):
         return [("check_medication_safety", {"medicine": named[0], **m})]
-    if e.get("analyte") or re.search(r"\b(trend|over time|going up|rising|lab history|lab results|reports over)\b", low):
+    if re.search(r"\b(brief|prepare|questions|before (the|his|her|my) (appointment|visit)|visit)\b", low):
+        return [("get_visit_brief", m)]
+    if e.get("analyte") or re.search(r"\b(trend|over time|going up|rising|lab history|lab results|reports?)\b", low):
         return [("get_lab_trends", {**({"analyte": e["analyte"]} if e.get("analyte") else {}), **m})]
     if re.search(r"\b(consent|access|who can|family members?)\b", low):
         return [("list_care_members", {})]
@@ -310,7 +312,7 @@ class OfflineLLM:
         used: list[str] = []
 
         for tr in tool_results:
-            line = _render_tool_result(tr)
+            line = render_tool_result(tr)
             if line:
                 parts.append(f"{line} [{tr['ref']}]")
                 used.append(tr["ref"])
@@ -378,7 +380,7 @@ def _id() -> str:
     return "toolu_" + uuid.uuid4().hex[:12]
 
 
-def _render_tool_result(tr: dict[str, Any]) -> str:
+def render_tool_result(tr: dict[str, Any]) -> str:
     """Template the structured MCP result into one plain sentence."""
     name, r = tr["tool"], tr.get("result") or {}
     if tr.get("error"):
@@ -386,13 +388,14 @@ def _render_tool_result(tr: dict[str, Any]) -> str:
     if r.get("status") == "not_performed":
         return "Okay, I have not made any change."
     if name == "get_order_status":
-        eta = f", expected by {r['eta']}" if r.get("eta") else ""
+        eta = f", expected by {r['eta']}" if r.get("eta") and r["status"] not in {"cancelled", "delivered"} else ""
         return f"Order {r['order_id']} ({', '.join(r.get('items', []))}) is {r['status'].replace('_', ' ')}{eta}."
     if name == "list_recent_orders":
         if not r.get("orders"):
             return "You have no recent orders."
         o = r["orders"][0]
-        return f"Your latest order {o['order_id']} is {o['status'].replace('_', ' ')}."
+        eta = f", expected by {o['eta']}" if o.get("eta") and o["status"] not in {"cancelled", "delivered"} else ""
+        return f"Your latest order {o['order_id']} is {o['status'].replace('_', ' ')}{eta}."
     if name == "cancel_order":
         return f"Order {r['order_id']} is {r['status']}; refund of ₹{money(r.get('refund_amount', 0))} will reach the original payment method in {r.get('refund_days', '5-7')} working days."
     if name == "get_lab_report_status":

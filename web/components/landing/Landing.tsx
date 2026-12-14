@@ -47,8 +47,8 @@ export default function Landing() {
                 </span>
               </h1>
               <p className={s.heroSub}>
-                Refills, doctor visits and insurance claims, kept in one calm
-                <br className={s.brWide} /> place for everyone you look after.
+                Keep track of family medicines, lab results and visit notes.
+                <br className={s.brWide} /> Try it with sample records in the demo.
               </p>
             </div>
 
@@ -73,7 +73,6 @@ export default function Landing() {
               </h2>
               <p className={s.appText}>
                 Sahay works in your phone&apos;s browser today. Add it to your home screen and it opens like an app.
-                Store apps for Android and iPhone are on the way.
               </p>
               <div className={s.stores}>
                 <a href="/app" className={s.storeCard}>
@@ -83,16 +82,6 @@ export default function Landing() {
                     <Arrow />
                   </span>
                 </a>
-                <div className={s.storeCard}>
-                  <span className={s.storeName}>Android &amp; iOS</span>
-                  <span className={s.storeNote}>Coming soon</span>
-                  <span className={`${s.storeDot} ${s.dotYellow}`} aria-hidden="true">
-                    <svg width="22" height="22" viewBox="0 0 22 22">
-                      <circle cx="11" cy="11" r="7.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                      <path d="M11 7v4.2l2.8 1.8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                    </svg>
-                  </span>
-                </div>
               </div>
             </div>
           </section>

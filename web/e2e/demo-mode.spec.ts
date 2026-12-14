@@ -40,15 +40,50 @@ test("a sleeping server is announced, and the notice goes away when it answers",
   await expect(page.getByRole("status").filter({ hasText: "Waking the server" })).toHaveCount(0);
 });
 
-test("the disclaimer is asked once, then the question is answered", async ({ page }) => {
+test("the disclaimer appears before the first message", async ({ page }) => {
   await openApp(page);
-  await page.getByRole("textbox", { name: "Message" }).fill("Where is my order ORD-1042?");
-  await page.getByRole("button", { name: "Send" }).click();
-  const accept = page.locator(".entry-a .sign button.primary");
+  const accept = page.getByRole("button", { name: "I accept" });
   await expect(accept).toBeVisible();
+  await expect(page.locator(".sign")).toContainText("112");
   await accept.click();
-  await expect(page.locator(".entry-a .answer").last()).toContainText("ORD-1042", { timeout: 90_000 });
-  await expect(await ask(page, "Where is my order ORD-1043?")).toContainText("ORD-1043");
+  await expect(accept).toHaveCount(0);
+  await expect(await ask(page, "Where is my order ORD-1042?")).toContainText("ORD-1042");
+  await expect(accept).toHaveCount(0);
+});
+
+test("patient chat returns focused answers and no diagnostics on a phone-sized screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openApp(page);
+  await page.getByRole("button", { name: "I accept" }).click();
+
+  const order = await ask(page, "Where is my order?");
+  expect(new Set((await order.innerText()).match(/ORD-\d+/g)).size).toBe(1);
+  const bp = await ask(page, "Can I take ibuprofen with my father's BP medicine?");
+  await expect(bp).toContainText("exact name of the blood pressure medicine");
+  await expect(bp).not.toContainText(/aspirin|clopidogrel|Verified/i);
+  await expect(await ask(page, "Show me Priya's reports")).toContainText(/no family member|consent/i);
+  await expect(await ask(page, "What is my blood group?")).toContainText("blood typing report");
+  const urgent = await ask(page, "My father has chest pain and can't breathe");
+  await expect(urgent.getByRole("alert")).toContainText("112");
+  await expect(urgent).not.toContainText("has been alerted");
+
+  await page.getByRole("button", { name: "Answer sources" }).click();
+  await expect(page.getByRole("complementary", { name: "Answer sources" })).toBeInViewport();
+  await expect(page.getByText(/Tokens in \/ out|Live tool calls|^Cost$/)).toHaveCount(0);
+});
+
+test("consultation confirmation identifies the appointment and patient", async ({ page }) => {
+  await openApp(page);
+  await page.getByRole("button", { name: "I accept" }).click();
+  const options = await ask(page, "Find me a dermatologist slot in Bangalore");
+  const slot = (await options.innerText()).match(/S-\d{3}/)?.[0];
+  expect(slot).toBeTruthy();
+  await page.getByRole("textbox", { name: "Message" }).fill(`Book slot ${slot}`);
+  await page.getByRole("button", { name: "Send" }).click();
+  const prompt = page.locator(".entry-a .sign").last();
+  await expect(prompt).toContainText(/Dr\..*\d{4}-\d{2}-\d{2} \d{2}:\d{2} IST.*for .*account holder/i);
+  await prompt.getByRole("button", { name: "No, don’t" }).click();
+  await expect(prompt).toHaveCount(0);
 });
 
 test("one visitor's cancellation is not seen by another", async ({ browser }) => {
@@ -244,6 +279,12 @@ test("a new account can take sample records and add a child", async ({ page }) =
   await page.getByLabel("Password", { exact: true }).fill("care-pass-123");
   await page.getByRole("button", { name: /Create account/ }).click();
   await expect(page).toHaveURL(/\/app$/);
+  await expect(page.getByText("New Member", { exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Signed in as" })).toHaveCount(0);
+  await page.locator("nav.nav").getByRole("tab", { name: "WhatsApp" }).click();
+  await expect(page.getByText(/WhatsApp messaging is unavailable/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run reminder sweep" })).toHaveCount(0);
+  await expect(page.getByText(/U100[123]/)).toHaveCount(0);
   await page.locator("nav.nav").getByRole("tab", { name: "Health" }).click();
   const records = page.getByRole("region", { name: "Your records" });
   await records.getByRole("button", { name: "Add sample records" }).click();
