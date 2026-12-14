@@ -99,7 +99,11 @@ def test_a_booked_slot_stays_free_for_other_visitors(client):
     _, h2 = login(client, "U1001")
     shown = ask(client, h1, "Find me a dermatologist slot in Bangalore", "slot")["answer"]
     slot = re.search(r"S-\d{3}", shown).group(0)
-    assert ask(client, h1, f"Book slot {slot}", "slot")["status"] == "needs_confirmation"
+    pending = ask(client, h1, f"Book slot {slot}", "slot")
+    assert pending["status"] == "needs_confirmation"
+    summary = pending["pending_action"]["summary"]
+    assert re.search(r"Dr\. .+ on \d{4}-\d{2}-\d{2} \d{2}:\d{2} IST", summary)
+    assert "for " in summary and "(account holder)" in summary
     confirm(client, h1, "slot")
     assert slot not in ask(client, h1, "Find me a dermatologist slot in Bangalore", "slot2")["answer"]
     assert slot in ask(client, h2, "Find me a dermatologist slot in Bangalore", "slot")["answer"]

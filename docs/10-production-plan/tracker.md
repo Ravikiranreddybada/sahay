@@ -20,6 +20,11 @@ browser if a user can see it. `BLOCKED` names the key, account or person needed.
 
 Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 
+## Visitor readiness follow-up (2026-12-14)
+
+[Demo readiness follow-up](demo-readiness.md) tracks A1–A14, including the remaining language and hosting gaps. These
+findings are listed separately from the phase totals above.
+
 ## Where things stand (2026-12-11)
 - **No `TODO` item is left.** Every phase E and F item is `BUILT` or `BLOCKED`; each blocked row says what unblocks it.
 - Live demo (Vercel web, Render API) runs `main`. It has **no database** (SQLite, wiped on each deploy), no model server
@@ -143,7 +148,7 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 | F-2 | MCP server for outside clients | F1 | BUILT | read-only, OAuth 2.1 + PKCE, scopes, revoke screen; tests, browser, MCP SDK client. Checked on the live demo with the SDK client. Not yet tried from Claude Desktop (needs the owner's machine) |
 | F-3 | Red-team report | F1 | BUILT | 40 attacks, red-team.md: rules only 40/40, local Qwen3-8B 35/40, misses listed; harness tests. Gemini not attacked (BLOCKED: needs a key) |
 | F-4 | Feedback to eval loop | F1 | BUILT | review queue, approve to `evals/feedback_cases.yaml` via `--pull`; tests, browser. No case from real feedback yet |
-| F-5 | Demo video and diagram | F1 | BLOCKED | README diagram and two-minute script written; the video needs the owner to record it |
+| F-5 | Demo video and diagram | F1 | BLOCKED | README diagram and two-minute script written. A local captioned patient walkthrough was recorded on 2026-12-14. Full walkthrough still needs verified live photo extraction and outside-client capture. |
 | F-6 | Medicine reminders | F2 | BUILT | Health tab: times chosen by the person, confirm step, taken/skipped, refill date; consent checked; in export and erasure; tests and browser. In-app only, nothing is sent |
 | F-7 | Memory across chats | F2 | BUILT | notes the person adds and removes on the Health tab (not picked up from chat); used as preferences only; export, erasure; tests and browser |
 | F-8 | Voice in Indian languages | F2 | BUILT | server transcription with a self-hosted service, text shown before sending, replies read by device voices; real run with Whisper small (synthetic speech, English and Hindi). The live demo has no speech service, so it keeps browser recognition |

@@ -201,7 +201,8 @@ class Gateway(MCPServer):
         scopes = set(token.scopes) if token else set()
         return [MCPTool(name=t.name, description=t.description, input_schema=t.input_schema,
                         annotations=ToolAnnotations(read_only_hint=True))
-                for t in self._hub().tools.values() if not t.writes and f"{t.server}:read" in scopes]
+                for t in self._hub().tools.values()
+                if not t.writes and t.name != "get_consultation_preview" and f"{t.server}:read" in scopes]
 
     async def call_tool(self, name: str, arguments: dict[str, Any], context: Any = None) -> CallToolResult:
         token = get_access_token()

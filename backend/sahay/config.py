@@ -210,7 +210,7 @@ class Settings(BaseSettings):
     # Shown before first chat while the `disclaimer_gate` flag is on. Draft wording: not approved.
     disclaimer_text: str = (
         "Sahay is an information assistant. It does not diagnose, prescribe or replace a doctor. "
-        "In an emergency call 108 or go to the nearest hospital."
+        "In an emergency call 112 or go to the nearest hospital."
     )
 
     # Network edge. X-Forwarded-For is believed only when the direct peer is in this

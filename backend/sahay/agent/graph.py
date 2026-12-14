@@ -24,8 +24,16 @@ from langgraph.types import interrupt
 
 from ..config import Settings
 from ..context.budget import assemble
-from ..health.catalog import UNKNOWN_ADVICE
-from ..llm.offline_llm import INTENT_PRIORITY, extract_entities, needs_live_data, plan_health, score_intents
+from ..health.catalog import UNKNOWN_ADVICE, find_mentions
+from ..llm.offline_llm import (
+    INTENT_PRIORITY,
+    INTERACTION_CUE,
+    extract_entities,
+    needs_live_data,
+    plan_health,
+    render_tool_result,
+    score_intents,
+)
 from ..llm.router import BudgetExceeded, ModelRouter
 from ..llm.structured import StructuredOutputError, structured
 from ..mcp_servers.hub import INTENT_TOOLS, MCPHub
@@ -51,11 +59,15 @@ PROMPT_DIR = Path(__file__).parent / "prompts"
 # Status lookups render a tool result into 1-2 sentences: the fast tier is enough (cost-model.md).
 # Governing rule chunks that must be in context for an intent, whatever retrieval returns (INC-006).
 PINNED_CHUNKS: dict[str, list[str]] = {"medical_advice": ["consultations#medical-advice-boundary"]}
+LATEST_ORDER = re.compile(
+    r"(?:please )?(?:where(?: is|'s) my (?:medicine )?order|track my order|(?:my )?order status)[?.! ]*",
+    re.I,
+)
 FAST_ANSWER_INTENTS = {"order_status", "lab_booking", "claim_status", "vaccination_journey"}
 log = logging.getLogger("sahay.agent")
 DEGRADED_TEXT = (
-    "Sorry, I hit a problem answering that and I don't want to guess. "
-    "I've passed this to a care specialist (ticket {ticket}), who will pick it up from here."
+    "I couldn't finish this request. A care request was recorded (ticket {ticket}). "
+    "Please try again or contact your care provider directly if you need a timely reply."
 )
 ABSTAIN_TEXT = (
     "I want to be sure before I answer this, and I don't have a verified source for it right now. "
@@ -91,6 +103,8 @@ def fast_path(intent: str, e: dict[str, str], query: str = "") -> list[tuple[str
     """ADR-0013: unambiguous read lookups skip the LLM planner."""
     if "remind" in query.lower():
         return []  # reminder requests are writes / list reads: the planner decides
+    if intent == "order_status" and LATEST_ORDER.fullmatch(query.strip()):
+        return [("list_recent_orders", {"limit": 1})]
     if intent == "order_status" and e.get("order_id"):
         return [("get_order_status", {"order_id": e["order_id"]})]
     if intent == "lab_booking" and str(e.get("booking_id", "")).startswith("LAB-"):
@@ -265,6 +279,30 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
     async def classify(state: AgentState) -> dict[str, Any]:
         query = state["query"]
         carried = dict(state.get("entities") or {})
+        said = extract_entities(query)
+        low = query.lower()
+        if not state.get("read_only"):
+            intent, reply = "", ""
+            if re.search(r"\bblood (group|type)\b", low):
+                intent, reply = "health_records", "Sahay cannot determine blood group from the records it supports. Check a blood typing report or ask your care team."
+            elif (find_mentions(query) and INTERACTION_CUE.search(low)
+                  and (said.get("member") or re.search(r"\b(take|mix|combine|interact\w*)\b", low))):
+                intent = "health_records"
+                if re.search(r"\b(bp|blood pressure) (medicines?|medications?|tablets?|pills?|meds)\b", low):
+                    reply = ("I need the exact name of the blood pressure medicine to check the combination you asked about. "
+                             "Please check the label and ask a pharmacist or prescriber before combining the medicines.")
+            elif re.search(r"\breports?\b", low) and "booking_id" not in said:
+                if said.get("member") or said.get("child_name"):
+                    intent = "health_records"
+                elif re.search(r"\b(someone else|another (user|person)|other (users|people))\b", low):
+                    intent, reply = "health_records", "I can open your records or family records shared with this account through consent."
+            elif LATEST_ORDER.fullmatch(query.strip()):
+                intent = "order_status"
+            if reply:
+                return {"intent": intent, "confidence": 1.0, "search_query": query, "route": "finalize",
+                        "draft": {"answer": reply, "citations": [], "abstained": True}}
+            if intent:
+                return {"intent": intent, "confidence": 1.0, "entities": said, "search_query": query, "route": "plan_tools"}
         hints = {"query": query, "history_text": _history(state), "previous_intent": state.get("previous_intent"), "carried_entities": carried}
         msgs = [{"role": "user", "content": f"CONVERSATION SO FAR:\n{_history(state) or '(none)'}\n\nKNOWN ENTITIES: {json.dumps(carried)}\n\nLATEST MESSAGE:\n{query}"}]
         prediction = classifier.predict(query) if classifier else None
@@ -357,7 +395,21 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         if any(r["tool"] == tc.name and r["args"] == tc.args for r in results):
             return {"route": "retrieve"}  # loop guard: same call twice
         if hub.tools[tc.name].writes:
-            return {"pending_action": {"tool": tc.name, "args": tc.args, "server": hub.tools[tc.name].server}, "route": "confirm"}
+            pending = {"tool": tc.name, "args": tc.args, "server": hub.tools[tc.name].server}
+            if tc.name == "book_consultation":
+                subject = extract_entities(state["query"])
+                if subject.get("member", "self") != "self" or subject.get("child_name"):
+                    return {"draft": {"answer": "This booking flow supports the signed-in patient. The patient can book from their own account.",
+                                      "citations": [], "abstained": True}, "route": "finalize"}
+                preview = await _exec(state, "get_consultation_preview", {"slot_id": tc.args.get("slot_id", "")})
+                if not (slot := preview.get("result")):
+                    return {"draft": {"answer": "I couldn't load that consultation slot. Please choose an available slot and try again.",
+                                      "citations": [], "abstained": True}, "route": "finalize"}
+                pending["summary"] = (
+                    f"Book {slot['mode'].replace('_', ' ')} consultation with {slot['doctor']} "
+                    f"on {slot['time']} IST for {slot['patient']} (account holder), fee ₹{slot['fee']}?"
+                )
+            return {"pending_action": pending, "route": "confirm"}
         results.append(await _exec(state, tc.name, tc.args))
         return {"tool_results": results, "tool_steps": steps + 1, "route": "plan_tools"}
 
@@ -365,7 +417,11 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
     @node("confirm")
     async def confirm(state: AgentState) -> dict[str, Any]:
         pa = state["pending_action"] or {}
-        decision = interrupt({"type": "confirm", "tool": pa.get("tool"), "args": pa.get("args"), "summary": describe_action(pa)})
+        decision = interrupt({"type": "confirm", "tool": pa.get("tool"), "args": pa.get("args"),
+                              "summary": pa.get("summary") or describe_action(pa)})
+        if pa.get("tool") == "book_consultation" and not pa.get("summary"):
+            return {"pending_action": None, "draft": {"answer": "Please select the slot again to review the booking details.",
+                                                       "citations": [], "abstained": True}, "route": "finalize"}
         approved = bool(decision.get("approved")) if isinstance(decision, dict) else bool(decision)
         results = list(state.get("tool_results", []))
         if approved:
@@ -381,7 +437,25 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
     @node("retrieve")
     async def retrieve(state: AgentState) -> dict[str, Any]:
         intent = state["intent"]
+        results = state.get("tool_results", [])
         search_query = state["search_query"]
+        if not state.get("read_only") and len(results) == 1 and (
+            results[0]["tool"] in {"check_medication_safety", "get_lab_trends"}
+            or (results[0]["tool"] == "list_recent_orders" and LATEST_ORDER.fullmatch(state["query"].strip()))
+        ):
+            record = results[0]
+            data = record.get("result")
+            refs = [record["ref"]] if data else []
+            draft = {"answer": render_tool_result(record), "citations": refs, "abstained": not refs}
+            ctx = assemble(query=search_query, budget=s.context_budget_tokens, tool_results=results, evidence=[],
+                           profile=None, memory=[], summary=None, notes=[])
+            verdict = verify_draft(draft, ctx.grounding, ctx.included, bool(data), coverage_unknown=coverage_gap(results))
+            if data and not verdict["ok"]:
+                draft = {"answer": ABSTAIN_TEXT, "citations": [], "abstained": True}
+            entities = state.get("entities", {})
+            if record["tool"] == "list_recent_orders" and data and data.get("orders"):
+                entities = {**entities, "order_id": data["orders"][0]["order_id"]}
+            return {"draft": draft, "verify": verdict, "route": "finalize", "entities": entities}
         if s.query_normalizer_enabled:
             from ..rag.normalize import QueryNormalizer
 
@@ -482,7 +556,7 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
                     "summary": state.get("summary"), "history": state.get("messages", [])[-8:]},
         )
         metrics.ESCALATIONS.labels("human_requested").inc()
-        msg = f"I've passed this conversation to a care specialist (ticket {ticket}). They will see everything we discussed, so you won't need to repeat yourself. Their replies appear under Care requests in this chat."
+        msg = f"I recorded a care request (ticket {ticket}). Any reply will appear under Care requests in this chat."
         if s.env == "demo":
             msg += DEMO_NO_STAFF["handoff"]
         return {"draft": {"answer": msg, "citations": [], "abstained": False, "follow_up": None, "handoff_ticket": ticket},
@@ -511,7 +585,7 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         # Deterministic: whatever the model wrote, a coverage gap is always stated.
         if coverage_gap(state.get("tool_results", [])) and not re.search(r"ask (your|the) pharmacist", text, re.I):
             text += " " + UNKNOWN_ADVICE
-        grounded = bool(state.get("verify", {}).get("ok")) or bool(draft.get("abstained"))
+        grounded = bool(state.get("verify", {}).get("ok"))
         trace = current_trace()
         degraded = bool(trace and trace.meta.get("degraded"))
         # never cache: per-user tool data, suspected injections, or answers from the degraded engine
@@ -552,9 +626,9 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
     g.add_conditional_edges("guard_in", by_route, {"emergency": "emergency", "classify": "classify",
                                                     "guardrail_refusal": "finalize",
                                                     "unsupported_language": "finalize"})
-    g.add_conditional_edges("classify", by_route, {"handoff": "handoff", "smalltalk": "smalltalk", "plan_tools": "plan_tools", "retrieve": "retrieve"})
-    g.add_conditional_edges("plan_tools", by_route, {"plan_tools": "plan_tools", "confirm": "confirm", "retrieve": "retrieve"})
-    g.add_edge("confirm", "retrieve")
+    g.add_conditional_edges("classify", by_route, {"handoff": "handoff", "smalltalk": "smalltalk", "plan_tools": "plan_tools", "retrieve": "retrieve", "finalize": "finalize"})
+    g.add_conditional_edges("plan_tools", by_route, {"plan_tools": "plan_tools", "confirm": "confirm", "retrieve": "retrieve", "finalize": "finalize"})
+    g.add_conditional_edges("confirm", by_route, {"retrieve": "retrieve", "finalize": "finalize"})
     g.add_conditional_edges("retrieve", by_route, {"answer": "answer", "finalize": "finalize"})
     g.add_edge("answer", "verify")
     g.add_conditional_edges("verify", by_route, {"answer": "answer", "finalize": "finalize"})
@@ -569,7 +643,7 @@ def describe_action(pa: dict[str, Any]) -> str:
     if pa.get("tool") == "cancel_order":
         return f"Cancel order {a.get('order_id')}?"
     if pa.get("tool") == "book_consultation":
-        return f"Book consultation slot {a.get('slot_id')}?"
+        return "Select the consultation slot again to review the booking details."
     if pa.get("tool") == "revoke_care_access":
         m = str(a.get("member", ""))
         who = f"your {m}" if m.lower() in {"father", "mother"} else m

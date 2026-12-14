@@ -15,17 +15,21 @@ export function ServerWake() {
   useEffect(() => {
     let stopped = false;
     let retry: ReturnType<typeof setTimeout>;
-    const started = Date.now();
+    const controller = new AbortController();
     const slow = setTimeout(() => setState("waking"), SLOW_AFTER_MS);
+    const giveUp = setTimeout(() => {
+      controller.abort();
+      clearTimeout(retry);
+      setState("down");
+    }, GIVE_UP_MS);
     const ping = async () => {
-      const ok = await fetch("/api/readyz", { cache: "no-store" }).then((r) => r.ok).catch(() => false);
-      if (stopped) return;
-      if (ok) { clearTimeout(slow); setState("quiet"); return; }
-      if (Date.now() - started > GIVE_UP_MS) { clearTimeout(slow); setState("down"); return; }
+      const ok = await fetch("/api/readyz", { cache: "no-store", signal: controller.signal }).then((r) => r.ok).catch(() => false);
+      if (stopped || controller.signal.aborted) return;
+      if (ok) { clearTimeout(slow); clearTimeout(giveUp); setState("quiet"); return; }
       retry = setTimeout(ping, RETRY_MS);
     };
     ping();
-    return () => { stopped = true; clearTimeout(slow); clearTimeout(retry); };
+    return () => { stopped = true; controller.abort(); clearTimeout(slow); clearTimeout(retry); clearTimeout(giveUp); };
   }, []);
 
   if (state === "quiet") return null;

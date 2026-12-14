@@ -11,3 +11,7 @@ export const localeLabels: Record<Locale, string> = {
   hi: "हिन्दी",
   hinglish: "Hinglish",
 };
+
+export function localizedExample(label: string, copy: Messages) {
+  return (copy.examples as Record<string, string>)[label] ?? label;
+}

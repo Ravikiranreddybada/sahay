@@ -16,7 +16,7 @@ from ..store.sql import SqlBackend
 
 CONSENT_REQUIRED_TEXT = (
     "Before we chat, please read and accept Sahay's notice in the app. "
-    "If this is an emergency, say what is happening or call 108 now."
+    "If this is an emergency, say what is happening or call 112 now."
 )
 
 

@@ -34,7 +34,7 @@ export default function Phone() {
         </div>
         <div className={s.phoneChat}>
           <p className={s.pYou}>
-            Remind me about Amma&apos;s thyroid tablet every morning, before breakfast.
+            What medicines is Amma taking?
             <span className={s.pAvOlive}>
               <Clover size={16} />
             </span>
@@ -44,18 +44,14 @@ export default function Phone() {
               <Clover size={16} />
             </span>
             <span>
-              Done. I&apos;ll remind you at 7:30 am every day, starting tomorrow.
-              <br />
-              <br />
-              Her strip has about 9 days left. Want me to ask before reordering?
+              Open Health to see the medicines in Amma&apos;s shared record, including the ingredients and prescribers.
               <span className={s.pChips}>
-                <b>Reminder 7:30 am</b>
-                <b>Ask first</b>
+                <b>Family health record</b>
               </span>
             </span>
           </p>
           <p className={s.pYou}>
-            Yes, ask me first. Thank you, this really helps.
+            I’ll bring the list to her appointment.
             <span className={s.pAvOlive}>
               <Clover size={16} />
             </span>

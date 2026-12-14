@@ -9,29 +9,19 @@ type Slide = { topic: string; title: [string, string, string]; chat: Msg[] };
 
 const SLIDES: Slide[] = [
   {
-    topic: "Refills",
-    title: ["Refills that", "arrive before", "they run out"],
+    topic: "Medicines",
+    title: ["See the", "medicine list", "in one place"],
     chat: [
-      { from: "you", text: "Papa's BP tablets are almost over. Can you reorder them?" },
-      {
-        from: "sahay",
-        text: "Telmisartan 40 mg, 30 tablets, from the same pharmacy as last month. I'll place the order only after you say yes.",
-      },
-      { from: "you", text: "Yes, go ahead." },
-      { from: "sahay", text: "Ordered. It should arrive Thursday. I'll check in again in 25 days, before the strip runs low." },
+      { from: "you", text: "What medicines is Papa taking?" },
+      { from: "sahay", text: "Here are the current medicines in Papa’s shared record. You can open Health to see their ingredients and the recorded prescribers." },
     ],
   },
   {
-    topic: "Insurance",
-    title: ["Insurance claims", "without the", "paper chase"],
+    topic: "Lab results",
+    title: ["Follow lab", "results over", "time"],
     chat: [
-      { from: "you", text: "Amma's hospital bill came to ₹48,200. How do we claim it?" },
-      {
-        from: "sahay",
-        text: "Her policy covers planned hospital stays. You'll need the discharge summary, the final bill and pharmacy receipts. Shall I make a checklist?",
-      },
-      { from: "you", text: "Please. The receipts are somewhere in a folder." },
-      { from: "sahay", text: "Checklist ready. Three of five are already in her documents. Nothing goes to the insurer until you review it." },
+      { from: "you", text: "Is my father’s HbA1c going up?" },
+      { from: "sahay", text: "The Health page shows his recorded results in date order, alongside the lab’s reference range." },
     ],
   },
   {
@@ -39,25 +29,7 @@ const SLIDES: Slide[] = [
     title: ["Urgent signs", "get a straight", "answer"],
     chat: [
       { from: "you", text: "Dadi has chest pain and she's sweating a lot." },
-      {
-        from: "sahay",
-        text: "This could be an emergency. Call 112 now or go to the nearest hospital. Please don't wait for an appointment.",
-      },
-      { from: "you", text: "Calling now." },
-      { from: "sahay", text: "Here is her medicine list and allergies, ready to show the doctors when you arrive." },
-    ],
-  },
-  {
-    topic: "Sharing",
-    title: ["Shared care,", "with consent", "from each person"],
-    chat: [
-      { from: "you", text: "Can my brother see Papa's lab reports too?" },
-      {
-        from: "sahay",
-        text: "I can share Papa's lab reports with Rohan, view-only, for 30 days. Papa needs to approve it first. Shall I ask him?",
-      },
-      { from: "you", text: "Yes, ask him." },
-      { from: "sahay", text: "Request sent to Papa. Nothing is shared until he says yes." },
+      { from: "sahay", text: "This could be an emergency. Call 112 now or go to the nearest emergency room." },
     ],
   },
 ];
@@ -96,7 +68,7 @@ export default function Benefits() {
 
       <div className={s.chatCard}>
         <p className={s.chatHead}>
-          Example conversation. <strong>{slide.topic}</strong>
+          Demo example. <strong>{slide.topic}</strong>
         </p>
         <ol className={s.chat} key={i}>
           {slide.chat.map((m, k) => (

@@ -1,0 +1,25 @@
+# Demo readiness follow-up
+
+## Visitor findings from 2026-12-14
+
+| Finding | Change | Remaining |
+|---|---|---|
+| A1 Landing promises | The landing page leads with medicines, lab records and emergency guidance. Demo examples use synthetic records. Reordering, delivery and proactive refill promises were removed. | Real pharmacy, insurer and lab integrations require partners and access. |
+| A2 Booking confirmation | The care tool reads the selected slot and signed-in patient's name before asking for confirmation. The prompt includes the doctor, date, time in IST, appointment mode and fee. The booking is still scoped to the account holder and requires approval. | Real appointments require a provider integration. |
+| A3–A4 Emergency guidance | Chat, the consent notice and offline instructions all identify 112. The UI makes no claim that a clinician was notified. A ticket records the care request. | Staff coverage and an independent emergency evaluation need people. |
+| A5 Medicine relevance | An unspecified BP medicine triggers a request for its exact name. Recognised personal medicine-combination questions use deterministic, consent-scoped checks. The patient source panel shows source categories without a blanket verification label. | Broader medicine coverage, clinician review and Gemini evidence. |
+| A6–A8 Chat accuracy | The common “Where is my order?” question uses the newest scoped order directly and skips model generation. Citations sit after the answer. Report access failures and unavailable blood group information get different explanations. | Other model-backed turns may still need fallback. Production latency and accuracy require separate measurement. |
+| A9 Consent | Chat looks up acceptance on entry. Backend acceptance is still enforced for ordinary messages and emergency guidance remains available. The notice number change creates a new wording version. | Localised legal notice and review. |
+| A10 Language | Localised English, Hindi and Hinglish chrome covers suggestion labels, source labels and the main Health view. Demo suggestions disclose that they send the sample prompt in English. | Some secondary Health controls, API text and conversation replies remain English. |
+| A11–A13 Patient and demo views | Patients see sources and feedback. Operations has diagnostics. Signed-up members have their own account name and see a WhatsApp availability message. The separate synthetic persona flow retains the simulator. | Real WhatsApp messaging requires Meta provisioning. |
+| A14 Cold start | Page entry triggers readiness as before. Startup now times out even if a readiness request hangs, cancels on navigation and avoids developer instructions in proxy errors. | Free Render idle suspension remains. No new cold-start latency claim. |
+
+## Dependencies for a real-user pilot
+
+- **Accounts and data.** The live API reported SQLite checkpoints and an in-memory cache. It needs a persistent Postgres target and a migration of existing accounts and records before redeploying. Redis requires a URL. Email verification and password reset require a verified sender or configured identity provider. Turnstile needs site and secret keys. Phone OTP needs a provider account and real receipt testing.
+- **Clinical and model evidence.** A held-out triage author who has never seen the rules, a clinician, a licensed medicine dataset and a Gemini credential with approval to run provider-backed evals and red-team cases.
+- **Delivery and support.** A real Meta number and app, an always-on service for delivery, VAPID keys and a device for push, and named staff to answer care requests. Ops monitoring requires a Sentry DSN and uptime monitor.
+- **Pilot and deployment.** Outside testers, real integration partners, ABDM sandbox registration if chosen, and credentials and spend approval for AWS. Use sample data to show the workflow until those dependencies are in place.
+- **CI.** Keep the dependency vulnerability gate enabled. The currently published `orjson` release is affected by PYSEC-2026-4403 through 4406. Track an upstream fix or a supported dependency path that removes it.
+
+India's 112 guidance is from the [Ministry of Home Affairs](https://www.mha.gov.in/emergency-response-support-system-erss). The published version and advisory can be checked on [PyPI](https://pypi.org/project/orjson/) and [OSV](https://osv.dev/vulnerability/PYSEC-2026-4403).
