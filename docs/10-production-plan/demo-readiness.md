@@ -24,7 +24,7 @@
 
 ## Dependencies for a real-user pilot
 
-- **Accounts and data.** As of 2026-12-15 the live API stores data in Neon PostgreSQL (accounts made on the earlier SQLite instance were not migrated). It still has an in-memory cache, so Redis requires a URL. Email verification and password reset require a verified sender or configured identity provider. Turnstile needs site and secret keys. Phone OTP needs a provider account and real receipt testing.
+- **Accounts and data.** As of 2026-12-15 the live API stores data in Neon PostgreSQL (accounts made on the earlier SQLite instance were not migrated). Since the same day it also uses Upstash Redis for rate limits and the model-call budget. Email verification and password reset require a verified sender or configured identity provider. Turnstile needs site and secret keys. Phone OTP needs a provider account and real receipt testing.
 - **Clinical and model evidence.** A held-out triage author who has never seen the rules, a clinician, a licensed medicine dataset and a Gemini credential with approval to run provider-backed evals and red-team cases.
 - **Delivery and support.** A real Meta number and app, an always-on service for delivery, VAPID keys and a device for push, and named staff to answer care requests. Ops monitoring requires a Sentry DSN and uptime monitor.
 - **Pilot and deployment.** Outside testers, real integration partners, ABDM sandbox registration if chosen, and credentials and spend approval for AWS. Use sample data to show the workflow until those dependencies are in place.

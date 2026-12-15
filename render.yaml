@@ -12,6 +12,10 @@ services:
     envVars:
       # Neon: use the DIRECT connection string (host without "-pooler"), with ?sslmode=require.
       - { key: SAHAY_DATABASE_URL, sync: false }
+      # Upstash Redis: a rediss:// URL. The longer timeouts are needed from Render (the 0.25 s default made /readyz fail).
+      - { key: SAHAY_REDIS_URL, sync: false }
+      - { key: SAHAY_REDIS_SOCKET_TIMEOUT_S, value: "2.0" }
+      - { key: SAHAY_REDIS_SOCKET_CONNECT_TIMEOUT_S, value: "3.0" }
       - { key: SAHAY_ENV, value: demo }       # restricted demo mode; never use dev-only loops
       - { key: SAHAY_DEV_LOGIN, value: "true" }   # public demo only: set false for real users
       - { key: SAHAY_FLAG_RETENTION, value: "true" }

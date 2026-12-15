@@ -35,7 +35,10 @@ seed step**. The schema (22 migrations) and demo seed were applied by hand with
 A new or reset Neon branch needs that again, or set the service's Docker command to the one in `render.yaml`.
 
 No GPU or model server is needed. Without an LLM key the offline engine answers.
-Redis is not used; run a single API instance.
+Redis: the live service uses Upstash Redis (set 2026-12-15) for rate limits and the daily model-call budget. It needs
+`SAHAY_REDIS_URL` (`rediss://default:<token>@<host>:6379`) and, from Render, longer timeouts: with the 0.25 s default
+`/readyz` returned 503, so `SAHAY_REDIS_SOCKET_TIMEOUT_S=2.0` and `SAHAY_REDIS_SOCKET_CONNECT_TIMEOUT_S=3.0` are set.
+Without a Redis URL, run a single API instance.
 
 ## Steps
 1. Push the code to the GitHub branch the hosts deploy from. The repository is public.
