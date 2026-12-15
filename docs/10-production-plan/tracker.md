@@ -27,8 +27,9 @@ gaps. These findings are listed separately from the phase totals above.
 
 ## Where things stand (2026-12-11)
 - **No `TODO` item is left.** Every phase E and F item is `BUILT` or `BLOCKED`; each blocked row says what unblocks it.
-- Live demo (Vercel web, Render API) runs `main`. It has **no database** (SQLite, wiped on each deploy), no model server
-  and no speech service, so voice there uses the browser.
+- Live demo (Vercel web, Render API) runs `main`. Since 2026-12-15 its database is **Neon PostgreSQL** (it no longer
+  wipes on deploy). It has no Redis, no model server and no speech service, so voice there uses the browser. Checked
+  2026-12-15: demo login, notice accept and one chat turn work, and the writes land in Neon.
 - Biggest unmeasured thing: Gemini, which the demo runs, has no eval, red-team or comparison run (needs a key).
 - The 2026-12-13 CI run failed on `orjson` advisories PYSEC-2026-4403 through 4406. The 2026-12-14 API lock update
   replaces `orjson` with `meteorjson` through supported releases of LangSmith, LangGraph SDK and the Postgres checkpointer.

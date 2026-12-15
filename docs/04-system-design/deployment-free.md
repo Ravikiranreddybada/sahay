@@ -25,12 +25,14 @@ with the link. Never enter real health information. For production see [deployme
 |---|---|---|
 | Web (`web/`) | Vercel, project `sahay-web` | environment variables below |
 | API (`backend/`) | Render, free web service | [`render.yaml`](../../render.yaml) |
-| Database | Neon Postgres (optional, **not set up on the live service**) | one connection string |
+| Database | Neon Postgres (**set up on the live service 2026-12-15**) | one connection string |
 
-**The live service has no database** (checked 2026-12-11: no `SAHAY_DATABASE_URL`, and `/v1/meta` reports SQLite).
-It was not created from the blueprint, so it runs the image's default command with no migrate or seed step. Earlier
-notes below that mention account storage on Neon were wrong. To add Neon, set `SAHAY_DATABASE_URL` on the service and
-set its Docker command to the one in `render.yaml`.
+**The live service uses Neon (set 2026-12-15).** `SAHAY_DATABASE_URL` is the direct (non-pooler) connection string of
+Neon project `dry-art-85203173`. Before this, on 2026-12-11, it had no database and ran on SQLite.
+The service was not created from the blueprint, so it still runs the image's default command with **no migrate or
+seed step**. The schema (22 migrations) and demo seed were applied by hand with
+`python -m sahay.channels.migrate_outbox` and `python -m sahay.store.seed_demo` (needs `SAHAY_DEV_LOGIN=true`).
+A new or reset Neon branch needs that again, or set the service's Docker command to the one in `render.yaml`.
 
 No GPU or model server is needed. Without an LLM key the offline engine answers.
 Redis is not used; run a single API instance.
