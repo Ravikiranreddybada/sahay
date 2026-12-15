@@ -21,7 +21,7 @@ person, mark it `BLOCKED` with the exact thing needed. Never mock it and call it
 7. Never claim something is tested, verified, measured or approved when it is not. Do not invent numbers.
 8. Do not weaken product safety: deterministic emergency triage, write confirmation, session-derived `user_id`, scoped consent, no health data in logs.
 9. Do not delete existing tests, eval sets or `backend/evals/baseline.json`.
-10. Commits, pushes, merges to `main`, stale-branch cleanup (archive each as a tag first) and free demo deploys (Vercel web, Render API) need no permission (owner rule, 2026-12-08). Stage by path; never commit secrets. Do not run `git stash`, `git reset` or `git checkout -- .` over uncommitted work.
+10. Commits, pushes, merges to `main`, stale-branch cleanup (archive each as a tag first) and free demo deploys (Vercel web, Render API, Neon database) need no permission (owner rule, 2026-12-08). Keep the live URLs current with `main` and run new migrations on Neon (owner rule, 2026-12-15; details in `CLAUDE.md`). Stage by path; never commit secrets. Do not run `git stash`, `git reset` or `git checkout -- .` over uncommitted work.
 11. Ask before anything that costs money (`terraform apply`, image push, real messages). The GPU is shared: do not stop other processes.
 
 ## Commands

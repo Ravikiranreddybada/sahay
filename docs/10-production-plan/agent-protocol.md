@@ -40,7 +40,7 @@ These are product behaviour, not process. New code must not weaken them:
 - Anything that waits on a policy decision ships **disabled by default** (retention, proactive WhatsApp, cross-border minimisation).
 
 ## Workspace rules
-- Commits, pushes, merges to `main`, stale-branch cleanup (archive each as a tag first) and free demo deploys (Vercel web, Render API) need no permission (owner rule, 2026-12-08). Stage by path; never commit secrets. Do not run `git stash`, `git reset` or `git checkout -- .` over uncommitted work.
+- Commits, pushes, merges to `main`, stale-branch cleanup (archive each as a tag first) and free demo deploys (Vercel web, Render API, Neon database) need no permission, and the live URLs must be kept current with `main`, including new migrations on Neon (details in `CLAUDE.md`) (owner rule, 2026-12-08). Stage by path; never commit secrets. Do not run `git stash`, `git reset` or `git checkout -- .` over uncommitted work.
 - Do not delete existing tests, eval sets or `backend/evals/baseline.json`. They are not required now; they are wanted later.
 - Do not change `.env`, secrets or API keys. Never put a secret in code.
 - Ask before anything that costs money: `terraform apply`, pushing images, sending messages.
