@@ -24,7 +24,9 @@ Short version:
     `backend/.env` as `SAHAY_DATABASE_URL`) in the same turn, then check the live API.
   - Seed data change: `SAHAY_DEV_LOGIN=true ../.venv/bin/python -m sahay.store.seed_demo` (needs that flag).
   - Env vars and secrets live in `backend/.env`, `.env.local` and the Render dashboard or API only. Never print or commit them.
-  - The demo has no Redis, no model server and no speech service. Say so; do not claim them.
+  - The demo runs Neon PostgreSQL and Upstash Redis (`SAHAY_REDIS_URL`, a `rediss://` URL; Render also sets
+    `SAHAY_REDIS_SOCKET_TIMEOUT_S=2.0` and `..._CONNECT_TIMEOUT_S=3.0`, because the 0.25 s default made `/readyz` fail
+    from Render). It has no model server and no speech service (Gemini is hosted). Say so; do not claim them.
 - Still ask before anything that costs money: `terraform apply`, image pushes, real messages.
 - `web/AGENTS.md` overrides your Next.js memory. Read it before touching `web/`.
 

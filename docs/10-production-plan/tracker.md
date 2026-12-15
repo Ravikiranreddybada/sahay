@@ -28,7 +28,7 @@ gaps. These findings are listed separately from the phase totals above.
 ## Where things stand (2026-12-11)
 - **No `TODO` item is left.** Every phase E and F item is `BUILT` or `BLOCKED`; each blocked row says what unblocks it.
 - Live demo (Vercel web, Render API) runs `main`. Since 2026-12-15 its database is **Neon PostgreSQL** (it no longer
-  wipes on deploy). It has no Redis, no model server and no speech service, so voice there uses the browser. Checked
+  wipes on deploy). It also uses Upstash Redis (from 2026-12-15). It has no model server and no speech service, so voice there uses the browser. Checked
   2026-12-15: demo login, notice accept and one chat turn work, and the writes land in Neon.
 - Biggest unmeasured thing: Gemini, which the demo runs, has no eval, red-team or comparison run (needs a key).
 - The 2026-12-13 CI run failed on `orjson` advisories PYSEC-2026-4403 through 4406. The 2026-12-14 API lock update
@@ -137,7 +137,7 @@ gaps. These findings are listed separately from the phase totals above.
 | E4-2 | Measured cost per conversation | E4 | BUILT | about ₹0.65 per 4-turn conversation from 10 live Gemini turns at list price (cost-model.md). Small sample; the demo key rate-limits |
 | E4-3 | Web unit and browser tests in CI | E4 | BUILT | the web job runs both. The API lock upgrade removes the dependency that failed the December 13 scan. |
 | E4-4 | Nightly CI without a key | E4 | BUILT | scheduled runs warn and skip, a manual run without the key fails; no real-model run has happened (needs the key) |
-| E4-5 | Redis on the demo | E4 | BLOCKED | needs a free Upstash (or other) Redis URL |
+| E4-5 | Redis on the demo | E4 | PARTIAL | Upstash Redis live since 2026-12-15; `/readyz` 200 and rate-limit/budget keys seen in Redis. No test written and no browser run yet, so not BUILT |
 | E4-6 | Error tracking and uptime | E4 | BLOCKED | needs a Sentry DSN and an uptime-monitor account |
 | E4-7 | CD and Terraform apply | E4 | BLOCKED | needs AWS spend approval and credentials |
 | E4-8 | WhatsApp real number and dedupe | E4 | BLOCKED | dedupe by message id exists and is tested; a real number needs a Meta developer app |
