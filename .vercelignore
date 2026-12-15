@@ -1,0 +1,21 @@
+# Only web/ is deployed to Vercel (project Root Directory = web). Keep the rest of the repo out of the upload.
+# Anchored with a leading slash so web/package.json and web/node_modules are not affected.
+/.venv
+/.venv-serve
+/.venv-ml
+/.git
+/.impeccable
+/.neon
+/backend
+/docs
+/design-refs
+/infra
+/node_modules
+/var
+/neon.ts
+/package.json
+/package-lock.json
+/web/node_modules
+/web/.next
+/web/test-results
+/web/playwright-report
