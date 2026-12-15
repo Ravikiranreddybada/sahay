@@ -13,6 +13,18 @@ Short version:
 - Keep product safety behaviour intact: deterministic emergency triage, write confirmation, scoped consent.
 - Git and deploys (owner rule, 2026-12-08): commit, push, merge to `main`, delete stale branches (archive each as a
   tag first) and deploy the free demo (Vercel web, Render API) without asking. Stage by path; never commit secrets.
+- **Live demo hosting (owner rule, 2026-12-15): keep the live URLs current.** Web is on Vercel (`sahay-web`,
+  https://sahay-web-nu.vercel.app), API on Render (`sahay-api`, `srv-dbbhfmuq1p3s73ckutdg`,
+  https://sahay-api-ki2z.onrender.com), database on Neon PostgreSQL (project `dry-art-85203173`, org
+  `org-square-truth-45666606`). After every change that affects the demo, commit and push to `main`, make sure the
+  deploy went live (`render deploys list <id>`, `vercel ls`; Render auto-deploys on commit, Vercel needs the web
+  project linked), and check the live URL. Do not leave the demo behind `main`.
+  - Schema change (new migration): the Render service has **no migrate step**. Run
+    `cd backend && SAHAY_ENV=demo ../.venv/bin/python -m sahay.channels.migrate_outbox` against Neon (URL in
+    `backend/.env` as `SAHAY_DATABASE_URL`) in the same turn, then check the live API.
+  - Seed data change: `SAHAY_DEV_LOGIN=true ../.venv/bin/python -m sahay.store.seed_demo` (needs that flag).
+  - Env vars and secrets live in `backend/.env`, `.env.local` and the Render dashboard or API only. Never print or commit them.
+  - The demo has no Redis, no model server and no speech service. Say so; do not claim them.
 - Still ask before anything that costs money: `terraform apply`, image pushes, real messages.
 - `web/AGENTS.md` overrides your Next.js memory. Read it before touching `web/`.
 
