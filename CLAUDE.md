@@ -22,6 +22,10 @@ Short version:
   - Schema change (new migration): the Render service has **no migrate step**. Run
     `cd backend && SAHAY_ENV=demo ../.venv/bin/python -m sahay.channels.migrate_outbox` against Neon (URL in
     `backend/.env` as `SAHAY_DATABASE_URL`) in the same turn, then check the live API.
+  - Vercel is not git-triggered. Deploy with `vercel deploy --prod --yes` from the **repo root** (the project's Root
+    Directory is `web`, so running it inside `web/` fails). The root needs `.vercel/project.json` (copy `web/.vercel/project.json`;
+    both are gitignored) and `.vercelignore` keeps the upload under 10 MB. The CLI is in `$(npm prefix -g)/bin` (not on PATH).
+  - Render deploy: `render deploys create srv-dbbhfmuq1p3s73ckutdg --wait --confirm`.
   - Seed data change: `SAHAY_DEV_LOGIN=true ../.venv/bin/python -m sahay.store.seed_demo` (needs that flag).
   - Env vars and secrets live in `backend/.env`, `.env.local` and the Render dashboard or API only. Never print or commit them.
   - The demo runs Neon PostgreSQL and Upstash Redis (`SAHAY_REDIS_URL`, a `rediss://` URL; Render also sets
