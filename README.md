@@ -36,7 +36,7 @@ flowchart LR
 | | |
 |---|---|
 | Agent runtime | LangGraph state machine, 11 nodes, bounded loops, `interrupt()` for write confirmation, durable checkpoints (Postgres or SQLite), per-thread turn lock (Redis across replicas) |
-| Tools | 5 MCP servers, 22 tools, Streamable HTTP with service-token auth; hub injects `user_id` + per-user idempotency keys (no IDOR, no double booking, no cross-user replay) |
+| Tools | 5 MCP servers, 23 tools, Streamable HTTP with service-token auth; hub injects `user_id` + per-user idempotency keys (no IDOR, no double booking, no cross-user replay) |
 | Retrieval | Structure-aware chunking, BM25 + dense + RRF, version gate (superseded *and* not-yet-effective SOPs never served), stale flags, atomic re-index |
 | Context | Token-budgeted assembly (tool data > profile > memory > evidence), member profile per thread, pinned governing rules, cited ids |
 | Safety | Deterministic emergency triage in English, Hinglish, Hindi, Telugu and Tamil (a match uses 0 LLM calls; an optional model check can only add urgency), PII redaction with Aadhaar/Luhn checksums (also in traces and outbox), **threat rule pack** (13 ATR-style rules, OWASP LLM Top 10, Hinglish + Devanagari, every example a test) → read-only mode; indirect-injection lines stripped from tool/KB data |
