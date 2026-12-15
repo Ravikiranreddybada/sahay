@@ -9,7 +9,7 @@ import json
 import sqlite3
 import threading
 from collections.abc import Awaitable, Callable
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -186,7 +186,14 @@ class DomainStore:
 
 def _plain(value: Any) -> Any:
     """Typed date columns (migration 012) come back as objects; the tools and SQLite use ISO text."""
-    return value.isoformat() if isinstance(value, (date, datetime)) else value
+    if isinstance(value, datetime):
+        # Date-only seed values (an order's placed/ETA day) land in timestamptz columns as midnight UTC.
+        # SQLite returns them as "2026-12-14"; keep that shape so the model quotes the date the same way
+        # and the groundedness check can match it against the tool result.
+        if value.utcoffset() in (None, timedelta(0)) and value.time() == time(0, 0) and value.microsecond == 0:
+            return value.date().isoformat()
+        return value.isoformat()
+    return value.isoformat() if isinstance(value, date) else value
 
 
 class PostgresDomainStore:
