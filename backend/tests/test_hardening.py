@@ -89,6 +89,28 @@ async def test_vaccine_reminder_list_uses_scoped_records(agent, monkeypatch):
     assert "Zoya" in response["answer"] and "Aarav" not in response["answer"]
 
 
+@pytest.mark.parametrize("prefix", [
+    "",
+    "I'm 72 years old. ",
+    "My name is Lakshmi. ",
+    "I live in Koramangala, Bangalore 560034. ",
+    "I previously asked about ORD-1042. ",
+])
+async def test_cancel_order_uses_the_explicit_request_after_context(agent, monkeypatch, prefix):
+    original_generate = agent.deps.router.generate
+
+    async def without_planner(**kwargs):
+        assert kwargs["task"] not in {"classify", "plan_tools", "answer"}
+        return await original_generate(**kwargs)
+
+    monkeypatch.setattr(agent.deps.router, "generate", without_planner)
+    response = await turn(agent, prefix + "Please cancel order ORD-1043.")
+    assert response["pending_action"]["args"]["order_id"] == "ORD-1043"
+    declined = await agent.run_turn(user_id="U1001", thread_id="t", resume={"approved": False})
+    assert not declined["abstained"] and "not made any change" in declined["answer"]
+    assert [tool["tool"] for tool in declined["tools"]] == ["cancel_order"]
+
+
 @pytest.mark.parametrize("message", [
     "Can I move my video appointment to another time?",
     "Please do not book slot S-001.",
