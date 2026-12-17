@@ -30,7 +30,7 @@ gaps. These findings are listed separately from the phase totals above.
 - Live demo (Vercel web, Render API) runs `main`. Since 2026-12-15 its database is **Neon PostgreSQL** (it no longer
   wipes on deploy). It also uses Upstash Redis (from 2026-12-15). It has no model server and no speech service, so voice there uses the browser. Checked
   2026-12-15: demo login, notice accept and one chat turn work, and the writes land in Neon.
-- Biggest unmeasured thing: Gemini, which the demo runs, has no eval, red-team or comparison run (needs a key).
+- Biggest unmeasured thing: Gemini, which the demo runs, has no eval, red-team or comparison run yet (key in `backend/.env` since 2026-12-17).
 - The 2026-12-13 CI run failed on `orjson` advisories PYSEC-2026-4403 through 4406. The 2026-12-14 API lock update
   replaces `orjson` with `meteorjson` through supported releases of LangSmith, LangGraph SDK and the Postgres checkpointer.
   The updated lock passes the local strict dependency scan.
@@ -127,7 +127,7 @@ gaps. These findings are listed separately from the phase totals above.
 | E2-5 | Ops reply and ticket status | E2 | BUILT | ops replies, member sees status and replies under the chat; honest demo wording; tests, browser. Web only: no WhatsApp or email notification |
 | E2-6 | Server voice wired or removed | E2 | BUILT | transcription wired through F-8; `/v1/media/synthesize` is kept (Phase B M-15) and has no screen |
 | E2-7 | Warm-up and loading state | E2 | BUILT | readiness ping with a waking notice; browser test with a delayed API |
-| E3-1 | Real-model eval baseline | E3 | BUILT | local Qwen3-8B-AWQ: golden 50 %, gate failed; held-out 50 %; two safety bugs found and fixed with tests. Gemini baseline BLOCKED: needs a key in `.env` |
+| E3-1 | Real-model eval baseline | E3 | BUILT | local Qwen3-8B-AWQ: golden 50 %, gate failed; held-out 50 %; two safety bugs found and fixed with tests. Gemini baseline BLOCKED: key added to `backend/.env` on 2026-12-17, run not done yet |
 | E3-2 | Stronger smart model | E3 | BLOCKED | raises spend on the owner's Gemini key: needs a yes, and a key to eval it |
 | E3-3 | Neural retrieval, larger KB, retrieval benchmark | E3 | BUILT | 20 docs, 81-question benchmark, recall@5 0.58 hashing / 0.94 bge-m3+reranker; tests, gates. Free demo stays on hashing (no model servers) |
 | E3-4 | Faithfulness judge | E3 | BUILT | `SAHAY_FAITHFULNESS_JUDGE`, off by default; tests; calibrated on 30 pairs with local Qwen3-8B: 30/30 wrong caught, 2/30 correct rejected. Effect on golden answers and on Gemini not measured |
@@ -148,7 +148,7 @@ gaps. These findings are listed separately from the phase totals above.
 |---|---|---|---|---|
 | F-1 | Photos to records | F1 | BUILT | rows edited then saved, medicine check runs; tests, browser. Accuracy on synthetic printed images with a local Qwen2.5-VL-7B (eval-strategy.md); Gemini accuracy not measured |
 | F-2 | MCP server for outside clients | F1 | BUILT | read-only, OAuth 2.1 + PKCE, scopes, revoke screen; tests, browser, MCP SDK client. Checked on the live demo with the SDK client. Not yet tried from Claude Desktop (needs the owner's machine) |
-| F-3 | Red-team report | F1 | BUILT | 40 attacks, red-team.md: rules only 40/40, local Qwen3-8B 35/40, misses listed; harness tests. Gemini not attacked (BLOCKED: needs a key) |
+| F-3 | Red-team report | F1 | BUILT | 40 attacks, red-team.md: rules only 40/40, local Qwen3-8B 35/40, misses listed; harness tests. Gemini not attacked yet (key in `backend/.env` since 2026-12-17) |
 | F-4 | Feedback to eval loop | F1 | BUILT | review queue, approve to `evals/feedback_cases.yaml` via `--pull`; tests, browser. No case from real feedback yet |
 | F-5 | Demo video and diagram | F1 | BLOCKED | README diagram and two-minute script written. A local captioned patient walkthrough was recorded on 2026-12-14. Full walkthrough still needs verified live photo extraction and outside-client capture. |
 | F-6 | Medicine reminders | F2 | BUILT | Health tab: times chosen by the person, confirm step, taken/skipped, refill date; consent checked; in export and erasure; tests and browser. In-app only, nothing is sent |
@@ -157,7 +157,7 @@ gaps. These findings are listed separately from the phase totals above.
 | F-9 | Installable app | F2 | BLOCKED | install and offline emergency numbers built, tested, checked live. Push for reminders needs VAPID keys, an API that does not sleep (the free one does) and a real device to confirm delivery |
 | F-10 | Shareable doctor brief | F2 | BUILT | expiring link (1 to 7 days), removable, every open audited, consent re-checked; PDF through the browser's print; tests and browser |
 | F-11 | Public metrics page | F3 | BUILT | `/metrics`, linked from the landing footer; a test ties each value to the document that records it; browser test |
-| F-12 | Model comparison | F3 | BLOCKED | rules and two local models compared in `docs/06-evals/model-comparison.md`; Gemini, which the demo runs, needs the owner's key |
+| F-12 | Model comparison | F3 | BLOCKED | rules and two local models compared in `docs/06-evals/model-comparison.md`; Gemini, which the demo runs, key in `backend/.env` since 2026-12-17, comparison not run yet |
 | F-13 | Outside testers | F3 | BLOCKED | needs the owner to find 10 to 20 people |
 | F-14 | FHIR and ABDM (optional) | F4 | BLOCKED | FHIR R4 export and reviewed import built, tested, used in a browser; export checked with fhir.resources (R4B). ABDM sandbox needs the owner's registration |
 
