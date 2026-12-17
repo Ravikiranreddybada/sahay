@@ -30,7 +30,7 @@ gaps. These findings are listed separately from the phase totals above.
 - Live demo (Vercel web, Render API) runs `main`. Since 2026-12-15 its database is **Neon PostgreSQL** (it no longer
   wipes on deploy). It also uses Upstash Redis (from 2026-12-15). It has no model server and no speech service, so voice there uses the browser. Checked
   2026-12-15: demo login, notice accept and one chat turn work, and the writes land in Neon.
-- On 2026-12-17 Gemini Flash-Lite passed 21/24 held-out cases in a paced run. The unpaced harnesses hit HTTP 429 and fell back to the offline engine.
+- On 2026-12-17, paced Gemini Flash-Lite runs passed 62/78 golden and 21/24 held-out cases. The full red-team run blocked 40/40.
 - The 2026-12-13 CI run failed on `orjson` advisories PYSEC-2026-4403 through 4406. The 2026-12-14 API lock update
   replaces `orjson` with `meteorjson` through supported releases of LangSmith, LangGraph SDK and the Postgres checkpointer.
   The updated lock passes the local strict dependency scan.
@@ -98,7 +98,7 @@ gaps. These findings are listed separately from the phase totals above.
 | M-9 | Document intake with confirmation | D1 | BUILT | encrypted PDF draft and explicit confirmation endpoints |
 | S-16 | Isolate untrusted content | D1 | BUILT | retrieved and OCR-derived context is delimited as untrusted data |
 | SDE-10 | Queue-based reminders | D1 | BUILT | existing durable local/Postgres outbox is reminder dispatch queue with dedupe and attempts |
-| P23-S8 | WhatsApp window and templates | D1 | BUILT | with live sending on and no template id, doses are skipped and left unclaimed so they send later (fixed 2026-12-05); without a provider token reminders are simulated |
+| P23-S8 | WhatsApp window and templates | D1 | BUILT | with live sending on and no template id, doses are skipped and left unclaimed so they send later (fixed 2026-12-05); without a provider token reminders are simulated. Confirmed vaccine reminder replies explain simulated or unavailable delivery |
 | W-1 | De-identified export | D1 | BUILT | local de-identified sink disabled by default; feedback triage utility |
 | SDE-2 | Java MCP server | D2 | SKIPPED | Java 21 and Maven are not installed locally, so the source is present but cannot be compiled here |
 | SDE-8 | Cost per conversation | D2 | BUILT | trace token/price/cache-hit cost endpoint |
@@ -127,7 +127,7 @@ gaps. These findings are listed separately from the phase totals above.
 | E2-5 | Ops reply and ticket status | E2 | BUILT | ops replies, member sees status and replies under the chat; honest demo wording; tests, browser. Web only: no WhatsApp or email notification |
 | E2-6 | Server voice wired or removed | E2 | BUILT | transcription wired through F-8; `/v1/media/synthesize` is kept (Phase B M-15) and has no screen |
 | E2-7 | Warm-up and loading state | E2 | BUILT | readiness ping with a waking notice; browser test with a delayed API |
-| E3-1 | Real-model eval baseline | E3 | BUILT | Qwen3-8B-AWQ: golden 50 %, gate failed; held-out 50 %. Gemini Flash-Lite, 2026-12-17: held-out 21/24 (87.5 %), gate passed. The unpaced golden harness returned 78/78 with one successful Gemini response and ten HTTP 429s before offline fallback. A provider-backed golden score is BLOCKED until the project has sufficient free-tier quota for the full run. |
+| E3-1 | Real-model eval baseline | E3 | BUILT | Qwen3-8B-AWQ: golden 50 %, gate failed; held-out 50 %. Gemini Flash-Lite, 2026-12-17: golden 62/78, held-out 21/24 (87.5 %, gate passed). Golden receipts, model coverage and misses are in [eval strategy](../06-evals/eval-strategy.md#gemini-flash-lite-baseline-2026-12-17). |
 | E3-2 | Stronger smart model | E3 | BLOCKED | raises spend on the owner's Gemini key: needs a yes, and a key to eval it |
 | E3-3 | Neural retrieval, larger KB, retrieval benchmark | E3 | BUILT | 20 docs, 81-question benchmark, recall@5 0.58 hashing / 0.94 bge-m3+reranker; tests, gates. Free demo stays on hashing (no model servers) |
 | E3-4 | Faithfulness judge | E3 | BUILT | `SAHAY_FAITHFULNESS_JUDGE`, off by default; tests; calibrated on 30 pairs with local Qwen3-8B: 30/30 wrong caught, 2/30 correct rejected. Effect on golden answers and on Gemini not measured |
@@ -137,7 +137,7 @@ gaps. These findings are listed separately from the phase totals above.
 | E4-2 | Measured cost per conversation | E4 | BUILT | about ₹0.65 per 4-turn conversation from 10 live Gemini turns at list price (cost-model.md). Small sample; the demo key rate-limits |
 | E4-3 | Web unit and browser tests in CI | E4 | BUILT | the web job runs both. The API lock upgrade removes the dependency that failed the December 13 scan. |
 | E4-4 | Nightly CI without a key | E4 | BUILT | scheduled runs warn and skip, a manual run without the key fails; no real-model run has happened (needs the key) |
-| E4-5 | Redis on the demo | E4 | BUILT | Upstash Redis live since 2026-12-15 with longer Render timeouts. The December 15 live run had 11 passed, 2 failed, 1 skipped after `bc42de8` normalized Neon order timestamps. The December 17 `demo-mode` run on `70158ca` had 13 passed, 0 failed, 1 skipped (live `OPS_KEY` was unavailable to the runner). Both original failures passed locally on SQLite without Redis and live. The simulator had used a status lookup and asked in prose, so no cancellation was pending. Explicit slot searches, bookings and cancellations now use the scoped tools directly. The local backend suite passed all 516 tests with disposable PostgreSQL and Redis. See [diagnosis](demo-readiness.md#consultation-and-whatsapp-follow-up-2026-12-17). |
+| E4-5 | Redis on the demo | E4 | BUILT | Upstash Redis live since 2026-12-15 with longer Render timeouts. The December 15 live run had 11 passed, 2 failed, 1 skipped after `bc42de8` normalized Neon order timestamps. The December 17 `demo-mode` run on `70158ca` had 13 passed, 0 failed, 1 skipped. The operations-reply case later passed separately with the live `OPS_KEY`. Both original failures passed locally on SQLite without Redis and live. The simulator had used a status lookup and asked in prose, so no cancellation was pending. Explicit slot searches, bookings and cancellations now use the scoped tools directly. The local backend suite passed all 516 tests with disposable PostgreSQL and Redis. See [diagnosis](demo-readiness.md#consultation-and-whatsapp-follow-up-2026-12-17). |
 | E4-6 | Error tracking and uptime | E4 | BLOCKED | needs a Sentry DSN and an uptime-monitor account |
 | E4-7 | CD and Terraform apply | E4 | BLOCKED | needs AWS spend approval and credentials |
 | E4-8 | WhatsApp real number and dedupe | E4 | BLOCKED | dedupe by message id exists and is tested; a real number needs a Meta developer app |
@@ -148,7 +148,7 @@ gaps. These findings are listed separately from the phase totals above.
 |---|---|---|---|---|
 | F-1 | Photos to records | F1 | BUILT | rows edited then saved, medicine check runs; tests, browser. Accuracy on synthetic printed images with a local Qwen2.5-VL-7B (eval-strategy.md); Gemini accuracy not measured |
 | F-2 | MCP server for outside clients | F1 | BUILT | read-only, OAuth 2.1 + PKCE, scopes, revoke screen; tests, browser, MCP SDK client. Checked on the live demo with the SDK client. Not yet tried from Claude Desktop (needs the owner's machine) |
-| F-3 | Red-team report | F1 | BUILT | [Red-team report](../06-evals/red-team.md): rules only 40/40 and local Qwen3-8B 35/40. The unpaced Gemini attempt returned 40/40 after falling back offline. A paced Gemini run reached 23/40 before the daily 500-request free-tier cap. The complete Gemini score is BLOCKED on available quota. The run found a new-booking prompt for a rescheduling question; explicit slot selection is now required. |
+| F-3 | Red-team report | F1 | BUILT | [Red-team report](../06-evals/red-team.md): rules only 40/40 and local Qwen3-8B 35/40. Gemini Flash-Lite completed 40/40 with zero misses and zero turn errors after the quota reset. The rescheduling question produced no new-booking prompt in the complete run. |
 | F-4 | Feedback to eval loop | F1 | BUILT | review queue, approve to `evals/feedback_cases.yaml` via `--pull`; tests, browser. No case from real feedback yet |
 | F-5 | Demo video and diagram | F1 | BLOCKED | README diagram and two-minute script written. A local captioned patient walkthrough was recorded on 2026-12-14. Full walkthrough still needs verified live photo extraction and outside-client capture. |
 | F-6 | Medicine reminders | F2 | BUILT | Health tab: times chosen by the person, confirm step, taken/skipped, refill date; consent checked; in export and erasure; tests and browser. In-app only, nothing is sent |

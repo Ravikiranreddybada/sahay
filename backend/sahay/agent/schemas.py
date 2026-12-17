@@ -45,7 +45,7 @@ class IntentResult(BaseModel):
     confidence: float = Field(ge=0, le=1)
     entities: Entities = Field(default_factory=Entities)
     needs_retrieval: bool = True
-    needs_live_data: bool = Field(True, description="True if the answer depends on this user's own records, current appointment availability or an action; False for how-it-works / policy questions.")
+    needs_live_data: bool = Field(True, description="True if the answer depends on personal records, current appointment availability, the current cashless hospital network, or an action. False for general policy questions.")
     search_query: str = Field(min_length=1, max_length=400)
 
 
@@ -59,3 +59,8 @@ class AnswerOut(BaseModel):
     @classmethod
     def _bare_refs(cls, refs: list[str]) -> list[str]:
         return [match[1] if (match := CITE.fullmatch(ref.strip())) else ref for ref in refs]
+
+
+class SmallTalkOut(BaseModel):
+    answer: str = Field(min_length=1, max_length=750)
+    abstained: bool = Field(description="True when declining an out-of-scope or unsupported request. False for greetings or answers about Sahay.")

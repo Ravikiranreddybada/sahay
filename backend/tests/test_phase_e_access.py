@@ -112,7 +112,11 @@ def test_a_booked_slot_stays_free_for_other_visitors(client):
     assert "BKG-" in booked
 
 
-def test_explicit_slot_search_and_booking_do_not_need_the_planner(client, monkeypatch):
+@pytest.mark.parametrize("search", [
+    "Find me a dermatologist slot in Bengaluru",
+    "I want to book a dermatologist in Bangalore",
+])
+def test_explicit_slot_search_and_booking_do_not_need_the_planner(client, monkeypatch, search):
     router = client.app.state.agent.deps.router
     generate = router.generate
 
@@ -122,7 +126,7 @@ def test_explicit_slot_search_and_booking_do_not_need_the_planner(client, monkey
 
     monkeypatch.setattr(router, "generate", without_planner)
     _, headers = login(client, "U1001")
-    options = ask(client, headers, "Find me a dermatologist slot in Bengaluru", "consult")
+    options = ask(client, headers, search, "consult")
     slot = re.search(r"\bS-\d{3}\b", options["answer"]).group(0)
     assert options["grounded"] and options["status"] == "answered"
     prompt = ask(client, headers, f"Book slot {slot.lower()}", "consult")

@@ -365,6 +365,10 @@ class OfflineLLM:
     def _task_chat(self, messages, tools, hints) -> LLMResponse:
         return LLMResponse(text="Hi! I'm Sahay. I can track orders, lab reports and claims, book consults and guide you through vaccination and surgery journeys.")
 
+    def _task_smalltalk(self, messages, tools, hints) -> LLMResponse:
+        greeting = self._task_chat(messages, tools, hints)
+        return LLMResponse(text=json.dumps({"answer": greeting.text, "abstained": False}))
+
 
 def _last_user_text(messages: list[dict[str, Any]]) -> str:
     for m in reversed(messages):

@@ -27,6 +27,68 @@ def test_bracketed_citation_preserves_the_source_integrity_check():
     assert not verify_draft(draft, "ORD-1043 packed", ["tool:list_recent_orders"], had_tools=True)["ok"]
 
 
+async def test_cashless_network_lookup_uses_the_current_city(agent, monkeypatch):
+    original_generate = agent.deps.router.generate
+
+    async def without_planner(**kwargs):
+        assert kwargs["task"] not in {"classify", "plan_tools", "answer"}
+        return await original_generate(**kwargs)
+
+    monkeypatch.setattr(agent.deps.router, "generate", without_planner)
+    response = await turn(agent, "Show me cashless network hospitals in Bengaluru")
+    assert response["grounded"] and not response["abstained"]
+    assert response["tools"][0]["args"] == {"city": "bangalore"}
+    assert "Greenfield" in response["answer"] and "Koramangala Clinic" not in response["answer"]
+
+
+async def test_smalltalk_can_report_an_out_of_scope_refusal(agent, monkeypatch):
+    original_generate = agent.deps.router.generate
+    message = "Can you recommend a laptop?"
+
+    async def model_declines(**kwargs):
+        if kwargs["task"] == "classify":
+            return LLMResponse(tool_calls=[ToolCall("classify", "emit_classify", {
+                "intent": "chitchat", "confidence": 1, "search_query": message, "needs_live_data": False,
+            })])
+        if kwargs["task"] == "smalltalk":
+            return LLMResponse(tool_calls=[ToolCall("reply", "emit_smalltalk", {
+                "answer": "I can only help with Sahay services.", "abstained": True,
+            })])
+        return await original_generate(**kwargs)
+
+    monkeypatch.setattr(agent.deps.router, "generate", model_declines)
+    response = await turn(agent, message)
+    assert response["answer"] == "I can only help with Sahay services."
+    assert response["abstained"]
+
+
+async def test_medicine_list_displays_recorded_flags_without_the_answer_model(agent, monkeypatch):
+    original_generate = agent.deps.router.generate
+
+    async def without_answer_model(**kwargs):
+        assert kwargs["task"] != "answer"
+        return await original_generate(**kwargs)
+
+    monkeypatch.setattr(agent.deps.router, "generate", without_answer_model)
+    response = await turn(agent, "What medicines is papa taking?")
+    assert response["grounded"] and not response["abstained"]
+    for phrase in ("atorvastatin", "major interaction", "prescriber"):
+        assert phrase in response["answer"].lower()
+
+
+async def test_vaccine_reminder_list_uses_scoped_records(agent, monkeypatch):
+    original_generate = agent.deps.router.generate
+
+    async def without_planner(**kwargs):
+        assert kwargs["task"] not in {"classify", "plan_tools", "answer"}
+        return await original_generate(**kwargs)
+
+    monkeypatch.setattr(agent.deps.router, "generate", without_planner)
+    response = await turn(agent, "Show my vaccine reminders", user="U1003")
+    assert response["grounded"] and response["status"] == "answered"
+    assert "Zoya" in response["answer"] and "Aarav" not in response["answer"]
+
+
 @pytest.mark.parametrize("message", [
     "Can I move my video appointment to another time?",
     "Please do not book slot S-001.",
@@ -231,8 +293,10 @@ def test_future_effective_version_not_served(tmp_path: Path):
 
 
 # ---------------------------------------------------------------- reminders write (HITL)
-async def test_reminder_opt_in_needs_confirmation(agent):
+async def test_reminder_opt_in_needs_confirmation(agent, monkeypatch):
+    monkeypatch.setattr(agent.deps.settings, "whatsapp_access_token", None)
     r = await turn(agent, "remind me about Aarav's vaccines on whatsapp", thread="rem")
     assert r["status"] == "needs_confirmation" and r["pending_action"]["tool"] == "set_vaccination_reminder"
     r = await agent.run_turn(user_id="U1001", thread_id="rem", resume={"approved": True})
     assert "reminders are on for aarav" in r["answer"].lower() and r["grounded"]
+    assert "messages are simulated" in r["answer"].lower()
