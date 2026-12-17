@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Clover, { Arrow, Person } from "@/components/landing/Clover";
 import { choosePersona, getAccount, logIn, signUp } from "@/lib/account";
+import { finishGoogle, googleEnabled, isGoogleReturn, startGoogle } from "@/lib/neonAuth";
 import { PERSONAS } from "@/lib/personas";
 import s from "./auth.module.css";
 
@@ -31,7 +32,21 @@ export default function AuthForm({ mode }: { mode: Mode }) {
     const a = getAccount();
     if (a) setSignedIn(a.name);
     setReady(true);
+    if (!isGoogleReturn()) return;
+    setBusy(true);
+    finishGoogle().then(() => window.location.assign("/app")).catch(failed);
   }, []);
+
+  function failed(err: unknown) {
+    setError(err instanceof Error ? err.message : String(err));
+    setBusy(false);
+  }
+
+  function google() {
+    setError(null);
+    setBusy(true);
+    startGoogle().catch(failed);
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -139,6 +154,11 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                   {busy ? (mode === "login" ? "Logging in…" : "Creating account…") : mode === "login" ? "Log in" : "Create account"}
                   <Arrow className={s.icon} />
                 </button>
+                {googleEnabled && (
+                  <button type="button" className={`${s.pill} ${s.submit} ${s.google}`} disabled={!ready || busy} onClick={google}>
+                    Continue with Google
+                  </button>
+                )}
                 <p className={s.switch}>
                   {mode === "login"
                     ? <>New to Sahay? <a href="/signup">Create an account</a></>

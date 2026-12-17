@@ -518,6 +518,21 @@
         "title": "Medicine",
         "type": "object"
       },
+      "NeonIn": {
+        "properties": {
+          "token": {
+            "maxLength": 4096,
+            "minLength": 20,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "NeonIn",
+        "type": "object"
+      },
       "NoteIn": {
         "properties": {
           "text": {
@@ -1044,6 +1059,46 @@
           }
         },
         "summary": "Logout"
+      }
+    },
+    "/v1/auth/neon": {
+      "post": {
+        "operationId": "neon_signin_v1_auth_neon_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NeonIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Neon Signin V1 Auth Neon Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Neon Signin"
       }
     },
     "/v1/briefs/open": {

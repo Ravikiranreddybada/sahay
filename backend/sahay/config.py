@@ -159,6 +159,8 @@ class Settings(BaseSettings):
     # Production identities are issued and verified by an OIDC provider.  The API accepts
     # only access tokens for this issuer/audience; it never exchanges a browser identity
     # for an application-signed token.
+    # "Continue with Google" for demo email accounts through Neon Auth (needs dev_login): the branch's Auth URL.
+    neon_auth_url: str | None = None
     oidc_issuer: str | None = None
     oidc_audience: str | None = None
     oidc_role_claim: str = "roles"

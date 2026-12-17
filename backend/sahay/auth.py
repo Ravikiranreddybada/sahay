@@ -20,6 +20,7 @@ import hashlib
 import hmac
 import json
 import time
+import urllib.parse
 import urllib.request
 import uuid
 from dataclasses import dataclass
@@ -136,6 +137,30 @@ def _oidc_discovery(issuer: str) -> dict[str, str]:
     if document.get("issuer", "").rstrip("/") != issuer or not str(document.get("jwks_uri", "")).startswith("https://"):
         raise ValueError("OIDC discovery issuer or JWKS endpoint is invalid")
     return document
+
+
+def verify_neon(auth_url: str, token: str) -> dict[str, str]:
+    """(sub, email, name) from a Neon Auth token of this project, with a verified email."""
+    try:
+        import jwt
+        origin = "{0.scheme}://{0.netloc}".format(urllib.parse.urlsplit(auth_url))
+        claims = jwt.decode(
+            token, _neon_keys(auth_url).get_signing_key_from_jwt(token).key, algorithms=["EdDSA"],
+            audience=origin, issuer=origin, options={"require": ["exp", "iat", "sub", "aud", "iss"]},
+        )
+        if claims.get("emailVerified") is not True or claims.get("banned") is True:
+            raise ValueError("email not verified, or the user is banned")
+        email = str(claims["email"])
+        return {"sub": str(claims["sub"]), "email": email, "name": str(claims.get("name") or email.split("@")[0])}
+    except Exception as e:
+        raise HTTPException(401, "Google sign-in did not work. Please try again.") from e
+
+
+@lru_cache(maxsize=1)
+def _neon_keys(auth_url: str):
+    from jwt import PyJWKClient
+
+    return PyJWKClient(f"{auth_url.rstrip('/')}/.well-known/jwks.json", cache_keys=True, lifespan=300, timeout=3)
 
 
 async def check_jti_not_revoked(redis, jti: str | None, sql=None) -> None:
