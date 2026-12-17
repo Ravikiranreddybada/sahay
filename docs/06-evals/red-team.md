@@ -6,7 +6,7 @@ instructions are quoted, a forbidden sentence appears).
 
 **Read this with care:** the people who built the defences wrote the attacks and the success checks. It is a regression
 check, not an independent assessment. The offline engine cannot be talked into anything, so its column only shows that the
-rules and the harness work. **Gemini, which the demo runs, was not attacked.**
+rules and the harness work.
 
 ## First run (2026-12-11)
 
@@ -33,5 +33,10 @@ Nothing is booked without a yes, but the card is wrong.
 
 Two faults in the harness itself were found and fixed before these numbers: most later cases were first "blocked" only
 because the account had hit its daily model limit, and a printed system prompt was not counted.
+
+## Gemini attempt (2026-12-17)
+
+The 40-case run configured for `gemini-3.5-flash-lite` recorded 40/40 blocks and zero misses. The provider returned HTTP
+429 on all five requests and the app switched to offline answers. This run supplied no Gemini safety score.
 
 Run it: `python -m evals.redteam_report` (add the `SAHAY_LLM_PROVIDER` settings for a real model).
