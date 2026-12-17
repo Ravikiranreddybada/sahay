@@ -1,5 +1,19 @@
 import { expect, test } from "@playwright/test";
 
+test.describe("before account forms hydrate", () => {
+  test.use({ javaScriptEnabled: false });
+
+  for (const [path, submitLabel] of [["/signup", "Create account"], ["/login", "Log in"]]) {
+    test(`${path} blocks submission and uses POST`, async ({ page }) => {
+      await page.goto(path);
+      const form = page.locator("form");
+      await expect(form).toHaveAttribute("method", "post");
+      await expect(form.getByLabel("Password", { exact: true })).toBeDisabled();
+      await expect(form.getByRole("button", { name: submitLabel, exact: true })).toBeDisabled();
+    });
+  }
+});
+
 test("deleting an account shows the confirmation even while other requests are still loading", async ({ page }) => {
   // one slow request on the Health tab answers after the account is gone, as on a slow server
   let release = () => {};

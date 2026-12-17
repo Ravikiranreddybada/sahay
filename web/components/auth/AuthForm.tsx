@@ -20,6 +20,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
   const [city, setCity] = useState("");
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState<string | null>(null);
@@ -29,6 +30,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
     if (q.get("expired")) setNotice("Your session ended. Please log in again.");
     const a = getAccount();
     if (a) setSignedIn(a.name);
+    setReady(true);
   }, []);
 
   async function submit(e: React.FormEvent) {
@@ -93,16 +95,16 @@ export default function AuthForm({ mode }: { mode: Mode }) {
             )}
 
             {demoAuth ? (
-              <form className={s.form} onSubmit={submit}>
+              <form className={s.form} method="post" onSubmit={submit}>
                 {mode === "signup" && (
                   <label className={s.field}>
                     <span>Your name</span>
-                    <input name="name" autoComplete="name" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+                    <input name="name" autoComplete="name" required disabled={!ready} maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
                   </label>
                 )}
                 <label className={s.field}>
                   <span>Email</span>
-                  <input name="email" type="email" autoComplete="email" required maxLength={200} value={email} onChange={(e) => setEmail(e.target.value)} />
+                  <input name="email" type="email" autoComplete="email" required disabled={!ready} maxLength={200} value={email} onChange={(e) => setEmail(e.target.value)} />
                 </label>
                 <div className={s.field}>
                   <label htmlFor={`${mode}-password`}>Password</label>
@@ -113,13 +115,14 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                       type={show ? "text" : "password"}
                       autoComplete={mode === "signup" ? "new-password" : "current-password"}
                       required
+                      disabled={!ready}
                       minLength={mode === "signup" ? 8 : 1}
                       maxLength={200}
                       aria-describedby={mode === "signup" ? "password-hint" : undefined}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                     />
-                    <button type="button" className={s.showBtn} onClick={() => setShow((v) => !v)} aria-pressed={show} aria-controls={`${mode}-password`}>
+                    <button type="button" className={s.showBtn} disabled={!ready} onClick={() => setShow((v) => !v)} aria-pressed={show} aria-controls={`${mode}-password`}>
                       {show ? "Hide" : "Show"}
                     </button>
                   </span>
@@ -128,11 +131,11 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                 {mode === "signup" && (
                   <label className={s.field}>
                     <span>City <em>(optional)</em></span>
-                    <input name="city" autoComplete="address-level2" maxLength={80} value={city} onChange={(e) => setCity(e.target.value)} />
+                    <input name="city" autoComplete="address-level2" disabled={!ready} maxLength={80} value={city} onChange={(e) => setCity(e.target.value)} />
                   </label>
                 )}
                 {error && <p className={s.error} role="alert">{error}</p>}
-                <button type="submit" className={`${s.pill} ${s.pillOlive} ${s.submit}`} disabled={busy}>
+                <button type="submit" className={`${s.pill} ${s.pillOlive} ${s.submit}`} disabled={!ready || busy}>
                   {busy ? (mode === "login" ? "Logging in…" : "Creating account…") : mode === "login" ? "Log in" : "Create account"}
                   <Arrow className={s.icon} />
                 </button>
