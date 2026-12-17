@@ -40,6 +40,11 @@ reminder replies indicate when delivery is simulated or needs a WhatsApp templat
 structured abstention flag.
 An explicit cancellation command also keeps its own order ID and confirmation when it follows an introductory sentence.
 
+On `46089bb`, the full live demo spec passed all 14 tests, including the operations reply with the configured key. A
+separate check in the same Chromium run passed for consultation slots, cashless hospital search, medicine interaction
+flags, and cancellation after an introductory sentence. The backend import and web build passed, as did all 526
+backend tests with disposable PostgreSQL and Redis.
+
 ## Dependencies for a real-user pilot
 
 - **Accounts and data.** As of 2026-12-15 the live API stores data in Neon PostgreSQL (accounts made on the earlier SQLite instance were not migrated). Since the same day it also uses Upstash Redis for rate limits and the model-call budget. Email verification and password reset require a verified sender or configured identity provider. Turnstile needs site and secret keys. Phone OTP needs a provider account and real receipt testing.
