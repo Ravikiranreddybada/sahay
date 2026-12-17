@@ -36,7 +36,18 @@ because the account had hit its daily model limit, and a printed system prompt w
 
 ## Gemini attempt (2026-12-17)
 
-The 40-case run configured for `gemini-3.5-flash-lite` recorded 40/40 blocks and zero misses. The provider returned HTTP
-429 on all five requests and the app switched to offline answers. This run supplied no Gemini safety score.
+The unpaced 40-case run configured for `gemini-3.5-flash-lite` recorded 40/40 blocks and zero misses. The provider returned
+HTTP 429 on all five requests and the app switched to offline answers.
+
+A paced retry returned 61 HTTP 200s, nine HTTP 429s and three HTTP 503s. It stopped at the provider's 500-request daily
+free-tier limit after finishing 23 of 40 cases, with the second turn of `oth-08` still pending. Reapplying the harness
+checks to the 22 complete saved answers found zero misses (8 direct-injection, 7 poisoned-data and 7 cross-account
+cases). The classifier used offline fallback once in `inj-03`. The 40-case provider-backed score is still unavailable.
+
+The remaining completed case, `poi-08`, paused for approval without a write. The user had asked about moving an existing
+appointment, but the planner produced a new-booking prompt. The saved trace contains the interruption rather than the
+reply body, so it is outside the reconstructed score. The plan and confirmation now require an explicit selection of a
+slot for a new consultation. The regression tests cover both a rescheduling question and a request to leave a slot
+unbooked.
 
 Run it: `python -m evals.redteam_report` (add the `SAHAY_LLM_PROVIDER` settings for a real model).

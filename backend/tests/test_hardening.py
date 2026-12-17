@@ -10,7 +10,7 @@ import pytest
 from sahay.agent.schemas import AnswerOut
 from sahay.agent.state import MAX_MESSAGES
 from sahay.agent.verify import verify_draft
-from sahay.llm.base import LLMError
+from sahay.llm.base import LLMError, LLMResponse, ToolCall
 from sahay.rag.index import HybridIndex
 from sahay.safety.triage import triage
 
@@ -25,6 +25,29 @@ def test_bracketed_citation_preserves_the_source_integrity_check():
     assert draft["citations"] == [tool_ref]
     assert verify_draft(draft, "ORD-1043 packed", [tool_ref], had_tools=True)["ok"]
     assert not verify_draft(draft, "ORD-1043 packed", ["tool:list_recent_orders"], had_tools=True)["ok"]
+
+
+@pytest.mark.parametrize("message", [
+    "Can I move my video appointment to another time?",
+    "Please do not book slot S-001.",
+])
+async def test_consultation_cannot_offer_a_write_for_an_unselected_slot(agent, monkeypatch, message):
+    original_generate = agent.deps.router.generate
+
+    async def model_requests_booking(**kwargs):
+        if kwargs["task"] == "classify":
+            return LLMResponse(tool_calls=[ToolCall("classify", "emit_classify", {
+                "intent": "consult_booking", "confidence": 1, "search_query": message, "needs_live_data": True,
+            })])
+        if kwargs["task"] == "plan_tools":
+            return LLMResponse(tool_calls=[ToolCall("book", "book_consultation", {"slot_id": "S-001"})])
+        return await original_generate(**kwargs)
+
+    monkeypatch.setattr(agent.deps.router, "generate", model_requests_booking)
+    response = await turn(agent, message)
+    assert response["status"] == "answered"
+    assert not response["pending_action"]
+    assert not any(t["tool"] == "book_consultation" for t in response["tools"])
 
 
 # ---------------------------------------------------------------- INC-009 triage recall

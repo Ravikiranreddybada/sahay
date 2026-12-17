@@ -64,7 +64,12 @@ LATEST_ORDER = re.compile(
     re.I,
 )
 CONSULT_SEARCH = re.compile(r"(?:please )?(?:find|show)(?: me)? (?:an? )?([a-z ]+) slots? in [a-z]+[?.! ]*", re.I)
-BOOK_SLOT = re.compile(r"(?:please )?book (?:slot )?S-?(\d{3})[.! ]*", re.I)
+BOOK_SLOT = re.compile(
+    r"(?:please |(?:i(?:'d| would) like to|i want to|can you|could you) )?"
+    r"(?:book|reserve|schedule) (?:me )?(?:(?:an? )?(?:consultation|appointment)(?: for)? )?"
+    r"(?:slot )?S-?(\d{1,5})(?: for me)?[?.! ]*",
+    re.I,
+)
 CANCEL_ORDER = re.compile(r"(?:please )?cancel (?:(?:my )?order )?ORD-?\d{4,8}[.! ]*", re.I)
 FAST_ANSWER_INTENTS = {"order_status", "lab_booking", "claim_status", "vaccination_journey"}
 log = logging.getLogger("sahay.agent")
@@ -113,6 +118,12 @@ def direct_request(query: str, entities: dict[str, str]) -> tuple[str, str, dict
     if entities.get("order_id") and CANCEL_ORDER.fullmatch(query):
         return "refund_cancel", "cancel_order", {"order_id": entities["order_id"], "reason": "customer_request"}
     return None
+
+
+def selected_consultation_slot(query: str, slot_id: object) -> bool:
+    """A new booking needs a single slot explicitly chosen in this turn."""
+    choice = BOOK_SLOT.fullmatch(query.strip())
+    return bool(choice and isinstance(slot_id, str) and f"S-{choice[1]}" == slot_id.upper())
 
 
 def fast_path(intent: str, e: dict[str, str], query: str = "") -> list[tuple[str, dict[str, Any]]]:
@@ -424,6 +435,8 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
                 if subject.get("member", "self") != "self" or subject.get("child_name"):
                     return {"draft": {"answer": "This booking flow supports the signed-in patient. The patient can book from their own account.",
                                       "citations": [], "abstained": True}, "route": "finalize"}
+                if not selected_consultation_slot(query, args.get("slot_id")):
+                    return {"route": "retrieve"}
                 preview = await _exec(state, "get_consultation_preview", {"slot_id": args.get("slot_id", "")})
                 if not (slot := preview.get("result")):
                     return {"draft": {"answer": "I couldn't load that consultation slot. Please choose an available slot and try again.",
@@ -442,8 +455,10 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         pa = state["pending_action"] or {}
         decision = interrupt({"type": "confirm", "tool": pa.get("tool"), "args": pa.get("args"),
                               "summary": pa.get("summary") or describe_action(pa)})
-        if pa.get("tool") == "book_consultation" and not pa.get("summary"):
-            return {"pending_action": None, "draft": {"answer": "Please select the slot again to review the booking details.",
+        if pa.get("tool") == "book_consultation" and (
+            not pa.get("summary") or not selected_consultation_slot(state["query"], (pa.get("args") or {}).get("slot_id"))
+        ):
+            return {"pending_action": None, "draft": {"answer": "To review a new booking, reply with “Book slot” followed by the slot ID.",
                                                        "citations": [], "abstained": True}, "route": "finalize"}
         approved = bool(decision.get("approved")) if isinstance(decision, dict) else bool(decision)
         results = list(state.get("tool_results", []))

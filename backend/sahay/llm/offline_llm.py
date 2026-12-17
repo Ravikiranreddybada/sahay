@@ -405,7 +405,7 @@ def render_tool_result(tr: dict[str, Any]) -> str:
         return "Matching tests: " + "; ".join(f"{t['name']} ₹{t['price']} ({'fasting' if t['fasting'] else 'no fasting'})" for t in tests) + "." if tests else "No matching lab tests found."
     if name == "search_doctor_slots":
         s = r.get("slots", [])[:3]
-        return "Available slots: " + "; ".join(f"{x['slot_id']} {x['doctor']} {x['time']} ₹{x['fee']}" for x in s) + ". Reply with a slot id to book." if s else "No slots available right now."
+        return "Available slots: " + "; ".join(f"{x['slot_id']} {x['doctor']} {x['time']} ₹{x['fee']}" for x in s) + ". To book, reply with “Book slot” followed by the slot ID." if s else "No slots available right now."
     if name == "book_consultation":
         return f"Booked: {r['doctor']} at {r['time']}, booking {r['booking_id']}."
     if name == "get_claim_status":
