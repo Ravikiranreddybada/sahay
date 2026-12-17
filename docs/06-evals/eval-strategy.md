@@ -106,8 +106,8 @@ The primary metrics fell below the golden gate tolerances. The companion counter
 variants had saved results when Gemini reached its daily free-tier limit again. In the completed cancellation group, all
 11 variants asked for confirmation, but extra context changed the tool list or abstention on the decline receipt. The
 follow-up finds the explicit order ID in the cancellation command even after an introductory sentence. The outcome uses
-the same confirmation and receipt. The follow-up offline counterfactual run completed all 141 variants with
-`counterfactual_consistency=1.0`.
+the same confirmation and receipt. The follow-up offline run passed all 78 golden cases and the gate. It completed
+all 141 counterfactual variants with `counterfactual_consistency=1.0`.
 
 The golden run surfaced false slot unavailability (`book-consult-search`), a missed cashless-network lookup
 (`network-hospitals`), refusal state lost on a small-talk route (`oos-capital`, `oos-crypto`), a vaccine reminder
