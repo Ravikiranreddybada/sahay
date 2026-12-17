@@ -8,6 +8,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from .verify import CITE
+
 Intent = Literal[
     "order_status", "refund_cancel", "lab_booking", "consult_booking", "claim_status",
     "vaccination_journey", "surgery_journey", "health_records", "policy_faq", "medical_advice", "human_agent", "chitchat",
@@ -43,7 +45,7 @@ class IntentResult(BaseModel):
     confidence: float = Field(ge=0, le=1)
     entities: Entities = Field(default_factory=Entities)
     needs_retrieval: bool = True
-    needs_live_data: bool = Field(True, description="True if the answer depends on this user's own records (order, claim, report, journey) or an action; False for how-it-works / policy questions.")
+    needs_live_data: bool = Field(True, description="True if the answer depends on this user's own records, current appointment availability or an action; False for how-it-works / policy questions.")
     search_query: str = Field(min_length=1, max_length=400)
 
 
@@ -52,3 +54,8 @@ class AnswerOut(BaseModel):
     citations: list[str] = Field(default_factory=list, max_length=12)
     abstained: bool = False
     follow_up: str | None = None
+
+    @field_validator("citations")
+    @classmethod
+    def _bare_refs(cls, refs: list[str]) -> list[str]:
+        return [match[1] if (match := CITE.fullmatch(ref.strip())) else ref for ref in refs]

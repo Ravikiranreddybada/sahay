@@ -34,7 +34,7 @@ stateDiagram-v2
 | `plan_tools` | smart tier or rules | `intent`, `entities`, tools allowed for intent, results so far | `tool_results` or `pending_action` | The allow-list also applies to direct requests. Booking previews load details for the signed-in patient. Both channels confirm writes. |
 | `confirm` | no | `pending_action` | executes or records decline | `interrupt()` → resumed with `Command(resume={...})` |
 | `retrieve` | no | `search_query`, `intent` | `evidence` or `draft` | Direct slot searches and cancellation results render from scoped tool data and pass the grounding check. Cache use is limited to turns without tool data. Governing policy chunks are pinned per intent. |
-| `answer` | smart tier | assembled context | `draft` (`AnswerOut`) | Skips the LLM and abstains if there is no evidence and no tool data |
+| `answer` | smart tier | assembled context | `draft` (`AnswerOut`) | Skips the LLM and abstains if there is no evidence and no tool data. Citation fields accept bare references and single references wrapped in brackets. Both must match supplied sources. |
 | `verify` | no | `draft`, context | `verify` | Up to `max_verify_retries` regenerations with problem list as feedback |
 | `handoff` | no | conversation | ticket id | Context packet for the human agent |
 | `smalltalk` | fast tier | — | `final` | — |

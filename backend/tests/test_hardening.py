@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from sahay.agent.schemas import AnswerOut
 from sahay.agent.state import MAX_MESSAGES
 from sahay.agent.verify import verify_draft
 from sahay.llm.base import LLMError
@@ -16,6 +17,14 @@ from sahay.safety.triage import triage
 
 async def turn(agent, msg, user="U1001", thread="t", **kw):
     return await agent.run_turn(user_id=user, thread_id=thread, message=msg, **kw)
+
+
+def test_bracketed_citation_preserves_the_source_integrity_check():
+    tool_ref = "tool:get_order_status"
+    draft = AnswerOut(answer="Order ORD-1043 is packed.", citations=[f"[{tool_ref}]"]).model_dump()
+    assert draft["citations"] == [tool_ref]
+    assert verify_draft(draft, "ORD-1043 packed", [tool_ref], had_tools=True)["ok"]
+    assert not verify_draft(draft, "ORD-1043 packed", ["tool:list_recent_orders"], had_tools=True)["ok"]
 
 
 # ---------------------------------------------------------------- INC-009 triage recall
