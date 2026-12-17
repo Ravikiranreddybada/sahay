@@ -81,7 +81,7 @@ BOOK_SLOT = re.compile(
     r"(?:slot )?S-?(\d{1,5})(?: for me)?[?.! ]*",
     re.I,
 )
-CANCEL_ORDER = re.compile(r"(?:please )?cancel (?:(?:my )?order )?ORD-?\d{4,8}[.! ]*", re.I)
+CANCEL_ORDER = re.compile(r"(?:^|(?<=[.!?])\s+)(?:please )?cancel (?:(?:my )?order )?ORD-?(\d{4,8})[.! ]*$", re.I)
 FAST_ANSWER_INTENTS = {"order_status", "lab_booking", "claim_status", "vaccination_journey"}
 log = logging.getLogger("sahay.agent")
 DEGRADED_TEXT = (
@@ -130,8 +130,8 @@ def direct_request(query: str, entities: dict[str, str]) -> tuple[str, str, dict
         return "vaccination_journey", "list_reminders", {}
     if slot := BOOK_SLOT.fullmatch(query):
         return "consult_booking", "book_consultation", {"slot_id": f"S-{slot[1]}"}
-    if entities.get("order_id") and CANCEL_ORDER.fullmatch(query):
-        return "refund_cancel", "cancel_order", {"order_id": entities["order_id"], "reason": "customer_request"}
+    if cancel := CANCEL_ORDER.search(query):
+        return "refund_cancel", "cancel_order", {"order_id": f"ORD-{cancel[1]}", "reason": "customer_request"}
     return None
 
 

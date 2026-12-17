@@ -38,6 +38,7 @@ hospital searches by city, and vaccine reminder lists. These requests use the co
 Medication lists and visit briefs keep the drug-database flags and questions from their records. Confirmed vaccine
 reminder replies indicate when delivery is simulated or needs a WhatsApp template. Small-talk refusals carry the
 structured abstention flag.
+An explicit cancellation command also keeps its own order ID and confirmation when it follows an introductory sentence.
 
 ## Dependencies for a real-user pilot
 
