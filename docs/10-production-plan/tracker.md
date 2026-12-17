@@ -14,9 +14,9 @@ browser if a user can see it. `BLOCKED` names the key, account or person needed.
 | D Features | 0 | 8 | 0 | 0 |
 | Already built | 0 | 78 | 0 | 0 |
 | No build work | 0 | 0 | 0 | 8 |
-| E Next level | 0 | 25 | 9 | 0 |
+| E Next level | 0 | 26 | 8 | 0 |
 | F Standout | 0 | 10 | 4 | 0 |
-| **Total work items** | **0** | **165** | **13** | **8** |
+| **Total work items** | **0** | **166** | **12** | **8** |
 
 Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 
@@ -120,7 +120,7 @@ gaps. These findings are listed separately from the phase totals above.
 | E1-6 | Cost-abuse limits | E1 | BLOCKED | daily call cap and per-visitor quota BUILT (tests). Bot check on sign-up needs Cloudflare Turnstile site and secret keys |
 | E1-7 | Retention and disclaimer gate on the demo | E1 | BUILT | `render.yaml` flags; maintenance loop; gate used in browser |
 | E1-8 | `demo` mode | E1 | BUILT | no API docs or fake OTP; strong secrets required; tests, browser |
-| E2-1 | Onboarding with sample records and family | E2 | BUILT | email demo account: sample records, add parent or child; tests, browser. Child doses are a sample schedule |
+| E2-1 | Onboarding with sample records and family | E2 | BUILT | Email demo account: sample records, add parent or child; tests, browser. Child doses are a sample schedule. The demo signup and login forms use POST and wait for hydration before allowing input or submission. Both forms passed Chromium checks with JavaScript disabled locally and on the live site. |
 | E2-2 | Photo upload with OCR | E2 | BUILT | done as F-1 |
 | E2-3 | Family consent screens | E2 | BUILT | view, withdraw, request with code, receipts; tests, browser (`demo-mode`, `consent-dev`). The public demo cannot send a code, so it offers view and withdraw only |
 | E2-4 | WhatsApp linking screen | E2 | BUILT | link, list, unlink; demo uses a spare simulator number; tests, browser |
@@ -137,7 +137,7 @@ gaps. These findings are listed separately from the phase totals above.
 | E4-2 | Measured cost per conversation | E4 | BUILT | about ₹0.65 per 4-turn conversation from 10 live Gemini turns at list price (cost-model.md). Small sample; the demo key rate-limits |
 | E4-3 | Web unit and browser tests in CI | E4 | BUILT | the web job runs both. The API lock upgrade removes the dependency that failed the December 13 scan. |
 | E4-4 | Nightly CI without a key | E4 | BUILT | scheduled runs warn and skip, a manual run without the key fails; no real-model run has happened (needs the key) |
-| E4-5 | Redis on the demo | E4 | BUILT | Upstash Redis live since 2026-12-15 with longer Render timeouts. The December 15 live run had 11 passed, 2 failed, 1 skipped after `bc42de8` normalized Neon order timestamps. On December 17 the targeted consultation test passed before the fix. The simulator failed because Gemini read ORD-1043 and asked in prose without creating a pending cancellation. Both tests passed on fresh SQLite without Redis. Explicit slot searches, bookings and cancellations now route directly to the scoped tools. See [diagnosis](demo-readiness.md#consultation-and-whatsapp-follow-up-2026-12-17). |
+| E4-5 | Redis on the demo | E4 | BUILT | Upstash Redis live since 2026-12-15 with longer Render timeouts. The December 15 live run had 11 passed, 2 failed, 1 skipped after `bc42de8` normalized Neon order timestamps. The December 17 `demo-mode` run on `70158ca` had 13 passed, 0 failed, 1 skipped (live `OPS_KEY` was unavailable to the runner). Both original failures passed locally on SQLite without Redis and live. The simulator had used a status lookup and asked in prose, so no cancellation was pending. Explicit slot searches, bookings and cancellations now use the scoped tools directly. The local backend suite passed all 516 tests with disposable PostgreSQL and Redis. See [diagnosis](demo-readiness.md#consultation-and-whatsapp-follow-up-2026-12-17). |
 | E4-6 | Error tracking and uptime | E4 | BLOCKED | needs a Sentry DSN and an uptime-monitor account |
 | E4-7 | CD and Terraform apply | E4 | BLOCKED | needs AWS spend approval and credentials |
 | E4-8 | WhatsApp real number and dedupe | E4 | BLOCKED | dedupe by message id exists and is tested; a real number needs a Meta developer app |
