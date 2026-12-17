@@ -31,6 +31,14 @@
 - **Demo account forms.** The first live run also reached signup before its JavaScript was ready. The browser used the form's default GET navigation and put synthetic credentials in the URL. Signup and login now use POST and keep their fields and submit buttons disabled until the client is ready.
 - **Final checks on `70158ca`.** Vercel and Render deployed. The live demo spec returned 13 passed, 0 failed and 1 skipped (the operations reply needs the live `OPS_KEY`). The standalone live form checks both passed and a real Chromium session answered a rescheduling question without a new booking prompt. Local Chromium passed all 14 demo cases and all 3 account checks. The backend import, web build and all 516 backend tests passed. The backend suite used disposable PostgreSQL and Redis for integration tests.
 
+The live operations-reply case also passed on December 17 in a separate Chromium run using the configured key.
+
+The Gemini golden follow-up covers booking language such as “I want to book a dermatologist in Bangalore,” cashless
+hospital searches by city, and vaccine reminder lists. These requests use the corresponding scoped tools directly.
+Medication lists and visit briefs keep the drug-database flags and questions from their records. Confirmed vaccine
+reminder replies indicate when delivery is simulated or needs a WhatsApp template. Small-talk refusals carry the
+structured abstention flag.
+
 ## Dependencies for a real-user pilot
 
 - **Accounts and data.** As of 2026-12-15 the live API stores data in Neon PostgreSQL (accounts made on the earlier SQLite instance were not migrated). Since the same day it also uses Upstash Redis for rate limits and the model-call budget. Email verification and password reset require a verified sender or configured identity provider. Turnstile needs site and secret keys. Phone OTP needs a provider account and real receipt testing.

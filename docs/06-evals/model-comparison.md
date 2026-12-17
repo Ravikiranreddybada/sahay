@@ -4,7 +4,8 @@ The rules and local models ran the same 24 held-out cases on 2026-12-11. Local m
 off, one model for both tiers. Gemini ran the same cases on 2026-12-17 at `6f0fc25` with Flash-Lite in both tiers.
 The initial unpaced run switched to the offline engine after five HTTP 429s. The paced run below had 49 successful
 provider responses, eight HTTP 429s retried after Google's delay, and three HTTP 503s. The recorded turn traces use
-Gemini or deterministic app paths throughout.
+Gemini or deterministic app paths throughout. The separate [Gemini golden baseline](eval-strategy.md#gemini-flash-lite-baseline-2026-12-17)
+reports its primary-case results and provider coverage.
 
 | | Rules only (offline engine) | Qwen3-8B-AWQ | Qwen2.5-VL-7B-AWQ | Gemini 3.5 Flash-Lite |
 |---|---|---|---|---|

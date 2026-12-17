@@ -50,7 +50,7 @@ from ..store.handoff import HandoffQueue
 from ..store.sql import SqlBackend
 from . import memory_notes
 from .judge import judge
-from .schemas import AnswerOut, IntentResult
+from .schemas import AnswerOut, IntentResult, SmallTalkOut
 from .specialists import specialist_for
 from .state import TURN_RESET, AgentState
 from .verify import verify_draft
@@ -63,7 +63,18 @@ LATEST_ORDER = re.compile(
     r"(?:please )?(?:where(?: is|'s) my (?:medicine )?order|track my order|(?:my )?order status)[?.! ]*",
     re.I,
 )
-CONSULT_SEARCH = re.compile(r"(?:please )?(?:find|show)(?: me)? (?:an? )?([a-z ]+) slots? in [a-z]+[?.! ]*", re.I)
+CONSULT_SEARCH = re.compile(
+    r"(?:please )?(?:(?:find|show)(?: me)? |"
+    r"(?:i (?:want|would like) to |can you |could you )?(?:book|reserve|schedule) )"
+    r"(?:an? )?([a-z ]+?)(?: slots?)? in [a-z]+[?.! ]*",
+    re.I,
+)
+NETWORK_HOSPITAL_SEARCH = re.compile(
+    r"(?:please )?(?:find|list|show)(?: me)? cashless (?:network )?hospitals in [a-z]+[?.! ]*", re.I,
+)
+VACCINE_REMINDER_LIST = re.compile(
+    r"(?:please )?(?:show|list)(?: me)? (?:my )?(?:(?:vaccine|vaccination) )?reminders[?.! ]*", re.I,
+)
 BOOK_SLOT = re.compile(
     r"(?:please |(?:i(?:'d| would) like to|i want to|can you|could you) )?"
     r"(?:book|reserve|schedule) (?:me )?(?:(?:an? )?(?:consultation|appointment)(?: for)? )?"
@@ -113,6 +124,10 @@ def direct_request(query: str, entities: dict[str, str]) -> tuple[str, str, dict
     search = CONSULT_SEARCH.fullmatch(query)
     if search and search[1].lower() == entities.get("specialty") and entities.get("city"):
         return "consult_booking", "search_doctor_slots", {"specialty": entities["specialty"], "city": entities["city"]}
+    if entities.get("city") and NETWORK_HOSPITAL_SEARCH.fullmatch(query):
+        return "claim_status", "find_network_hospitals", {"city": entities["city"]}
+    if VACCINE_REMINDER_LIST.fullmatch(query):
+        return "vaccination_journey", "list_reminders", {}
     if slot := BOOK_SLOT.fullmatch(query):
         return "consult_booking", "book_consultation", {"slot_id": f"S-{slot[1]}"}
     if entities.get("order_id") and CANCEL_ORDER.fullmatch(query):
@@ -478,15 +493,22 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         results = state.get("tool_results", [])
         search_query = state["search_query"]
         direct = direct_request(state["query"], extract_entities(state["query"]))
-        if not state.get("read_only") and len(results) == 1 and (
-            results[0]["tool"] in {"check_medication_safety", "get_lab_trends"}
-            or (results[0]["tool"] == "list_recent_orders" and LATEST_ORDER.fullmatch(state["query"].strip()))
-            or (direct and results[0]["tool"] == direct[1] and direct[1] != "book_consultation")
-        ):
-            record = results[0]
+        last_tool = results[-1]["tool"] if results else None
+        direct_render = len(results) == 1 and (
+            last_tool in {"check_medication_safety", "get_medication_list", "get_lab_trends", "get_visit_brief"}
+            or (last_tool == "list_recent_orders" and LATEST_ORDER.fullmatch(state["query"].strip()))
+            or (direct and last_tool == direct[1] and last_tool != "book_consultation")
+        )
+        if not state.get("read_only") and (direct_render or last_tool == "set_vaccination_reminder"):
+            record = results[-1]
             data = record.get("result")
             refs = [record["ref"]] if data else []
             draft = {"answer": render_tool_result(record), "citations": refs, "abstained": not refs}
+            if last_tool == "set_vaccination_reminder" and data and data.get("status") == "active":
+                if data["channel"] == "sms" or not (s.whatsapp_access_token and s.whatsapp_phone_number_id):
+                    draft["answer"] += " Messages are simulated in this setup."
+                elif not s.whatsapp_reminder_template_id:
+                    draft["answer"] += " WhatsApp delivery needs an approved reminder template."
             ctx = assemble(query=search_query, budget=s.context_budget_tokens, tool_results=results, evidence=[],
                            profile=None, memory=[], summary=None, notes=[])
             had_write = bool(data and data.get("status") != "not_performed" and hub.tools[record["tool"]].writes)
@@ -607,13 +629,20 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
 
     @node("smalltalk")
     async def smalltalk(state: AgentState) -> dict[str, Any]:
-        try:
-            resp = await router.generate(tier="fast", system=P["system"], messages=[{"role": "user", "content": state["query"]}], task="chat", max_tokens=150)
-            answer = resp.text.strip()
-        except BudgetExceeded:
-            answer = "I’ve reached today’s AI assistance limit for this account. Please try again tomorrow or contact care support."
-        return {"draft": {"answer": answer, "citations": [], "abstained": False, "follow_up": None},
-                "verify": {"ok": True, "problems": [], "deterministic": True}, "route": "finalize"}
+        if state.get("read_only"):
+            reply = SmallTalkOut(answer=REFUSAL_TEXT, abstained=True)
+        else:
+            try:
+                reply = await structured(router, SmallTalkOut, tier="fast", system=P["system"],
+                                         messages=[{"role": "user", "content": state["query"]}],
+                                         task="smalltalk", max_tokens=250)
+            except BudgetExceeded:
+                reply = SmallTalkOut(answer="I’ve reached today’s AI assistance limit for this account. Please try again tomorrow or contact care support.",
+                                     abstained=True)
+            except StructuredOutputError:
+                reply = SmallTalkOut(answer=ABSTAIN_TEXT, abstained=True)
+        return {"draft": {**reply.model_dump(), "citations": [], "follow_up": None},
+                "verify": {"ok": True, "problems": []}, "route": "finalize"}
 
     # ------------------------------------------------------------------ finalize
     @node("finalize")

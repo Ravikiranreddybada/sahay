@@ -16,6 +16,7 @@ Intents:
 
 Extract entities exactly as written: order_id (ORD-####), claim_id (CLM-#####), booking_id (LAB-#### or BKG-######), slot_id (S-###), city, specialty, procedure, child_name, member (whose health records: self, father, mother, or a first name), medicine (brand or molecule as written), analyte (hba1c, ldl, fasting_glucose, vitamin_d, creatinine, tsh).
 A question that names a medicine and asks if it can be taken *with current medicines* is health_records (a database check), not medical_advice. "Which medicine should I take for fever?" is medical_advice.
+Use policy_faq for general questions about how Sahay checks or handles records. Use health_records when a person asks about specific records or an action on their account.
 search_query: rewrite the message as a standalone search query for the knowledge base (resolve pronouns using the conversation).
 
-needs_live_data: true if the answer depends on THIS user's own records, current appointment availability, or an action ("where is my order", "is my report ready", "find an available dermatologist slot", "cancel ORD-1043", "next vaccine for Aarav"). False for how-it-works questions even inside a domain ("how long do refunds take", "what documents does a reimbursement claim need", "will I get a refund if the doctor doesn't join").
+needs_live_data: true for this user's own records, current appointment availability, current cashless network hospitals, or an action ("where is my order", "find an available dermatologist slot", "list cashless hospitals in Bangalore", "cancel ORD-1043"). False for how-it-works questions even inside a domain ("how long do refunds take", "what documents does a reimbursement claim need", "will I get a refund if the doctor doesn't join").
