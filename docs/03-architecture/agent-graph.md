@@ -30,10 +30,10 @@ stateDiagram-v2
 |---|---|---|---|---|
 | `guard_in` | no | raw message | `query` (redacted), `pii_found`, `injection_score`, `read_only`, `triage` + turn reset | Deterministic, < 2 ms |
 | `emergency` | no | `triage` | `final`, P1 handoff ticket | Never touches the LLM, cache or tools |
-| `classify` | fast tier | `query`, last turns, carried `entities` | `intent`, `confidence`, `entities`, `search_query`, `needs_live_data` | Schema-forced `IntentResult`. `needs_live_data` separates "my record / an action" from "how does it work" (INC-004); carried ids count only for true follow-ups (INC-008) |
-| `plan_tools` | smart tier | `intent`, `entities`, tools allowed for intent, results so far | `tool_results` or `pending_action` | Least-privilege tool list; read-only if injection suspected |
+| `classify` | fast tier or rules | `query`, last turns, carried `entities` | `intent`, `confidence`, `entities`, `search_query`, `needs_live_data` | `needs_live_data` covers personal records, current appointment availability and actions. Simple slot searches with a named specialty and city, bookings with a slot ID, and cancellations with an order ID use the current message directly. |
+| `plan_tools` | smart tier or rules | `intent`, `entities`, tools allowed for intent, results so far | `tool_results` or `pending_action` | The allow-list also applies to direct requests. Booking previews load details for the signed-in patient. Both channels confirm writes. |
 | `confirm` | no | `pending_action` | executes or records decline | `interrupt()` → resumed with `Command(resume={...})` |
-| `retrieve` | no | `search_query`, `intent` | `evidence` or cached `draft` | Cache only when no tool data was used; **pinned governing chunks** per intent (e.g. medical-advice boundary, INC-006) |
+| `retrieve` | no | `search_query`, `intent` | `evidence` or `draft` | Direct slot searches and cancellation results render from scoped tool data and pass the grounding check. Cache use is limited to turns without tool data. Governing policy chunks are pinned per intent. |
 | `answer` | smart tier | assembled context | `draft` (`AnswerOut`) | Skips the LLM and abstains if there is no evidence and no tool data |
 | `verify` | no | `draft`, context | `verify` | Up to `max_verify_retries` regenerations with problem list as feedback |
 | `handoff` | no | conversation | ticket id | Context packet for the human agent |

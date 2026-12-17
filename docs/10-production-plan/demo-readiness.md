@@ -22,10 +22,15 @@
 - Sidebar tabs enable after the account session loads so a click immediately after sign-up opens the selected screen. Account pages describe available records and sharing features.
 - Browser checks used disposable synthetic data. The voice test uses a simulated microphone and transcription response. Photo extraction with a real provider and delivery to a real WhatsApp number require configured services. Screenshots support visual inspection. There is no committed screenshot baseline.
 
+## Consultation and WhatsApp follow-up (2026-12-17)
+
+- **Consultation.** Fresh SQLite and live Neon both offered three Bangalore dermatologist slots. The December 15 failure did not recur in the targeted pre-change run. The old classifier described live data as personal records or actions, so a request for current availability could go to policy retrieval. It also depended on the planner to choose the free-slot search and the answer model to include an ID. Explicit specialty-and-city searches now use the live slot tool and render its IDs. An explicit booking ID loads the account holder's preview and still requires approval.
+- **WhatsApp.** ORD-1043 is a packed order in the Ananya seed and is copied per visitor. A read-only Neon check found it. Both stores look up the order by the ID and channel-linked account. On December 17 the live trace shows Gemini read the right order with `get_order_status`, then asked for approval in prose. No cancellation was pending, so the simulator had no confirmation button. Explicit cancellations now use the ID from the current message and enter the existing one-time-code flow. The December 15 “order not found” wording did not recur in this run.
+
 ## Dependencies for a real-user pilot
 
 - **Accounts and data.** As of 2026-12-15 the live API stores data in Neon PostgreSQL (accounts made on the earlier SQLite instance were not migrated). Since the same day it also uses Upstash Redis for rate limits and the model-call budget. Email verification and password reset require a verified sender or configured identity provider. Turnstile needs site and secret keys. Phone OTP needs a provider account and real receipt testing.
-- **Clinical and model evidence.** A held-out triage author who has never seen the rules, a clinician, a licensed medicine dataset and a Gemini credential with approval to run provider-backed evals and red-team cases.
+- **Clinical and model evidence.** A held-out triage author who has never seen the rules, a clinician and a licensed medicine dataset. Provider-backed evals need sufficient quota on the configured Gemini model.
 - **Delivery and support.** A real Meta number and app, an always-on service for delivery, VAPID keys and a device for push, and named staff to answer care requests. Ops monitoring requires a Sentry DSN and uptime monitor.
 - **Pilot and deployment.** Outside testers, real integration partners, ABDM sandbox registration if chosen, and credentials and spend approval for AWS. Use sample data to show the workflow until those dependencies are in place.
 ## Dependency audit
