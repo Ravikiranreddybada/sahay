@@ -112,6 +112,59 @@ def test_a_booked_slot_stays_free_for_other_visitors(client):
     assert "BKG-" in booked
 
 
+def test_explicit_slot_search_and_booking_do_not_need_the_planner(client, monkeypatch):
+    router = client.app.state.agent.deps.router
+    generate = router.generate
+
+    async def without_planner(**kwargs):
+        assert kwargs["task"] not in {"classify", "plan_tools", "answer"}
+        return await generate(**kwargs)
+
+    monkeypatch.setattr(router, "generate", without_planner)
+    _, headers = login(client, "U1001")
+    options = ask(client, headers, "Find me a dermatologist slot in Bengaluru", "consult")
+    slot = re.search(r"\bS-\d{3}\b", options["answer"]).group(0)
+    assert options["grounded"] and options["status"] == "answered"
+    prompt = ask(client, headers, f"Book slot {slot.lower()}", "consult")
+    assert prompt["status"] == "needs_confirmation"
+    assert prompt["pending_action"]["args"]["slot_id"] == slot
+    assert "Dr. Kavya Iyer" in prompt["pending_action"]["summary"]
+    assert "Ananya Rao (account holder)" in prompt["pending_action"]["summary"]
+    assert slot in ask(client, headers, "Find me a dermatologist slot in Bengaluru", "another")["answer"]
+
+
+def test_whatsapp_cancel_targets_the_current_order_and_requires_its_code(client, monkeypatch):
+    router = client.app.state.agent.deps.router
+    generate = router.generate
+
+    async def without_planner(**kwargs):
+        if kwargs.get("hints", {}).get("query") == "cancel ord1043":
+            assert kwargs["task"] not in {"classify", "plan_tools", "answer"}
+        return await generate(**kwargs)
+
+    monkeypatch.setattr(router, "generate", without_planner)
+    body, viewer = login(client, "ops")
+    _, member = login(client, "U1001", body["visitor"])
+    phone = client.get("/v1/channels/whatsapp/numbers", headers=viewer).json()[0]["phone"]
+
+    def send(text):
+        response = client.post("/v1/channels/whatsapp/simulate", headers=viewer, json={"phone": phone, "text": text})
+        assert response.status_code == 200
+        return response.json()["replies"][0]["body"]
+
+    assert "ORD-1042" in send("Where is my order ORD-1042?")
+    prompt = send("cancel ord1043")
+    assert "Cancel order ORD-1043?" in prompt
+    assert "packed" in ask(client, member, "Where is my order ORD-1043?")["answer"]
+    retry = send("yes")
+    assert "confirm again" in retry.lower()
+    assert "packed" in ask(client, member, "Where is my order ORD-1043?")["answer"]
+    code = re.search(r"reply YES (\d{6})", retry).group(1)
+    assert "cancelled" in send(f"confirm_yes:{code}")
+    assert "cancelled" in ask(client, member, "Where is my order ORD-1043?")["answer"]
+    assert "out for delivery" in ask(client, member, "Where is my order ORD-1042?")["answer"]
+
+
 def test_viewer_sees_only_their_own_traces(client):
     mine, h = login(client, "U1002")
     _, other = login(client, "U1002")

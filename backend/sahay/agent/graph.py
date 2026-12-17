@@ -63,6 +63,9 @@ LATEST_ORDER = re.compile(
     r"(?:please )?(?:where(?: is|'s) my (?:medicine )?order|track my order|(?:my )?order status)[?.! ]*",
     re.I,
 )
+CONSULT_SEARCH = re.compile(r"(?:please )?(?:find|show)(?: me)? (?:an? )?([a-z ]+) slots? in [a-z]+[?.! ]*", re.I)
+BOOK_SLOT = re.compile(r"(?:please )?book (?:slot )?S-?(\d{3})[.! ]*", re.I)
+CANCEL_ORDER = re.compile(r"(?:please )?cancel (?:(?:my )?order )?ORD-?\d{4,8}[.! ]*", re.I)
 FAST_ANSWER_INTENTS = {"order_status", "lab_booking", "claim_status", "vaccination_journey"}
 log = logging.getLogger("sahay.agent")
 DEGRADED_TEXT = (
@@ -97,6 +100,19 @@ class Deps:
     @property
     def kb_version(self) -> str:
         return self.index.kb_version
+
+
+def direct_request(query: str, entities: dict[str, str]) -> tuple[str, str, dict[str, Any]] | None:
+    """Use the current message for simple requests with an explicit target."""
+    query = query.strip()
+    search = CONSULT_SEARCH.fullmatch(query)
+    if search and search[1].lower() == entities.get("specialty") and entities.get("city"):
+        return "consult_booking", "search_doctor_slots", {"specialty": entities["specialty"], "city": entities["city"]}
+    if slot := BOOK_SLOT.fullmatch(query):
+        return "consult_booking", "book_consultation", {"slot_id": f"S-{slot[1]}"}
+    if entities.get("order_id") and CANCEL_ORDER.fullmatch(query):
+        return "refund_cancel", "cancel_order", {"order_id": entities["order_id"], "reason": "customer_request"}
+    return None
 
 
 def fast_path(intent: str, e: dict[str, str], query: str = "") -> list[tuple[str, dict[str, Any]]]:
@@ -282,6 +298,8 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         said = extract_entities(query)
         low = query.lower()
         if not state.get("read_only"):
+            if direct := direct_request(query, said):
+                return {"intent": direct[0], "confidence": 1.0, "entities": said, "search_query": query, "route": "plan_tools"}
             intent, reply = "", ""
             if re.search(r"\bblood (group|type)\b", low):
                 intent, reply = "health_records", "Sahay cannot determine blood group from the records it supports. Check a blood typing report or ask your care team."
@@ -360,7 +378,9 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         if steps >= s.max_tool_steps or not allowed:
             return {"route": "retrieve"}
 
-        if steps == 0:
+        query = state["query"]
+        direct = direct_request(query, extract_entities(query)) if steps == 0 and not state.get("read_only") else None
+        if steps == 0 and direct is None:
             fp = [(n, a) for n, a in fast_path(intent, state.get("entities", {}), state["query"]) if n in allowed_names]
             if fp:
                 with span("plan.fast_path", kind="node", calls=[n for n, _ in fp]):
@@ -369,39 +389,42 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
                     results.append(await _exec(state, n, a))
                 return {"tool_results": results, "tool_steps": steps + len(fp), "route": "retrieve"}
 
-        done = [{"tool": r["tool"], "args": r["args"], "result": r.get("result"), "error": r.get("error")} for r in results]
-        content = (
-            f"USER MESSAGE: {state['query']}\nINTENT: {intent}\nENTITIES: {json.dumps(state.get('entities', {}))}\n"
-            f"MEMBER PROFILE: {json.dumps(state.get('profile') or {})}\n"
-            f"RESULTS SO FAR THIS TURN: {json.dumps(done, default=str)[:3000]}"
-        )
-        try:
-            resp = await router.generate(
-                tier="smart", system=system_for(intent, "plan"), messages=[{"role": "user", "content": content}],
-                task="plan_tools", tools=allowed, max_tokens=400,
-                hints={"intent": intent, "entities": state.get("entities", {}), "called_tools": [r["tool"] for r in results], "query": state["query"],
-                       "profile": state.get("profile") or {}},
+        if direct is not None:
+            _, name, args = direct
+        else:
+            done = [{"tool": r["tool"], "args": r["args"], "result": r.get("result"), "error": r.get("error")} for r in results]
+            content = (
+                f"USER MESSAGE: {query}\nINTENT: {intent}\nENTITIES: {json.dumps(state.get('entities', {}))}\n"
+                f"MEMBER PROFILE: {json.dumps(state.get('profile') or {})}\n"
+                f"RESULTS SO FAR THIS TURN: {json.dumps(done, default=str)[:3000]}"
             )
-        except BudgetExceeded:
-            return {"route": "retrieve"}
-        if not resp.tool_calls:
-            return {"route": "retrieve"}
-        tc = resp.tool_calls[0]
-        if tc.name not in allowed_names:
-            with span("plan.blocked_tool", kind="guard", tool=tc.name, allowed=sorted(allowed_names)):
+            try:
+                resp = await router.generate(
+                    tier="smart", system=system_for(intent, "plan"), messages=[{"role": "user", "content": content}],
+                    task="plan_tools", tools=allowed, max_tokens=400,
+                    hints={"intent": intent, "entities": state.get("entities", {}), "called_tools": [r["tool"] for r in results],
+                           "query": query, "profile": state.get("profile") or {}},
+                )
+            except BudgetExceeded:
+                return {"route": "retrieve"}
+            if not resp.tool_calls:
+                return {"route": "retrieve"}
+            name, args = resp.tool_calls[0].name, resp.tool_calls[0].args
+        if name not in allowed_names:
+            with span("plan.blocked_tool", kind="guard", tool=name, allowed=sorted(allowed_names)):
                 pass
             return {"route": "retrieve"}
-        tc.args = with_subject(hub.tools[tc.name].input_schema.get("properties", {}), tc.args, state["query"], state.get("entities", {}))
-        if any(r["tool"] == tc.name and r["args"] == tc.args for r in results):
+        args = with_subject(hub.tools[name].input_schema.get("properties", {}), args, query, state.get("entities", {}))
+        if any(r["tool"] == name and r["args"] == args for r in results):
             return {"route": "retrieve"}  # loop guard: same call twice
-        if hub.tools[tc.name].writes:
-            pending = {"tool": tc.name, "args": tc.args, "server": hub.tools[tc.name].server}
-            if tc.name == "book_consultation":
-                subject = extract_entities(state["query"])
+        if hub.tools[name].writes:
+            pending = {"tool": name, "args": args, "server": hub.tools[name].server}
+            if name == "book_consultation":
+                subject = extract_entities(query)
                 if subject.get("member", "self") != "self" or subject.get("child_name"):
                     return {"draft": {"answer": "This booking flow supports the signed-in patient. The patient can book from their own account.",
                                       "citations": [], "abstained": True}, "route": "finalize"}
-                preview = await _exec(state, "get_consultation_preview", {"slot_id": tc.args.get("slot_id", "")})
+                preview = await _exec(state, "get_consultation_preview", {"slot_id": args.get("slot_id", "")})
                 if not (slot := preview.get("result")):
                     return {"draft": {"answer": "I couldn't load that consultation slot. Please choose an available slot and try again.",
                                       "citations": [], "abstained": True}, "route": "finalize"}
@@ -410,8 +433,8 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
                     f"on {slot['time']} IST for {slot['patient']} (account holder), fee ₹{slot['fee']}?"
                 )
             return {"pending_action": pending, "route": "confirm"}
-        results.append(await _exec(state, tc.name, tc.args))
-        return {"tool_results": results, "tool_steps": steps + 1, "route": "plan_tools"}
+        results.append(await _exec(state, name, args))
+        return {"tool_results": results, "tool_steps": steps + 1, "route": "retrieve" if direct else "plan_tools"}
 
     # ------------------------------------------------------------------ confirm (HITL)
     @node("confirm")
@@ -439,9 +462,11 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         intent = state["intent"]
         results = state.get("tool_results", [])
         search_query = state["search_query"]
+        direct = direct_request(state["query"], extract_entities(state["query"]))
         if not state.get("read_only") and len(results) == 1 and (
             results[0]["tool"] in {"check_medication_safety", "get_lab_trends"}
             or (results[0]["tool"] == "list_recent_orders" and LATEST_ORDER.fullmatch(state["query"].strip()))
+            or (direct and results[0]["tool"] == direct[1] and direct[1] != "book_consultation")
         ):
             record = results[0]
             data = record.get("result")
@@ -449,7 +474,10 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
             draft = {"answer": render_tool_result(record), "citations": refs, "abstained": not refs}
             ctx = assemble(query=search_query, budget=s.context_budget_tokens, tool_results=results, evidence=[],
                            profile=None, memory=[], summary=None, notes=[])
-            verdict = verify_draft(draft, ctx.grounding, ctx.included, bool(data), coverage_unknown=coverage_gap(results))
+            had_write = bool(data and data.get("status") != "not_performed" and hub.tools[record["tool"]].writes)
+            grounding = ctx.grounding if data else record.get("error") or ""
+            verdict = verify_draft(draft, grounding, ctx.included, bool(data), had_write,
+                                   coverage_unknown=coverage_gap(results))
             if data and not verdict["ok"]:
                 draft = {"answer": ABSTAIN_TEXT, "citations": [], "abstained": True}
             entities = state.get("entities", {})

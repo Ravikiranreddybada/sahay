@@ -37,3 +37,4 @@ Short version:
 Import check: `cd backend && ../.venv/bin/python -c "import sahay.main"`.
 Tests, when wanted: `cd backend && ../.venv/bin/pytest -q && ../.venv/bin/python -m evals.run_evals`.
 `backend/.env` holds `SAHAY_DATABASE_URL` for Neon, so run tests as `SAHAY_DATABASE_URL= ../.venv/bin/pytest -q`; otherwise they use the live demo database.
+For provider-backed evals, run on isolated SQLite with `SAHAY_DATABASE_URL=` and `SAHAY_REDIS_URL=`. The Gemini adapter reads `GEMINI_API_KEY` from the process environment. Load only that variable from `backend/.env` into the eval process. Check provider errors and offline fallback before reporting Gemini scores.
