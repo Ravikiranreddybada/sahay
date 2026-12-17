@@ -474,7 +474,25 @@ async def dev_signin(body: SigninIn, req: Request) -> dict[str, Any]:
     return _account_session(s, account)
 
 
+class NeonIn(BaseModel):
+    token: str = Field(min_length=20, max_length=4096)
+
+
+async def neon_signin(body: NeonIn, req: Request) -> dict[str, Any]:
+    s: Settings = req.app.state.settings
+    if not s.dev_login or not s.neon_auth_url:
+        raise HTTPException(404, "Not found")
+    await _limit(req, f"login:{client_ip(req)}")
+    who = await asyncio.to_thread(auth.verify_neon, s.neon_auth_url, body.token)
+    try:
+        account = await _demo_accounts(req).social(who["email"], who["name"], who["sub"])
+    except EmailTaken as err:
+        raise HTTPException(409, "This email already has a password account. Log in with your password.") from err
+    return _account_session(s, account)
+
+
 if Settings().env in {"dev", "demo"}:
+    app.add_api_route("/v1/auth/neon", neon_signin, methods=["POST"], dependencies=[Depends(public_rate_limit)])
     app.add_api_route("/v1/auth/dev-login", dev_login, methods=["POST"], dependencies=[Depends(public_rate_limit)])
     app.add_api_route("/v1/auth/dev-signup", dev_signup, methods=["POST"], dependencies=[Depends(public_rate_limit)])
     app.add_api_route("/v1/auth/dev-signin", dev_signin, methods=["POST"], dependencies=[Depends(public_rate_limit)])

@@ -59,6 +59,32 @@ class DemoAccounts:
                     raise EmailTaken(email) from exc
         raise RuntimeError("could not allocate an account id")
 
+    async def social(self, email: str, name: str, subject: str) -> Account:
+        """The account of a Neon Auth identity (Google sign-in), made on first sign-in.
+
+        An email that already has a password account is refused, not linked: sign-up does not prove who owns an
+        email, so linking could put someone's records in an account another person made and still holds the password to.
+        """
+        email, marker = email.strip().lower(), f"neon${subject}"  # never equals a hex password hash
+        for _ in range(2):
+            rows = await self.sql.fetch(
+                "domain", "SELECT id, email, name, city, pw_hash FROM demo_accounts WHERE email=?", (email,))
+            if rows:
+                row = rows[0]
+                if row["pw_hash"] != marker:
+                    raise EmailTaken(email)
+                return Account(row["id"], row["email"], row["name"], row["city"])
+            account_id = f"M{secrets.randbelow(900000) + 100000}"
+            try:
+                await self.sql.execute(
+                    "domain",
+                    "INSERT INTO demo_accounts (id, email, name, city, salt, pw_hash, created_at) VALUES (?,?,?,?,?,?,?)",
+                    (account_id, email, name.strip()[:80], "", "", marker, datetime.now(UTC).isoformat()))
+                return Account(account_id, email, name.strip()[:80], "")
+            except Exception:  # a second tab got there first, or the id collided: read again
+                continue
+        raise RuntimeError("could not allocate an account id")
+
     async def check(self, email: str, password: str) -> Account | None:
         rows = await self.sql.fetch(
             "domain", "SELECT id, email, name, city, salt, pw_hash FROM demo_accounts WHERE email=?",

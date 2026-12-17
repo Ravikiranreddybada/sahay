@@ -18,6 +18,7 @@ services:
       - { key: SAHAY_REDIS_SOCKET_CONNECT_TIMEOUT_S, value: "3.0" }
       - { key: SAHAY_ENV, value: demo }       # restricted demo mode; never use dev-only loops
       - { key: SAHAY_DEV_LOGIN, value: "true" }   # public demo only: set false for real users
+      - { key: SAHAY_NEON_AUTH_URL, sync: false }  # optional; unset = no Google sign-in
       - { key: SAHAY_FLAG_RETENTION, value: "true" }
       - { key: SAHAY_FLAG_DISCLAIMER_GATE, value: "true" }
       - { key: SAHAY_AUTH_SECRET, generateValue: true }

@@ -83,3 +83,4 @@ async function call(path: string, body: unknown): Promise<Account> {
 
 export const signUp = (body: { name: string; email: string; password: string; city: string }) => call("dev-signup", body);
 export const logIn = (body: { email: string; password: string }) => call("dev-signin", body);
+export const logInWithNeon = (token: string) => call("neon", { token });

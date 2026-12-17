@@ -2,7 +2,7 @@
 
 Base: `http://localhost:8000` · OpenAPI at `/docs`.
 
-Auth: `Authorization: Bearer <token>`. **member** tokens carry the user id (the body never does); **ops** tokens (or `X-Ops-Key`) open the operations routes; **viewer** tokens (public demo) may read them, limited to the visitor's own traces, handoffs, messages and reminders, and cannot change anything. Rows marked "ops" below with a GET also accept a viewer, except `/v1/channels/outbox/dead`. Dev mints tokens with `/v1/auth/dev-login`, or for email accounts made through `/v1/auth/dev-signup` and `/v1/auth/dev-signin` (demo only, same gate).
+Auth: `Authorization: Bearer <token>`. **member** tokens carry the user id (the body never does); **ops** tokens (or `X-Ops-Key`) open the operations routes; **viewer** tokens (public demo) may read them, limited to the visitor's own traces, handoffs, messages and reminders, and cannot change anything. Rows marked "ops" below with a GET also accept a viewer, except `/v1/channels/outbox/dead`. Dev mints tokens with `/v1/auth/dev-login`, or for email accounts made through `/v1/auth/dev-signup` and `/v1/auth/dev-signin` (demo only, same gate). Google sign-in goes through Neon Auth into the same accounts (`/v1/auth/neon`): enable Auth with the Google provider on the Neon branch, add the web origin to its trusted domains, set `SAHAY_NEON_AUTH_URL` (API) and, on the web, `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET` (32+ characters) and `NEXT_PUBLIC_NEON_AUTH=true` (build time). Neon's shared Google credentials are for development only. Closing a Sahay account does not yet delete the user row Neon Auth keeps in `neon_auth`.
 
 | Method | Path | Auth | Body / Query | Returns |
 |---|---|---|---|---|
@@ -14,6 +14,7 @@ Auth: `Authorization: Bearer <token>`. **member** tokens carry the user id (the 
 | GET | `/v1/channels/whatsapp/numbers` | ops or viewer | — | Numbers the simulator may send from |
 | POST | `/v1/auth/dev-signup` | — (dev only) | `{name, email, password (8+), city?}` | `{token, role, sub, name, city, email}`; 409 if the email exists |
 | POST | `/v1/auth/dev-signin` | — (dev only) | `{email, password}` | same as sign-up; 401 on a wrong email or password |
+| POST | `/v1/auth/neon` | — (dev only) | `{token}` from Neon Auth (Google sign-in) | same as sign-up; 404 without `SAHAY_NEON_AUTH_URL`; 401 on a bad token or unverified email; 409 if the email has a password account |
 | GET | `/v1/me` | member | — | Member name, city, plan |
 | POST | `/v1/chat` | member | `{thread_id?, message}` | `TurnResponse` (JSON) |
 | POST | `/v1/chat/stream` | member | same | SSE: `node` events, then `final` |
