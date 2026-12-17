@@ -27,6 +27,10 @@ Short version:
     both are gitignored) and `.vercelignore` keeps the upload under 10 MB. The CLI is in `$(npm prefix -g)/bin` (not on PATH).
   - Render deploy: `render deploys create srv-dbbhfmuq1p3s73ckutdg --wait --confirm`.
   - Seed data change: `SAHAY_DEV_LOGIN=true ../.venv/bin/python -m sahay.store.seed_demo` (needs that flag).
+  - Google sign-in runs through Neon Auth: `SAHAY_NEON_AUTH_URL` (Render); `NEON_AUTH_BASE_URL`,
+    `NEON_AUTH_COOKIE_SECRET`, `NEXT_PUBLIC_NEON_AUTH=true` (Vercel); the web origin must be a trusted domain
+    (`neon neon-auth domain list --project-id dry-art-85203173`). It uses Neon's shared Google credentials
+    (development only).
   - Env vars and secrets live in `backend/.env`, `.env.local` and the Render dashboard or API only. Never print or commit them.
   - The demo runs Neon PostgreSQL and Upstash Redis (`SAHAY_REDIS_URL`, a `rediss://` URL; Render also sets
     `SAHAY_REDIS_SOCKET_TIMEOUT_S=2.0` and `..._CONNECT_TIMEOUT_S=3.0`, because the 0.25 s default made `/readyz` fail
