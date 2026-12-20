@@ -156,7 +156,7 @@ gaps. These findings are listed separately from the phase totals above.
 | F-8 | Voice in Indian languages | F2 | BUILT | server transcription with a self-hosted service, text shown before sending, replies read by device voices; real run with Whisper small (synthetic speech, English and Hindi). The live demo has no speech service, so it keeps browser recognition |
 | F-9 | Installable app | F2 | BLOCKED | install and offline emergency numbers built, tested, checked live. Push for reminders needs VAPID keys, an API that does not sleep (the free one does) and a real device to confirm delivery |
 | F-10 | Shareable doctor brief | F2 | BUILT | expiring link (1 to 7 days), removable, every open audited, consent re-checked; PDF through the browser's print; tests and browser |
-| F-11 | Public metrics page | F3 | BUILT | `/metrics`, linked from the landing footer; a test ties each value to the document that records it; browser test |
+| F-11 | Public metrics page | F3 | BUILT | `/metrics`, linked from the landing footer, links each result to its public source document. Value and browser tests cover the evidence. |
 | F-12 | Model comparison | F3 | BUILT | [Model comparison](../06-evals/model-comparison.md) includes Gemini Flash-Lite on the same 24 held-out cases. Paced run: 21/24, gate passed. |
 | F-13 | Outside testers | F3 | BLOCKED | needs the owner to find 10 to 20 people |
 | F-14 | FHIR and ABDM (optional) | F4 | BLOCKED | FHIR R4 export and reviewed import built, tested, used in a browser; export checked with fhir.resources (R4B). ABDM sandbox needs the owner's registration |

@@ -4,10 +4,14 @@ import AxeBuilder from "@axe-core/playwright";
 test("the footer leads to measured values, each dated and sourced, and the page is accessible", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "What we measured" }).click();
-  await expect(page.getByRole("heading", { name: "What we measured" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What we measured", level: 1 })).toBeVisible();
   const cost = page.getByRole("region", { name: "Cost" });
   await expect(cost).toContainText("about ₹0.65");
   await expect(cost).toContainText("2026-12-11");
+  await expect(cost.getByRole("link", { name: "Source for one conversation of 4 turns" })).toHaveAttribute(
+    "href",
+    "https://github.com/Ravikiranreddybada/sahay/blob/main/docs/04-system-design/cost-model.md",
+  );
   await expect(page.getByText("has not been measured")).toBeVisible();
   await page.mouse.move(640, 360);
   await page.mouse.wheel(0, 4000);

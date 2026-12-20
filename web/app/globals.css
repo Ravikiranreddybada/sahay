@@ -356,7 +356,7 @@ pre.attrs {
 .page { height: 100%; overflow: auto; padding: 32px 40px 56px; }
 .page > * { max-width: 1180px; margin-left: auto; margin-right: auto; }
 .page-head { margin-bottom: 24px; }
-.page h2, .report-head h2 { font-size: 24px; line-height: 1.2; font-weight: 650; letter-spacing: -0.02em; margin: 0 0 6px; }
+.page-head h1, .page h2, .report-head h2 { font-size: 24px; line-height: 1.2; font-weight: 650; letter-spacing: -0.02em; margin: 0 0 6px; }
 .sub { color: var(--text-2); max-width: 74ch; }
 .split { display: grid; grid-template-columns: minmax(340px, 440px) minmax(0, 1fr); gap: 20px; align-items: start; }
 .split.wide { grid-template-columns: minmax(340px, 480px) minmax(0, 1fr); }
