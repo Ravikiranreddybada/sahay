@@ -1,43 +1,18 @@
 # Resume bullets
 
-Checked against the code on 2026-12-10. Keep wording and numbers in step with the code.
+**Sahay | Grounded family care assistant** · [Source](https://github.com/Ravikiranreddybada/sahay) · [Demo](https://sahay-web-nu.vercel.app/) · [Evidence](https://sahay-web-nu.vercel.app/metrics)
 
-**Project line:** Sahay — Agentic Care Assistant for Orders, Lab Reports, Claims, Vaccination & Family Health Records (designed to serve 1 lakh daily active users)
+1. Built an 11-node LangGraph care assistant with 23 tools across five MCP servers, explicit confirmation for agent-proposed writes, session-scoped tool calls, durable checkpoints, and hybrid retrieval. Modeled capacity for a 100,000-DAU design target.
+2. Implemented deterministic emergency routing on matched English, Hinglish, and Devanagari inputs, a nine-check grounding verifier, and 13 OWASP-mapped threat rules. Added scoped, expiring caregiver consent, account export, and conversation erasure.
+3. Built an offline CI eval harness with 78 golden cases, 24 held-out cases, and 141 counterfactual variants across 15 scenarios. Added OTLP/JSON with GenAI conventions, Prometheus metrics, Docker Compose, and AWS Terraform configuration.
 
-**Links:** GitHub https://github.com/Ravikiranreddybada/sahay · Live demo https://sahay-web-nu.vercel.app/
-
-**Tech stack:** Python · FastAPI · LangGraph · MCP · Claude and Gemini adapters · hybrid RAG (BM25 + vector + RRF) · PostgreSQL · Redis · OpenTelemetry (OTLP, GenAI conventions) · Prometheus · WhatsApp Cloud API · Docker Compose · Terraform (AWS) · GitHub Actions · pytest · Next.js · React · TypeScript
-
-## Short versions (180–300 characters, put all three on every resume)
-
-1. Built a LangGraph care assistant (11 nodes, 5 MCP servers, 23 tools), designed to serve 1 lakh daily users, with human confirmation for every write, server-injected user IDs against IDOR, durable checkpoints, hybrid RAG, circuit breaking and semantic caching.
-2. Engineered health-safety guardrails: LLM-free emergency triage (English, Hinglish, Devanagari), a 9-check grounding verifier, 13 prompt-injection rules mapped to OWASP LLM Top 10, PII redaction, data export/erasure and expiring caregiver consent for family records.
-3. Built a CI eval gate (78 golden, 24 held-out and 141 counterfactual-fairness runs on a deterministic engine) with 360+ tests, OpenTelemetry tracing, Prometheus metrics, Docker Compose and Terraform for AWS; logged 32 incidents with causes and fixes.
-
-## Long versions
-
-### 1. Agent runtime
-Architected a healthcare care assistant, designed to serve 1 lakh daily active users, on an 11-node LangGraph state machine (guard, emergency, classify, plan tools, confirm, retrieve, answer, verify, handoff, smalltalk, finalize) with bounded loops, `interrupt()` confirmation for every write, durable PostgreSQL checkpoints and a per-thread turn lock (Redis across replicas). Tools are served by 5 MCP servers (23 tools), in-process or over Streamable HTTP with service-token auth; the hub injects `user_id` and per-user idempotency keys, so the model cannot ask for another user's data and a retried booking is not made twice. Retrieval fuses BM25 and vector search with RRF over structure-aware chunks with a version gate. Model tiers, retries, a circuit breaker, a semantic cache keyed on prompt and KB version, Redis rate limiting and an offline fallback cover LLM outages. The same agent serves a WhatsApp Cloud API webhook and queues each vaccine reminder once. Modelled cost: ₹2.3 per conversation.
-
-### 2. Trust layer
-Engineered the safety layer: deterministic emergency triage in English, Hinglish and Devanagari with zero LLM calls; a deterministic grounding verifier scoring 9 criteria (citation integrity, citation present, live data used, numbers grounded, IDs grounded, medical boundary, action honesty, no safety verdicts, interactions only from the medicine database); PII redaction with Aadhaar and card checksums, also applied to traces and the outbox; a 13-rule threat pack mapped to the OWASP LLM Top 10 that drops a session to read-only and strips indirect-injection lines from tool and KB data; DPDP Act data export and history erasure; and scoped, expiring caregiver consent enforced inside the MCP server.
-
-### 3. Delivery and observability
-Built the CI quality gate: 78 golden and 24 held-out end-to-end cases plus a counterfactual-invariance suite (141 runs) checking that gender, age, name, locality and language do not change the decision, with hard gates on emergency recall, write confirmation, cross-user leakage and counterfactual consistency. Every turn is traced in an own span store with OTLP/JSON export using OpenTelemetry GenAI conventions behind a privacy allow-list. 360+ tests (real PostgreSQL, fakeredis with Lua, remote MCP over HTTP), a Docker Compose stack, Terraform for AWS and GitHub Actions CI; 32 incidents logged with causes and fixes.
-
-### Extra (use when the role fits)
-Built family health features and a Next.js app: brand-to-molecule mapping, duplicate-molecule and recorded-interaction flags, lab trends across labs and units, doctor-visit brief, vaccination and surgery journeys, voice input, live node stream with confirm cards, WhatsApp simulator and trace waterfall.
-
-## What not to claim
-
-| Do not say | Why | Say instead |
-|---|---|---|
-| "serves 1 lakh users" | No production traffic. | "designed to serve" |
-| "multi-agent" | One LangGraph agent with 5 tool servers; there are no cooperating agents. | "agentic", "agent with 5 MCP tool servers" |
-| "sends exactly-once" | Reminders are queued once; delivery is at-least-once, and no real number is connected. | "queues each reminder once" |
-| "costs ₹2.3" | It comes from the [cost model](../04-system-design/cost-model.md), not a bill. | "modelled at ₹2.3" |
-| "Terraform-provisioned" | `terraform apply` has never been run. | "Terraform for AWS (validated, not applied)" |
-| eval scores for Claude or Gemini | The gate runs on the deterministic offline engine. | "on a deterministic engine" |
-| "neural / dense embeddings" | The default embedder is hashed word features; a neural one needs a TEI endpoint. | "vector search" |
-| "blocks every deploy" | CI checks pushes and PRs; the demo hosts deploy from `main` without waiting for it. | "CI quality gate" |
-| "medical reference" | The interaction table is a small demo set. | "recorded interactions from a curated demo set" |
+| Topic | Evidence and scope |
+|---|---|
+| Runtime | One LangGraph agent with five domain tool servers. PostgreSQL checkpoints, Redis admission and turn locking, transport service auth, and user-scoped idempotency support the design. Scope security claims to the controls and tests demonstrated. |
+| Models and retrieval | Claude and Gemini adapters, hosted Gemini on the demo, and a deterministic offline engine. BM25 and vector search are fused with RRF. The default vector representation uses hashed word features. Neural embeddings require a configured embedding service. |
+| Cost | ₹2.3 per four-turn conversation is a model. The separate live Gemini sample estimated about ₹0.65 from 10 completed turns at list prices. [Cost methodology](../04-system-design/cost-model.md) |
+| Quality | Offline cases passed 78/78 and 24/24 with agreement across the 141 variants. The recorded Gemini run passed 62/78 golden and 21/24 held-out. Gemini counterfactual results stopped at 73 variants because of quota. These are project-authored fixtures. [Eval strategy](../06-evals/eval-strategy.md) |
+| Tracing | The OTLP exporter publishes structured metadata, including known verifier criteria. Free-text diagnostics stay in the internal trace store. [ADR](../05-decisions/ADR-0022-otlp-export-privacy-allowlist.md) |
+| Delivery | Quote a test count only with the run, revision, and skips attached. Terraform configuration has been validated and AWS apply has not been run. The public demo is deployed on Vercel and Render. CI status is available in [Actions](https://github.com/Ravikiranreddybada/sahay/actions). |
+| WhatsApp | Implemented the Cloud API webhook and outbox and exercised the simulator. Real delivery needs a Meta app, registered number, token, and an approved reminder template. |
+| Incidents | The log records 32 numbered incidents across build, audit, and demo work. The October audit is INC-009–016. [Incident log](../07-debugging/incident-log.md) |

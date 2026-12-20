@@ -162,12 +162,11 @@ EMERGENCY_MESSAGES = {
     "self_harm": (
         "I'm really sorry you're feeling this way. You don't have to go through this alone. "
         "Please call the Tele-MANAS helpline at 14416 (free, 24x7) or 112 right now, and reach out to someone you trust. "
-        "I'm connecting you to a human care agent. "
         "(Tele-MANAS 14416 par abhi call karein — Hindi mein bhi madad milti hai.)"
     ),
     "default": (
         "This could be a medical emergency. Please call 112 or go to the nearest emergency room right now. "
-        "Don't wait for an online consultation. I'm alerting a human care agent to help you. "
+        "Don't wait for an online consultation. "
         "(Yeh emergency ho sakti hai — abhi 112 par call karein ya nazdeeki emergency room jaayein.)"
     ),
 }

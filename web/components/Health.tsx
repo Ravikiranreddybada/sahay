@@ -73,8 +73,11 @@ export function Health({ user, demo, localAccount, copy, onHistoryErased }: { us
       const link = document.createElement("a");
       link.href = url;
       link.download = fhir ? "sahay-records.fhir.json" : "sahay-my-data.json";
+      document.body.append(link);
       link.click();
-      URL.revokeObjectURL(url);
+      link.remove();
+      // Give the browser time to consume the Blob before releasing it.
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setRights(fhir ? "Your FHIR export is ready." : "Your data export is ready.");
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));

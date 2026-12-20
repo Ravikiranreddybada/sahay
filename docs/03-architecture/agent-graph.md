@@ -5,15 +5,19 @@ stateDiagram-v2
   [*] --> guard_in
   guard_in --> emergency: red flag
   guard_in --> classify
+  guard_in --> finalize: guard refusal or unsupported script
   classify --> handoff: human_agent
   classify --> smalltalk: chitchat
   classify --> plan_tools: intent has tools
   classify --> retrieve: knowledge-only intent
+  classify --> finalize: direct reply
   plan_tools --> plan_tools: read tool executed (≤ max_tool_steps)
   plan_tools --> confirm: write tool proposed
-  confirm --> plan_tools: approved → executed / declined
-  plan_tools --> retrieve: DONE
-  retrieve --> finalize: semantic cache hit
+  confirm --> retrieve: recorded outcome
+  confirm --> finalize: terminal confirmation outcome
+  plan_tools --> retrieve: done
+  plan_tools --> finalize: terminal planning outcome
+  retrieve --> finalize: cache, verified direct reply or abstention
   retrieve --> answer
   answer --> verify
   verify --> answer: failed, retries left (feedback injected)

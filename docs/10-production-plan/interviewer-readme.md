@@ -2,10 +2,7 @@
 
 ## Sequence
 
-1. The deterministic guard checks emergencies before any model call.
-2. The agent classifies, uses consent-scoped tools, retrieves grounded evidence, and verifies citations.
-3. A proposed write pauses for confirmation; a durable outbox dispatches channel work with retry and idempotency keys.
-4. Document PDFs are encrypted, extracted into a user-visible draft, and only become saved documents after an explicit confirmation.
+See the [chat and confirmation sequence](../03-architecture/architecture-overview.md#chat-and-confirmation) and the [live demo topology](../../README.md).
 
 ## Trade-offs
 
@@ -13,4 +10,4 @@ SQLite makes the local demonstration self-contained; PostgreSQL adapters provide
 
 ## Run guide
 
-Create the backend environment, install `backend/requirements.lock`, then run `uvicorn sahay.main:app --reload` from `backend/`. For the web app, run `npm install` and `npm run dev` from `web/`. Java reminder MCP builds with Java 21 and Maven from `mcp-java/`.
+Follow the [README quickstart](../../README.md#run-locally). The separate Java reminder MCP builds with Java 21 and Maven from `mcp-java/`.

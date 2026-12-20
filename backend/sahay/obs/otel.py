@@ -7,7 +7,7 @@ from a background thread (a slow collector never slows a turn).
 
 Privacy by default: this is health data. Only an allow-list of attributes leaves the box:
 names, routes, models, token counts, tool *names*, verifier criteria, threat-rule ids.
-Never tool arguments, tool results, retrieved text, prompts or answers.
+Free-text diagnostics and caller-supplied thread IDs stay in the internal trace store.
 """
 
 from __future__ import annotations
@@ -18,9 +18,11 @@ import queue
 import threading
 from typing import Any
 
+from ..agent.verify import CRITERIA
+
 log = logging.getLogger("sahay.otel")
-SAFE_ATTRS = {"route", "intent", "tier", "attempt", "stop_reason", "fallback", "degraded", "ok", "score", "problems", "writes",
-              "status", "interrupted", "approved", "hits", "top_k", "budget", "tokens", "included", "dropped", "calls", "cached"}
+SAFE_ATTRS = {"route", "intent", "tier", "attempt", "stop_reason", "fallback", "degraded", "ok", "score", "writes",
+              "status", "interrupted", "approved", "top_k", "budget", "tokens", "calls", "cached"}
 KIND_CLIENT, KIND_INTERNAL, KIND_SERVER = 3, 1, 2
 
 
@@ -61,15 +63,17 @@ def _span(sp: dict[str, Any], trace: dict[str, Any], provider: str) -> dict[str,
         attrs.update({"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": tool, "gen_ai.tool.type": "function",
                       "mcp.method.name": "tools/call", "sahay.mcp.server": a.get("server")})
     elif sp["kind"] == "retrieval":
-        attrs.update({"sahay.retrieval.hit_ids": [h.get("id") if isinstance(h, dict) else str(h) for h in (a.get("hits") or [])][:10]})
-        attrs.pop("sahay.hits", None)
+        attrs["sahay.retrieval.hit_count"] = len(a.get("hits") or [])
     elif sp["kind"] == "guard":
         if a.get("signals"):
             attrs["sahay.threat_rules"] = list(a["signals"])
         if a.get("sources"):
             attrs["sahay.indirect_injection_rules"] = sorted({r for v in a["sources"].values() for r in v})
-        if a.get("scorecard"):
-            attrs.update({f"sahay.verify.{k}": v for k, v in a["scorecard"].items()})
+        scorecard = a.get("scorecard")
+        if isinstance(scorecard, dict):
+            checks = {key: scorecard[key] for key in CRITERIA if isinstance(scorecard.get(key), bool)}
+            attrs.update({f"sahay.verify.{key}": passed for key, passed in checks.items()})
+            attrs["sahay.verify.failed_count"] = sum(not passed for passed in checks.values())
         if a.get("pii"):
             attrs["sahay.pii_types"] = sorted(a["pii"])
         if isinstance(a.get("triage"), dict):
@@ -94,7 +98,7 @@ def to_otlp(trace: dict[str, Any], *, service_version: str = "0.3.0", provider: 
         "traceId": trace["trace_id"], "spanId": _root_id(trace), "name": "invoke_agent sahay", "kind": KIND_SERVER,
         "startTimeUnixNano": str(start), "endTimeUnixNano": str(start + int(trace["totals"]["latency_ms"] * 1e6)),
         "attributes": _attrs({"gen_ai.operation.name": "invoke_agent", "gen_ai.agent.name": "sahay",
-                              "gen_ai.conversation.id": trace["thread_id"], "gen_ai.usage.input_tokens": trace["totals"]["tokens_in"],
+                              "gen_ai.usage.input_tokens": trace["totals"]["tokens_in"],
                               "gen_ai.usage.output_tokens": trace["totals"]["tokens_out"], "sahay.intent": meta.get("intent"),
                               "sahay.grounded": meta.get("grounded"), "sahay.cache_hit": meta.get("cache_hit"),
                               "sahay.cost_usd": trace["totals"]["cost_usd"]}),
@@ -136,4 +140,4 @@ class OTLPExporter:
                     self.sent += 1
                 except Exception as e:  # noqa: BLE001 - observability must never break a turn
                     self.failed += 1
-                    log.warning("otlp export failed: %s", e)
+                    log.warning("otlp export failed: %s", type(e).__name__)

@@ -38,7 +38,7 @@ jobs:
         run: pytest -q
       - name: Eval regression gate (offline engine, deterministic)
         run: python -m evals.run_evals
-      - name: Held-out eval (reported, not gated)
+      - name: Held-out eval and safety thresholds
         run: python -m evals.run_evals --set heldout
       - name: Dependency vulnerability gate
         run: |

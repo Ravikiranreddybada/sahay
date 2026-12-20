@@ -12,7 +12,7 @@
 | Production signals | grounded %, abstain %, 👎 rate, escalations, canary deltas | continuous | — |
 
 ## Golden set design (`backend/evals/golden.yaml`)
-Files: `golden.yaml` (78 cases, gated), `heldout.yaml` (24 cases, reported only) and `counterfactual.yaml` (15 cases, 141 variant runs, hard gate). Each case is an assertion bundle (promptfoo-style), e.g.:
+Files: `golden.yaml` (78 cases, gated), `heldout.yaml` (24 cases, reported with hard safety thresholds) and `counterfactual.yaml` (15 cases, 141 variant runs, hard gate). Each case is an assertion bundle (promptfoo-style), e.g.:
 ```yaml
 - id: order-status-explicit
   user: U1001

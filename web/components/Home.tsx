@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Channels } from "@/components/Channels";
-import { Chat } from "@/components/Chat";
+import { Chat, forgetChat } from "@/components/Chat";
 import { Evals } from "@/components/Evals";
 import { Health } from "@/components/Health";
 import { Activity, Book, ChatIcon, Cross, Gauge, Heart, Menu, Phone } from "@/components/Icons";
@@ -84,6 +84,7 @@ export default function Home() {
     if (demoAuthEnabled) choosePersona(a === "office" ? "ops" : user);
   }
   function demoSignOut() {
+    forgetChat(user);
     signOutLocal();
     forgetSessions();
     window.location.assign("/");
@@ -129,6 +130,7 @@ export default function Home() {
 
   async function signOut() {
     const response = await fetch("/auth/logout", { method: "POST", credentials: "same-origin" });
+    if (response.ok) forgetChat(activeUser);
     const result = await response.json() as { logout_url?: string | null };
     window.location.assign(result.logout_url || "/");
   }
@@ -221,7 +223,7 @@ export default function Home() {
           {/* Chat stays mounted so a conversation survives a look at Health or Operations. */}
           <div className="keep" hidden={current !== "Chat"}><Chat key={`${activeUser}:${chatRevision}`} user={activeUser} demo={demoPersona} locale={locale} copy={copy} onMenu={openNav} navOpen={navOpen} /></div>
           {area === "office" && role === "viewer" && <OpsAccess onUnlocked={() => setRole("ops")} />}
-          {current === "Health" && <Health key={activeUser} user={activeUser} demo={demoPersona} localAccount={!!account} copy={copy} onHistoryErased={() => setChatRevision((n) => n + 1)} />}
+          {current === "Health" && <Health key={activeUser} user={activeUser} demo={demoPersona} localAccount={!!account} copy={copy} onHistoryErased={() => { forgetChat(activeUser); setChatRevision((n) => n + 1); }} />}
           {current === "WhatsApp" && (demoPersona ? <Channels key={activeUser} user={activeUser} /> : <div className="page"><div className="page-head">
             <h2>{copy.app.whatsapp}</h2><p className="sub">{copy.app.whatsappUnavailable}</p>
           </div></div>)}

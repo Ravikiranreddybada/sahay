@@ -61,3 +61,19 @@ matters more than recall once recall@5 ≥ 0.95 on the golden set).
 - Embeddings: Voyage/Cohere (multilingual for Hinglish), stored in pgvector with HNSW (`m=16, ef_construction=64`).
 - Reranker: cross-encoder on top-20 behind a flag; adopt only if eval shows ≥ +3 pts answer accuracy for ≤ +150 ms p95.
 - Ingestion via SQS worker on S3 upload events; `kb_version` = hash of indexed chunk hashes, part of the cache key.
+
+
+## Evidence to answer
+
+```mermaid
+flowchart LR
+  RRF["Ranked policy chunks"] --> Evidence["Version-gated evidence"]
+  Tool["Member-scoped tool results"] --> Draft["Draft answer"]
+  Evidence --> Draft
+  Tool --> Verify{"Deterministic verifier"}
+  Evidence --> Verify
+  Draft --> Verify
+  Verify -->|Pass| Final["Answer with sources"]
+  Verify -->|Fail with retry budget| Draft
+  Verify -->|Fail after retry budget| Abstain["Abstain or offer handoff"]
+```
