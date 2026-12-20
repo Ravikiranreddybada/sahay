@@ -17,12 +17,12 @@ Short version:
   https://sahay-web-nu.vercel.app), API on Render (`sahay-api`, `srv-dbbhfmuq1p3s73ckutdg`,
   https://sahay-api-ki2z.onrender.com), database on Neon PostgreSQL (project `dry-art-85203173`, org
   `org-square-truth-45666606`). After every change that affects the demo, commit and push to `main`, make sure the
-  deploy went live (`render deploys list <id>`, `vercel ls`; Render auto-deploys on commit, Vercel needs the web
-  project linked), and check the live URL. Do not leave the demo behind `main`.
+  deploy went live (provider dashboard or `render deploys list <id>` and `vercel ls`), and check the live URL. Do not leave the demo behind `main`.
   - Schema change (new migration): the Render service has **no migrate step**. Run
     `cd backend && SAHAY_ENV=demo ../.venv/bin/python -m sahay.channels.migrate_outbox` against Neon (URL in
     `backend/.env` as `SAHAY_DATABASE_URL`) in the same turn, then check the live API.
-  - Vercel is not git-triggered. Deploy with `vercel deploy --prod --yes` from the **repo root** (the project's Root
+  - Vercel production deployment is Git-linked. If it does not roll out, deploy with `vercel deploy --prod --yes`
+    from the **repo root** (the project's Root
     Directory is `web`, so running it inside `web/` fails). The root needs `.vercel/project.json` (copy `web/.vercel/project.json`;
     both are gitignored) and `.vercelignore` keeps the upload under 10 MB. The CLI is in `$(npm prefix -g)/bin` (not on PATH).
   - Render deploy: `render deploys create srv-dbbhfmuq1p3s73ckutdg --wait --confirm`.
