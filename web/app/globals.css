@@ -250,7 +250,7 @@ svg { flex: none; }
 .starters button:disabled { opacity: 0.5; }
 .sg-label { font-size: var(--t-xs); color: var(--text-3); }
 .sg-q { font-size: 13px; line-height: 1.4; color: var(--text); }
-.blank-note { margin-top: 20px !important; font-size: var(--t-s); color: var(--text-3) !important; }
+.blank-note { margin-top: 20px !important; font-size: var(--t-s); color: var(--text-2) !important; }
 
 .entry-q { display: flex; justify-content: flex-end; }
 .ballpoint {
@@ -696,7 +696,7 @@ body { background: var(--bg); font-size: 15px; letter-spacing: 0; font-variant-n
 .starters[data-tone="sky"] { --pic: #fff0c9; --pic-ink: #8a5f00; }
 .starters[data-tone="rose"] { --pic: #fde0da; --pic-ink: #b3261e; }
 .sg-q { font-size: 15.5px; font-weight: 600; line-height: 1.35; color: var(--text); text-wrap: pretty; }
-.blank-note { margin-top: 18px !important; font-size: 13px; color: var(--text-3) !important; text-align: center; }
+.blank-note { margin-top: 18px !important; font-size: 13px; color: var(--text-2) !important; text-align: center; }
 
 /* conversation */
 .answer .para { display: block; }
