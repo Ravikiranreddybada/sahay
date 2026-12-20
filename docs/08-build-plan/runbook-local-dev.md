@@ -1,21 +1,26 @@
 # Local Runbook
 
+Follow the [README quickstart](../../README.md#run-locally) for the locked, key-free sample stack.
+
+## Tests and evals
+
+From the repository root, after installing the runtime lock in the quickstart:
+
 ```bash
-cd ~/Documents/S-Prep/Projects/sahay
-python3 -m venv .venv && .venv/bin/pip install -e "backend[dev]"
-
-# optional: real model (otherwise deterministic offline engine)
-export ANTHROPIC_API_KEY=sk-ant-...
-
-# API
-cd backend && ../.venv/bin/uvicorn sahay.main:app --reload --port 8000
-
-# Web (new terminal)
-cd web && npm install && npm run dev   # landing http://localhost:3000 · app http://localhost:3000/app
-
-# Tests + eval gate (optional while building: no phase waits for them)
-cd backend && ../.venv/bin/pytest -q && ../.venv/bin/python -m evals.run_evals
+.venv/bin/pip install -e "backend[dev]"
+cd backend
+SAHAY_DATABASE_URL= SAHAY_REDIS_URL= SAHAY_LLM_PROVIDER=offline ../.venv/bin/pytest -q -rs
+SAHAY_DATABASE_URL= SAHAY_REDIS_URL= SAHAY_LLM_PROVIDER=offline ../.venv/bin/python -m evals.run_evals
+SAHAY_DATABASE_URL= SAHAY_REDIS_URL= SAHAY_LLM_PROVIDER=offline ../.venv/bin/python -m evals.run_evals --set heldout
 ```
+
+For dedicated local integration services, set both `SAHAY_TEST_PG_URL` and
+`SAHAY_TEST_DATABASE_URL` to a disposable PostgreSQL test database with pgvector.
+Set `SAHAY_TEST_REDIS_URL` to a disposable Redis instance. Keep demo and production URLs out of tests.
+
+To start the Compose stack, run `docker compose up --build` at the repository root with a running Docker daemon.
+For provider-backed checks, set `SAHAY_LLM_PROVIDER=gemini` and `GEMINI_API_KEY`, or
+`SAHAY_LLM_PROVIDER=anthropic` and `ANTHROPIC_API_KEY`. Prefer an isolated SQLite data directory for evals.
 
 ## Try it
 ```bash

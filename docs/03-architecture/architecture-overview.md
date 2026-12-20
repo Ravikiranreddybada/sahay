@@ -1,6 +1,8 @@
 # Architecture Overview
 
-## Component diagram
+## Proposed AWS topology
+
+The [README](../../README.md) shows the deployed demo separately.
 
 ```mermaid
 flowchart LR
@@ -28,7 +30,8 @@ flowchart LR
   HUB --> M2[MCP: care_services]
   HUB --> M3[MCP: claims]
   HUB --> M4[MCP: care_journeys]
-  M1 & M2 & M3 & M4 --> DS[(Domain services / DBs)]
+  HUB --> M5[MCP: health]
+  M1 & M2 & M3 & M4 & M5 --> DS[(Domain services / DBs)]
 
   G <--> CP[(Aurora PG<br/>checkpoints)]
   SC <--> R[(Redis)]
@@ -66,3 +69,82 @@ See: [agent-graph.md](agent-graph.md) · [rag-pipeline.md](rag-pipeline.md) ·
 [mcp-layer.md](mcp-layer.md) · [context-engineering.md](context-engineering.md) ·
 [safety-and-guardrails.md](safety-and-guardrails.md) · [data-model.md](data-model.md) ·
 [api-reference.md](api-reference.md)
+
+## Chat and confirmation
+
+```mermaid
+sequenceDiagram
+    actor Person
+    participant API as FastAPI
+    participant Graph as LangGraph
+    participant State as Checkpoints
+    participant Hub as Scoped MCP tools
+    Person->>API: Send message
+    API->>Graph: Authenticated member and thread
+    Graph->>Graph: Guard and deterministic emergency check
+    alt Emergency rule matches
+        Graph-->>Person: Emergency instructions through SSE
+    else Read or policy request
+        Graph->>Hub: Read tool when needed
+        Hub-->>Graph: Scoped result
+        Graph->>Graph: Retrieve evidence, answer and verify
+        Graph-->>Person: Final answer through SSE
+    else Write proposed
+        Graph->>State: Save pending action
+        Graph-->>Person: Interrupt and confirmation card through SSE
+        Person->>API: Approve or decline
+        API->>Graph: Resume authenticated thread
+        Graph->>State: Load pending action
+        opt Approved
+            Graph->>Hub: Execute with member identity and idempotency key
+            Hub-->>Graph: Write result
+        end
+        Graph-->>Person: Verified outcome through SSE
+    end
+```
+
+## WhatsApp and reminders
+
+```mermaid
+flowchart LR
+  Meta["Meta webhook"] --> Gate["Signature check and inbound deduplication"]
+  Gate --> Link["Resolve verified number to member"]
+  Link --> Agent["Same LangGraph agent"]
+  Agent --> Prompt["Single-use confirmation for writes"]
+  Prompt --> Agent
+  Agent --> Outbox["Outbox"]
+  Scheduler["Vaccine reminder sweep"] --> Outbox
+  Simulator["Sample simulator"] --> Agent
+  Outbox --> Worker["Delivery worker"]
+  Worker -->|Meta credentials and template configured| Cloud["WhatsApp Cloud API"]
+  Worker -->|Demo| Sim["Simulated delivery"]
+```
+
+## CI and evals
+
+```mermaid
+flowchart TD
+  Change["Push or pull request"] --> Install["Install runtime lock and dev tools"]
+  Install --> Lint["Ruff and Mypy"] --> Tests["Backend tests and Postgres service"]
+  Tests --> Golden["Golden and counterfactual gates"] --> Heldout["Held-out safety thresholds"]
+  Heldout --> Audit["Dependency audit and evidence"]
+  Change --> Web["Web types, unit tests, build and Chromium"]
+  Change --> Infra["Terraform validation and Compose build"]
+  Schedule["Schedule or manual dispatch"] --> Credential{"Provider credential present?"}
+  Credential -->|Yes| Model["Provider-backed golden run"]
+  Credential -->|No on schedule| Skip["Record skip"]
+  Credential -->|No on manual run| Fail["Fail credential check"]
+```
+
+## Consent and telemetry boundaries
+
+```mermaid
+flowchart LR
+  Person["Signed-in member"] --> API["API resolves member identity"]
+  API --> Hub["Tool hub injects identity"]
+  Hub --> MCP["MCP checks caregiver grant, scope and expiry"]
+  MCP --> Records[("Family records")]
+  API --> Internal[("Access-controlled internal traces")]
+  Internal --> Export["OTLP filter · known criteria and counts"]
+  Export --> Collector["Optional external collector"]
+```

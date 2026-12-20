@@ -276,3 +276,11 @@ Areas: [phase-built.md](phase-built.md).
 | H-8 | DEFERRED |
 | H-9 | DEFERRED |
 | H-10 | DEFERRED |
+
+## Hiring-panel review follow-up
+
+- OTLP export excludes free-text verifier diagnostics and caller-supplied thread IDs from new and stored traces. The regression check retains known verdict booleans and a failure count.
+- The backend type check and offline evals pass locally against the runtime lock. GitHub Actions is the source for current remote job status.
+- The README quickstart uses the runtime lock, explicit dev configuration, and the built-in sample stack. Public claims, screenshots, diagrams, and contribution instructions are linked from the README.
+- Chat refresh restores saved server history using a thread pointer scoped to the selected account in the current browser tab. Incomplete turns are never automatically resubmitted. Sign-out and chat erasure remove the local pointer.
+- External verification still needs a production deployment credential for Vercel, Render deployment access or a successful automatic rollout, a dedicated real email and Google test account, a Meta app with a registered number and approved template, an authorized OTLP collector, and sufficient provider quota for a complete model run. AWS deployment and repository license selection remain owner decisions.

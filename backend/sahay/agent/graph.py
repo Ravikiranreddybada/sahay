@@ -92,7 +92,7 @@ ABSTAIN_TEXT = (
     "I want to be sure before I answer this, and I don't have a verified source for it right now. "
     "I can connect you to a care specialist who can confirm."
 )
-DEMO_NO_STAFF = {"emergency": " This is a demo: no care agent is on duty, so please make that call yourself.",
+DEMO_NO_STAFF = {"emergency": " This demo has no care agent on duty. Call for help now.",
                  "handoff": " This is a demo: nobody is on duty to reply."}
 REFUSAL_TEXT = "I can only help with your own account here, and I can't take actions on that request."
 
@@ -503,12 +503,12 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
             record = results[-1]
             data = record.get("result")
             refs = [record["ref"]] if data else []
-            draft = {"answer": render_tool_result(record), "citations": refs, "abstained": not refs}
+            draft: dict[str, Any] = {"answer": render_tool_result(record), "citations": refs, "abstained": not refs}
             if last_tool == "set_vaccination_reminder" and data and data.get("status") == "active":
                 if data["channel"] == "sms" or not (s.whatsapp_access_token and s.whatsapp_phone_number_id):
-                    draft["answer"] += " Messages are simulated in this setup."
+                    draft["answer"] = draft["answer"] + " Messages are simulated in this setup."
                 elif not s.whatsapp_reminder_template_id:
-                    draft["answer"] += " WhatsApp delivery needs an approved reminder template."
+                    draft["answer"] = draft["answer"] + " WhatsApp delivery needs an approved reminder template."
             ctx = assemble(query=search_query, budget=s.context_budget_tokens, tool_results=results, evidence=[],
                            profile=None, memory=[], summary=None, notes=[])
             had_write = bool(data and data.get("status") != "not_performed" and hub.tools[record["tool"]].writes)

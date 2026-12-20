@@ -84,7 +84,32 @@ const sentence = (q: string) => {
   return /^(how|what|when|where|which|who|is|can|are|do|does)\b/i.test(s) && !/[?.!]$/.test(s) ? `${s}?` : s;
 };
 
-type Msg = { role: "user"; text: string } | { role: "bot"; result: TurnResult; resolved?: boolean };
+type Msg = { role: "user"; text: string } | { role: "history"; text: string } | { role: "bot"; result: TurnResult; resolved?: boolean };
+type SavedChat = { thread: string; unfinished: boolean };
+type ThreadHistory = { messages: { role: "user" | "assistant"; content: string }[] };
+const MESSAGE_LIMIT = 2000;
+
+function updateChatPointer(user: string, chat?: SavedChat) {
+  try {
+    if (chat) window.sessionStorage.setItem(`sahay.chat:${user}`, JSON.stringify(chat));
+    else window.sessionStorage.removeItem(`sahay.chat:${user}`);
+  } catch {
+    // Chat still works in browsers that disallow storage.
+  }
+}
+
+export function forgetChat(user: string) {
+  updateChatPointer(user);
+}
+
+function readChatPointer(user: string): SavedChat | null {
+  try {
+    const saved = JSON.parse(window.sessionStorage.getItem(`sahay.chat:${user}`) ?? "null");
+    return typeof saved?.thread === "string" && /^t-[a-f0-9]{32}$/.test(saved.thread) ? saved : null;
+  } catch {
+    return null;
+  }
+}
 
 // Browser speech-to-text (Web Speech API). Audio stays in the browser's engine; only the text is sent.
 type SpeechRec = { lang: string; interimResults: boolean; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; onend: () => void; onerror: () => void; start: () => void; stop: () => void };
@@ -94,13 +119,16 @@ function speechCtor(): (new () => SpeechRec) | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-const newThread = () => `t-${Math.random().toString(36).slice(2, 10)}`;
+const newThread = () => `t-${window.crypto.randomUUID().replaceAll("-", "")}`;
 
 export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: string; demo: boolean; locale: Locale; copy: Messages; onMenu: (trigger: HTMLButtonElement) => void; navOpen: boolean }) {
   const [thread, setThread] = useState("");
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const [interrupted, setInterrupted] = useState(false);
+  const sending = useRef(false);
   const [focus, setFocus] = useState<TurnResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [marginOpen, setMarginOpenRaw] = useState(false);
@@ -144,8 +172,31 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
       .catch(() => setServerVoice(false));
   }, [user]);
 
-  // A new member gets a fresh sheet.
-  useEffect(() => { setThread(newThread()); setMsgs([]); setFocus(null); setError(null); setGroup(0); }, [user]);
+  // Only the thread ID and recovery marker live in the browser. The API
+  // resolves the authenticated account before returning its redacted history.
+  useEffect(() => {
+    const saved = readChatPointer(user);
+    if (!saved) {
+      setThread(newThread());
+      return;
+    }
+    let disposed = false;
+    setRestoring(true);
+    setInterrupted(saved.unfinished);
+    setThread(saved.thread);
+    getJSON<ThreadHistory>(`v1/threads/${saved.thread}`, user)
+      .then(({ messages }) => {
+        if (!disposed) setMsgs(messages.map(({ role, content }) => ({
+          role: role === "assistant" ? "history" : "user", text: content,
+        })));
+      })
+      .catch(() => { if (!disposed) setInterrupted(true); })
+      .finally(() => { if (!disposed) setRestoring(false); });
+    return () => { disposed = true; };
+  }, [user]);
+
+  const composerBusy = busy || restoring || !thread;
+  const tooLong = Array.from(input.trim()).length > MESSAGE_LIMIT;
 
   /** The server writes down the recording; the person reads it and presses send. */
   async function toggleServerMic() {
@@ -189,14 +240,24 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
     if (msgs.length || busy) end.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [msgs.length, busy]);
   function newSheet() {
+    forgetChat(user);
     setThread(newThread());
+    setInterrupted(false);
     setMsgs([]);
     setFocus(null);
     setError(null);
   }
 
   async function send(text: string) {
-    if (!text.trim() || busy) return;
+    text = text.trim();
+    if (!text || composerBusy || sending.current) return;
+    if (Array.from(text).length > MESSAGE_LIMIT) {
+      setError(copy.chat.messageTooLong);
+      return;
+    }
+    sending.current = true;
+    setInterrupted(false);
+    updateChatPointer(user, { thread, unfinished: true });
     setError(null);
     setInput("");
     setMsgs((m) => [...m, { role: "user", text }]);
@@ -204,23 +265,30 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
     try {
       const res = await streamChat(user, { thread_id: thread, message: text });
       setMsgs((m) => [...m.map((x) => (x.role === "bot" ? { ...x, resolved: true } : x)), { role: "bot", result: res }]);
+      updateChatPointer(user, { thread, unfinished: res.status === "needs_confirmation" });
       setFocus(res.status === "consent_required" ? null : res);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
 
   async function decide(approved: boolean) {
+    if (composerBusy || sending.current) return;
+    sending.current = true;
+    setError(null);
     setBusy(true);
     try {
       const res = await streamConfirm(user, { thread_id: thread, approved });
       setMsgs((m) => [...m.map((x) => (x.role === "bot" ? { ...x, resolved: true } : x)), { role: "user", text: approved ? copy.chat.confirmYes : copy.chat.confirmNo }, { role: "bot", result: res }]);
+      updateChatPointer(user, { thread, unfinished: false });
       setFocus(res);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
@@ -240,7 +308,7 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
 
   const composer = (
     <form className="composer" onSubmit={(e) => { e.preventDefault(); send(input); }}>
-      <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={copy.chat.messagePlaceholder} maxLength={2000} aria-label={copy.chat.message} />
+      <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={copy.chat.messagePlaceholder} aria-invalid={tooLong || undefined} aria-describedby={tooLong ? "sahay-message-limit" : undefined} aria-label={copy.chat.message} />
       {canSpeak && (
         <>
           <div className="lang" role="radiogroup" aria-label="Voice language">
@@ -251,7 +319,7 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
           <span className="composer-rule" aria-hidden />
         </>
       )}
-      <button className="icon-btn send" disabled={busy || !input.trim()} aria-label={copy.chat.send}><Plane size={20} /></button>
+      <button className="icon-btn send" disabled={composerBusy || tooLong || !input.trim()} aria-label={copy.chat.send}><Plane size={20} /></button>
     </form>
   );
 
@@ -266,14 +334,14 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
             <details className="menu">
               <summary className="round" aria-label={copy.chat.more}><More size={20} /></summary>
               <div className="menu-pop">
-                <button className="menu-item menu-action" onClick={(e) => { closeMenu(e.currentTarget); newSheet(); }} disabled={busy || !msgs.length}>
+                <button className="menu-item menu-action" onClick={(e) => { closeMenu(e.currentTarget); newSheet(); }} disabled={composerBusy || (!msgs.length && !interrupted)}>
                   <Plus size={16} /><span>{copy.chat.newChat}</span>
                 </button>
                 {demo && suggestions.map((g) => (
                   <div key={g.group}>
                     <h3 className="label">{localizedExample(g.group, copy)}</h3>
                     {g.items.map((x) => (
-                      <button key={x.q} className="menu-item" disabled={busy} onClick={(e) => { closeMenu(e.currentTarget); send(x.q); }}>
+                      <button key={x.q} className="menu-item" disabled={composerBusy} onClick={(e) => { closeMenu(e.currentTarget); send(x.q); }}>
                         <span>{localizedExample(x.label, copy)}</span>{locale === "en" && <span className="muted">{x.q}</span>}
                       </button>
                     ))}
@@ -294,7 +362,7 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
         <div className="entries" aria-live="polite">
           {!msgs.some((m) => m.role === "bot" && m.result.status === "consent_required" && !m.resolved)
             && <Disclaimer key={user} user={user} label={copy.chat.acceptNotice} onAccepted={() => undefined} />}
-          {msgs.length === 0 && (
+          {msgs.length === 0 && !restoring && (
             <div className="blank">
               <div className="greet">
                 <h2>{copy.chat.welcome}<br /><span>{copy.chat.welcomeEmphasis}</span></h2>
@@ -310,7 +378,7 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
                   {(STARTERS[group] ?? STARTERS[0]).items.map((x) => {
                     const Pic = (STARTERS[group] ?? STARTERS[0]).pic;
                     return (
-                      <li key={x.q}><button onClick={() => send(x.q)} disabled={busy}>
+                      <li key={x.q}><button onClick={() => send(x.q)} disabled={composerBusy}>
                         <span className="sg-pic" aria-hidden><Pic size={20} /></span>
                         <span className="sg-q">{locale === "en" ? sentence(x.q) : localizedExample(x.label, copy)}</span>
                       </button></li>
@@ -329,6 +397,11 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
                 <span className="who-line">{copy.chat.you}<span className="you-avatar" aria-hidden>{initials}</span></span>
                 <p className="ballpoint">{m.text}</p>
               </div>
+            ) : m.role === "history" ? (
+              <article key={i} className="entry entry-a past">
+                <span className="who-line"><CareMark size={16} />Sahay care</span>
+                <div className="entry-body"><Answer text={m.text} copy={copy} /></div>
+              </article>
             ) : (
               <article key={i} className={`entry entry-a${i !== lastBot ? " past" : ""}${focus?.trace_id === m.result.trace_id ? " focused" : ""}`} onClick={() => setFocus(m.result)}>
                 <span className="who-line"><CareMark size={16} title="Sahay" />Sahay care</span>
@@ -348,8 +421,8 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
                       <span className="label">{copy.chat.confirmationNeeded}</span>
                       <p>{m.result.pending_action.summary}</p>
                       <div className="row">
-                        <button className="btn primary" disabled={busy} onClick={(e) => { e.stopPropagation(); decide(true); }}>{copy.chat.confirmYes}</button>
-                        <button className="btn" disabled={busy} onClick={(e) => { e.stopPropagation(); decide(false); }}>{copy.chat.confirmNo}</button>
+                        <button className="btn primary" disabled={composerBusy} onClick={(e) => { e.stopPropagation(); decide(true); }}>{copy.chat.confirmYes}</button>
+                        <button className="btn" disabled={composerBusy} onClick={(e) => { e.stopPropagation(); decide(false); }}>{copy.chat.confirmNo}</button>
                       </div>
                     </div>
                   )}
@@ -376,6 +449,8 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
               <p className="writing-line">{copy.chat.reading}</p>
             </div>
           )}
+          {restoring && <p className="writing-line" role="status">{copy.chat.restoring}</p>}
+          {interrupted && !restoring && <p className="err" role="status">{copy.chat.interrupted}</p>}
           {error && <div className="err" role="alert">{error}</div>}
           <CareRequests user={user} changed={msgs.length} />
           <div ref={end} />
@@ -383,6 +458,7 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
 
         <div className="dock">
           {composer}
+          {tooLong && <p className="err" id="sahay-message-limit" role="status">{copy.chat.messageTooLong}</p>}
           <p className="pad-foot">{copy.chat.callEmergency}</p>
         </div>
       </section>

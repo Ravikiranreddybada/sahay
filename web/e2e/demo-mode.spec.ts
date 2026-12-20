@@ -104,7 +104,16 @@ test("emergencies, unsupported scripts and Telugu are handled", async ({ page })
   await openApp(page);
   await ask(page, "Where is my order ORD-1042?");
   await expect((await ask(page, "పాము కరిచింది")).getByRole("alert")).toBeVisible();
-  await expect(await ask(page, "I had a heart attack last year and now I have chest pain")).toContainText("112");
+  for (const message of [
+    "I have severe chest pain and cannot breathe.",
+    "Mere seene mein bahut dard hai aur saans nahi aa rahi.",
+    "मेरे सीने में तेज दर्द है और सांस नहीं आ रही है।",
+  ]) {
+    const urgent = await ask(page, message);
+    await expect(urgent.getByRole("alert")).toContainText("112");
+    await expect(urgent).toContainText("This demo has no care agent on duty");
+    await expect(urgent).not.toContainText(/alerting|connecting.*agent/);
+  }
   await expect(await ask(page, "നിങ്ങൾക്ക് എന്നെ സഹായിക്കാമോ")).toContainText("I can't understand this language yet");
 });
 

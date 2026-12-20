@@ -8,8 +8,7 @@ another agent, or deployed as their own service:
 
 Conventions every tool follows (enforced by the hub, see hub.py):
 * `user_id` is the first parameter and is injected by the hub from the authenticated
-  session. It is removed from the schema the LLM sees, so the model *cannot* ask for
-  another user's data (IDOR by prompt injection is structurally impossible).
+  session. It is removed from the schema the LLM sees, so the tool schema cannot supply a different caller identity. Domain queries and consent checks enforce access.
 * Write tools take `idempotency_key` (also hub-injected) and are marked destructive, so the
   agent asks for explicit user confirmation before calling them.
 * Errors are raised with a user-safe message; results are typed dicts (structured content).
