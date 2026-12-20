@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { acceptNotice } from "./notice";
@@ -39,11 +40,16 @@ test("refresh during a turn restores the conversation without resending the requ
 });
 
 test("downloads saved sample data and keeps erased history out of a reloaded chat", async ({ page }) => {
-  await page.goto("/app");
+  await page.goto("/signup");
+  await page.getByLabel("Your name").fill("Export Test");
+  await page.getByLabel("Email").fill(`export-${randomUUID()}@example.com`);
+  await page.getByLabel("Password", { exact: true }).fill("care-pass-123");
+  await page.getByRole("button", { name: "Create account", exact: true }).click();
+  await expect(page).toHaveURL(/\/app$/);
   await acceptNotice(page);
-  await page.getByRole("textbox", { name: "Message" }).fill("Where is my order ORD-1042?");
+  await page.getByRole("textbox", { name: "Message" }).fill("How long does a refund take for a cancelled medicine order?");
   await page.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(page.getByText(/out for delivery/i)).toBeVisible();
+  await expect(page.locator(".entry-a .answer").last()).toContainText(/refund/i);
 
   const nav = page.locator("nav.nav");
   await nav.getByRole("tab", { name: "Health" }).click();
@@ -57,7 +63,7 @@ test("downloads saved sample data and keeps erased history out of a reloaded cha
   const erase = page.getByRole("button", { name: "Erase chat history" });
   await erase.click();
   await erase.click();
-  await expect(page.getByRole("status", { name: "" }).filter({ hasText: /Erased 1 conversation/ })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /Erased 1 conversation/ })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
   await expect(page.locator(".entry-a")).toHaveCount(0);
