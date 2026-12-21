@@ -120,61 +120,6 @@
   top: 24px;
 }
 
-/* ---------- Intro ---------- */
-
-.intro {
-  position: fixed;
-  inset: 0;
-  z-index: 110;
-  background: var(--olive);
-  animation: introOut 340ms ease 560ms forwards;
-}
-.introCard {
-  position: absolute;
-  inset: 32px;
-  display: grid;
-  place-items: center;
-  border-radius: 40px;
-  background: var(--brown);
-  box-shadow: 0 40px 80px -30px rgb(46 30 20 / 55%);
-  animation: introLift 480ms var(--ease-io) 420ms forwards;
-}
-.introMark {
-  color: #fff;
-  animation: introMark 900ms var(--ease-out) both;
-}
-.introSkip {
-  position: absolute;
-  right: 48px;
-  bottom: 48px;
-  padding: 10px 18px;
-  border-radius: 999px;
-  color: #fff !important;
-  font-size: 15px;
-  font-weight: 600;
-  background: rgb(255 255 255 / 12%) !important;
-}
-.introSkip:focus-visible {
-  outline-color: #fff !important;
-}
-@keyframes introLift {
-  to {
-    transform: translateY(-112%);
-  }
-}
-@keyframes introOut {
-  to {
-    background: transparent;
-    visibility: hidden;
-  }
-}
-@keyframes introMark {
-  from {
-    transform: scale(0.6) rotate(-45deg);
-    opacity: 0;
-  }
-}
-
 /* ---------- Sheet + nav ---------- */
 
 .sheet {
@@ -372,7 +317,6 @@
     scale(calc(1 - var(--hero-p, 0) * 0.14));
   transform-origin: 30% 30%;
   will-change: transform;
-  animation: sphereIn 1300ms var(--ease-out) 620ms both;
 }
 .sphere {
   position: absolute;
@@ -410,14 +354,6 @@
   background: radial-gradient(closest-side, rgb(96 60 50 / 55%), rgb(96 60 50 / 0%));
   filter: blur(14px);
 }
-@keyframes sphereIn {
-  from {
-    opacity: 0;
-    translate: 0 60px;
-    scale: 0.86;
-  }
-}
-
 .heroCopy {
   position: absolute;
   right: 33px;
@@ -437,16 +373,6 @@
 }
 .heroLine {
   display: block;
-  animation: lineUp 1000ms var(--ease-out) both;
-}
-.heroLine:nth-child(1) {
-  animation-delay: 760ms;
-}
-.heroLine:nth-child(2) {
-  animation-delay: 840ms;
-}
-.heroLine:nth-child(3) {
-  animation-delay: 920ms;
 }
 .heroOlive {
   color: var(--olive-text);
@@ -472,14 +398,6 @@
   stroke-width: 8;
   stroke-linecap: round;
   vector-effect: non-scaling-stroke;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: draw 1100ms var(--ease-io) 1350ms forwards;
-}
-@keyframes draw {
-  to {
-    stroke-dashoffset: 0;
-  }
 }
 @keyframes lineUp {
   from {
@@ -493,14 +411,12 @@
   font-size: 20px;
   line-height: 32px;
   color: var(--ink);
-  animation: lineUp 1000ms var(--ease-out) 1040ms both;
 }
 
 .tryDemo {
   position: absolute;
   left: 25px;
   bottom: 30px;
-  animation: lineUp 1000ms var(--ease-out) 1100ms both;
 }
 
 /* ---------- Shared panels + reveal ---------- */
@@ -1784,17 +1700,11 @@ a.storeCard:hover .storeDot {
 /* ---------- Reduced motion ---------- */
 
 @media (prefers-reduced-motion: reduce) {
-  .intro {
-    display: none;
-  }
   .root *,
   .root *::before,
   .root *::after {
     animation: none !important;
     transition: none !important;
-  }
-  .ellipse path {
-    stroke-dashoffset: 0;
   }
   .root[data-js] .rise:not([data-in]) {
     opacity: 1;

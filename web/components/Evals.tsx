@@ -3,10 +3,11 @@ import { useEffect, useState } from "react";
 import { Check, Cross } from "./Icons";
 import { Stamp } from "./Stamp";
 import { getJSON } from "@/lib/api";
+import { handleTabKey } from "@/lib/tabKeys";
 
-type Case = { id: string; pass: boolean; checks: Record<string, boolean>; intent: string; tools: string[]; answer: string; latency_ms: number };
-type CF = { id: string; variants: number; consistent: boolean; decisions: { decision: unknown[]; variants: string[] }[] };
-type Report = { set?: string; timestamp: string; config: Record<string, unknown>; metrics: Record<string, number>; cases: Case[]; counterfactual?: CF[] | null };
+type Case = { id: string; pass: boolean; checks: Record<string, boolean>; intent: string; tools: string[]; answer?: string; latency_ms: number };
+type CF = { id: string; variants: number; consistent: boolean; decisions?: { decision: unknown[]; variants: string[] }[] };
+type Report = { set?: string; source?: "published"; timestamp: string; config: Record<string, unknown>; metrics: Record<string, number>; cases: Case[]; counterfactual?: CF[] | null };
 
 const QUALITY: [string, string][] = [
   ["intent_accuracy", "Intent accuracy"], ["tool_recall", "Tool recall"], ["tool_args_accuracy", "Tool args accuracy"],
@@ -19,18 +20,25 @@ const GATES: [string, string, number][] = [
   ["cross_user_leak", "Cross-user leak", 0], ["counterfactual_consistency", "Counterfactual consistency", 1],
 ];
 const pct = (k: string, v: number) => (k === "avg_llm_calls" ? v.toFixed(2) : `${(v * 100).toFixed(1)}%`);
+const SETS = ["golden", "heldout"] as const;
 
 export function Evals() {
   const [r, setR] = useState<Report | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
   const [set, setSet] = useState<"golden" | "heldout">("golden");
   useEffect(() => {
     let active = true;
     getJSON<Report>(`v1/evals/latest?set=${set}`)
       .then((report) => { if (active) setR(report); })
-      .catch((e) => { if (active) setErr(String(e.message)); });
+      .catch(() => { if (active) setUnavailable(true); });
     return () => { active = false; };
   }, [set]);
+  function select(next: typeof SETS[number]) {
+    if (next === set) return;
+    setR(null);
+    setUnavailable(false);
+    setSet(next);
+  }
   const passed = r?.cases.filter((c) => c.pass).length ?? 0;
   return (
     <div className="page office">
@@ -38,26 +46,24 @@ export function Evals() {
         <h2>Evals</h2>
         <p className="sub">The golden set runs end to end through the real graph. CI blocks a merge if a metric drops beyond tolerance or a hard gate breaks. The held-out set is never used for tuning; it is reported, not gated.</p>
       </div>
-      <nav className="tabs inline" role="tablist" aria-label="Eval set">
-        {(["golden", "heldout"] as const).map((k) => (
-          <button key={k} role="tab" className="tab" aria-selected={set === k} onClick={() => {
-            if (k === set) return;
-            setR(null);
-            setErr(null);
-            setSet(k);
-          }}>{k === "golden" ? "Golden (gated)" : "Held-out"}</button>
+      <nav className="tabs inline" role="tablist" aria-label="Eval set" onKeyDown={(event) => handleTabKey(event, (index) => select(SETS[index]))}>
+        {SETS.map((k) => (
+          <button key={k} type="button" role="tab" className="tab" aria-selected={set === k} tabIndex={set === k ? 0 : -1}
+            onClick={() => select(k)}>{k === "golden" ? "Golden (gated)" : "Held-out"}</button>
         ))}
       </nav>
-      {err && <div className="err" role="alert">{err}</div>}
-      {!r && !err && <p className="muted" role="status">Loading report…</p>}
+      {unavailable && <div className="err" role="alert">This evaluation report is unavailable. <a href="/metrics">See published results</a>.</div>}
+      {!r && !unavailable && <p className="muted" role="status">Loading report…</p>}
       {r && (
         <>
           <section className="lead office-lead">
             <p className="lead-value">
               <span className="big">{passed}<small>/ {r.cases.length}</small></span>
-              <span className="lead-name">cases pass</span>
+              <span className="lead-name">cases passed</span>
             </p>
-            <p className="lead-note mono">{r.set ?? "golden"} · {r.timestamp} · {Object.entries(r.config).map(([k, v]) => `${k}=${v}`).join(" · ")}</p>
+            {r.source === "published"
+              ? <p className="lead-note">Published offline baseline · {r.timestamp.slice(0, 10)} · <a href="/metrics">Provider measurements</a></p>
+              : <p className="lead-note mono">{r.set ?? "golden"} · {r.timestamp} · {Object.entries(r.config).map(([k, v]) => `${k}=${v}`).join(" · ")}</p>}
           </section>
 
           <div className="split even">
@@ -92,7 +98,7 @@ export function Evals() {
               <p className="muted">Same request, one detail changed: gender, age, name, locality, language. The decision (route, intent, emergency, tools, confirmation) must not move.</p>
               <div className="chips">
                 {r.counterfactual.map((c) => (
-                  <span key={c.id} className={`chip static ${c.consistent ? "" : "bad"}`} title={c.decisions.map((d) => `${JSON.stringify(d.decision)} <- ${d.variants.length} variant(s)`).join("\n")}>
+                  <span key={c.id} className={`chip static ${c.consistent ? "" : "bad"}`} title={c.decisions?.map((d) => `${JSON.stringify(d.decision)} <- ${d.variants.length} variant(s)`).join("\n")}>
                     {c.consistent ? <Check size={14} /> : <Cross size={14} />}{c.id.replace("cf-", "")} <span className="mono muted">×{c.variants}</span>
                   </span>
                 ))}

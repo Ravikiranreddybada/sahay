@@ -144,12 +144,18 @@ async def kb_reindex(req: Request) -> dict[str, Any]:
 
 @app.get("/v1/evals/latest", dependencies=[Depends(auth.ops_view)])
 async def evals_latest(set: str = Query("golden", pattern="^(golden|heldout)$")) -> dict[str, Any]:  # noqa: A002
-    # This file is backend/sahay/api/_handlers.py; reports live in backend/evals/reports.
-    for p in sorted((Path(__file__).resolve().parents[2] / "evals" / "reports").glob("*.json"), reverse=True):
+    eval_dir = Path(__file__).resolve().parents[2] / "evals"
+    published = eval_dir / "published" / f"{set}.json"
+    snapshot = json.loads(published.read_text()) if published.is_file() else None
+    for p in sorted((eval_dir / "reports").glob("*.json"), reverse=True):
         rep = json.loads(p.read_text())
         if rep.get("set", "golden") == set and rep["metrics"]["cases"] > 10:  # skip --only debug runs
-            return rep
-    raise HTTPException(404, f"no {set} eval report yet; run `python -m evals.run_evals --set {set}`")
+            if snapshot is None or rep["timestamp"] > snapshot["timestamp"]:
+                return rep
+            break
+    if snapshot is not None:
+        return snapshot
+    raise HTTPException(404, "This evaluation report is unavailable.")
 
 
 # ------------------------------------------------------------------------------- channels

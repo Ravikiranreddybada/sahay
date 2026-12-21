@@ -12,7 +12,10 @@ test("the footer leads to measured values, each dated and sourced, and the page 
     "href",
     "https://github.com/Ravikiranreddybada/sahay/blob/main/docs/04-system-design/cost-model.md",
   );
-  await expect(page.getByText("has not been measured")).toBeVisible();
+  const quality = page.getByRole("region", { name: "Quality" });
+  await expect(quality).toContainText("62 of 78");
+  await expect(quality).toContainText("21 of 24");
+  await expect(quality).toContainText("73 of 141");
   await page.mouse.move(640, 360);
   await page.mouse.wheel(0, 4000);
   await expect(page.getByRole("link", { name: "Back to Sahay" })).toBeInViewport();  // the app shell does not scroll by itself

@@ -25,6 +25,13 @@ Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 [Demo readiness follow-up](demo-readiness.md) tracks A1–A14, the second browser pass, and the remaining language and hosting
 gaps. These findings are listed separately from the phase totals above.
 
+The [21 December deployed demo audit](../07-debugging/deployed-demo-audit-2026-12-21.md) records the live browser
+checklist, passing journeys, and open findings from a fresh visitor session.
+The follow-up shares notice state across chat, retries a consent-rejected turn once, and publishes dated offline
+evaluation reports with structured case results. The landing hero appears immediately, the metrics page includes the
+recorded Gemini runs, and the app improves keyboard tabs, voice errors, and narrow chat layout. Demo email recovery is
+`BLOCKED` until a verified sender and reset delivery are configured. Login now explains the available sign-in options.
+
 ## Where things stand (2026-12-11)
 - **No `TODO` item is left.** Every phase E and F item is `BUILT` or `BLOCKED`; each blocked row says what unblocks it.
 - Live demo (Vercel web, Render API) runs `main`. Since 2026-12-15 its database is **Neon PostgreSQL** (it no longer

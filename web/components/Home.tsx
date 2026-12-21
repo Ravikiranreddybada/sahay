@@ -12,6 +12,7 @@ import { Traces } from "@/components/Traces";
 import { PERSONAS, initials, persona } from "@/lib/personas";
 import { choosePersona, getAccount, getPersonaChoice, signOutLocal, type Account } from "@/lib/account";
 import { forgetSessions, getJSON, opsRole } from "@/lib/api";
+import { handleTabKey } from "@/lib/tabKeys";
 import { localeLabels, messages, type Locale } from "@/lib/i18n";
 
 const AREAS = {
@@ -152,16 +153,17 @@ export default function Home() {
           </label>
           <button ref={closeNavButton} type="button" className="round side-close" onClick={closeNav} aria-label={copy.app.closeMenu}><Cross size={16} /></button>
         </div>
-        <div className="areas" role="tablist" aria-label={copy.app.area}>
+        <div className="areas" role="tablist" aria-label={copy.app.area} onKeyDown={(event) => handleTabKey(event, (index) => pickArea(availableAreas[index]))}>
           {availableAreas.map((a) => (
-            <button key={a} role="tab" aria-selected={area === a} className="area" disabled={!authenticated} onClick={() => pickArea(a)}>{a === "patient" ? copy.app.patient : copy.app.operations}</button>
+            <button key={a} role="tab" aria-selected={area === a} tabIndex={area === a ? 0 : -1} className="area" disabled={!authenticated} onClick={() => pickArea(a)}>{a === "patient" ? copy.app.patient : copy.app.operations}</button>
           ))}
         </div>
-        <nav className="nav" role="tablist" aria-label={area === "patient" ? copy.app.patient : copy.app.operations}>
+        <nav className="nav" role="tablist" aria-label={area === "patient" ? copy.app.patient : copy.app.operations}
+          onKeyDown={(event) => handleTabKey(event, (index) => setTab({ ...tab, [area]: AREAS[area].tabs[index] }))}>
           {AREAS[area].tabs.map((t) => {
             const Icon = TAB_ICON[t];
             return (
-              <button key={t} role="tab" className="nav-item" aria-selected={current === t} disabled={!authenticated} onClick={() => { setTab({ ...tab, [area]: t }); if (navOpen) closeNav(); }}>
+              <button key={t} role="tab" className="nav-item" aria-selected={current === t} tabIndex={current === t ? 0 : -1} disabled={!authenticated} onClick={() => { setTab({ ...tab, [area]: t }); if (navOpen) closeNav(); }}>
                 <Icon size={17} />{copy.app[t.toLowerCase() as keyof typeof copy.app]}
               </button>
             );

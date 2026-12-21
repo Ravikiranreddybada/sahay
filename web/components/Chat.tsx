@@ -1,14 +1,15 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Answer, sourceLabel } from "./Answer";
 import { CareRequests } from "./CareRequests";
-import { Disclaimer } from "./Disclaimer";
+import { Disclaimer, useDisclaimer } from "./Disclaimer";
 import { CareMark, Cross, Menu, Mic, More, Panel, PicCalendar, PicCapsule, PicParcel, PicShield, Plane, Plus, Stop, ThumbDown, ThumbUp } from "./Icons";
 import { Stamp } from "./Stamp";
 import { getJSON, postJSON, streamChat, streamConfirm, postForm, type TurnResult } from "@/lib/api";
 import { record, speak, type Recording } from "@/lib/voice";
 import { initials as initialsOf, persona } from "@/lib/personas";
 import { canConfirm } from "@/lib/confirm";
+import { handleTabKey } from "@/lib/tabKeys";
 import { localizedExample, type Locale, type Messages } from "@/lib/i18n";
 
 // Demo questions refer to the seeded records of a persona (backend/sahay/mcp_servers/seed.py).
@@ -112,7 +113,7 @@ function readChatPointer(user: string): SavedChat | null {
 }
 
 // Browser speech-to-text (Web Speech API). Audio stays in the browser's engine; only the text is sent.
-type SpeechRec = { lang: string; interimResults: boolean; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; onend: () => void; onerror: () => void; start: () => void; stop: () => void };
+type SpeechRec = { lang: string; interimResults: boolean; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; onend: () => void; onerror: (e: { error: string }) => void; start: () => void; stop: () => void };
 function speechCtor(): (new () => SpeechRec) | null {
   if (typeof window === "undefined") return null;
   const w = window as unknown as { SpeechRecognition?: new () => SpeechRec; webkitSpeechRecognition?: new () => SpeechRec };
@@ -126,6 +127,9 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const disclaimer = useDisclaimer(user);
+  const [heldMessage, setHeldMessage] = useState<{ text: string; retried: boolean } | null>(null);
+  const noticeAccepted = !!disclaimer.notice && (!disclaimer.notice.required || disclaimer.notice.accepted);
   const [restoring, setRestoring] = useState(false);
   const [interrupted, setInterrupted] = useState(false);
   const sending = useRef(false);
@@ -214,7 +218,7 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
       });
       setListening(true);
     } catch {
-      setError("The microphone could not be used. Check the browser's permission.");
+      setError(copy.chat.microphonePermission);
     }
   }
 
@@ -223,15 +227,26 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
     const Ctor = speechCtor();
     if (!Ctor) return;
     if (listening) { rec.current?.stop(); return; }
+    setError(null);
     const r = new Ctor();
     r.lang = lang;
     r.interimResults = true;
     r.onresult = (e) => setInput(Array.from(e.results).map((x) => x[0].transcript).join(" "));
     r.onend = () => setListening(false);
-    r.onerror = () => setListening(false);
+    r.onerror = ({ error }) => {
+      setListening(false);
+      if (error === "aborted") return;
+      setError(error === "not-allowed" || error === "service-not-allowed"
+        ? copy.chat.microphonePermission
+        : copy.chat.voiceUnavailable);
+    };
     rec.current = r;
-    setListening(true);
-    r.start();
+    try {
+      r.start();
+      setListening(true);
+    } catch {
+      setError(copy.chat.voiceUnavailable);
+    }
   }
 
   // Keep an active conversation in view, but do not push a fresh welcome screen
@@ -244,11 +259,12 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
     setThread(newThread());
     setInterrupted(false);
     setMsgs([]);
+    setHeldMessage(null);
     setFocus(null);
     setError(null);
   }
 
-  async function send(text: string) {
+  async function send(text: string, retry = false) {
     text = text.trim();
     if (!text || composerBusy || sending.current) return;
     if (Array.from(text).length > MESSAGE_LIMIT) {
@@ -259,12 +275,21 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
     setInterrupted(false);
     updateChatPointer(user, { thread, unfinished: true });
     setError(null);
-    setInput("");
-    setMsgs((m) => [...m, { role: "user", text }]);
+    setHeldMessage(null);
+    if (retry) {
+      setMsgs((m) => m.slice(0, -1)); // Replace the rejected answer and keep the original question.
+    } else {
+      setInput("");
+      setMsgs((m) => [...m, { role: "user", text }]);
+    }
     setBusy(true);
     try {
       const res = await streamChat(user, { thread_id: thread, message: text });
       setMsgs((m) => [...m.map((x) => (x.role === "bot" ? { ...x, resolved: true } : x)), { role: "bot", result: res }]);
+      if (res.status === "consent_required") {
+        await disclaimer.refresh();
+        setHeldMessage({ text, retried: retry });
+      }
       updateChatPointer(user, { thread, unfinished: res.status === "needs_confirmation" });
       setFocus(res.status === "consent_required" ? null : res);
     } catch (e) {
@@ -274,6 +299,13 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
       setBusy(false);
     }
   }
+
+  const resumeHeldMessage = useEffectEvent((text: string) => { void send(text, true); });
+  useEffect(() => {
+    if (heldMessage && !heldMessage.retried && noticeAccepted && !composerBusy) {
+      resumeHeldMessage(heldMessage.text);
+    }
+  }, [heldMessage, noticeAccepted, composerBusy]);
 
   async function decide(approved: boolean) {
     if (composerBusy || sending.current) return;
@@ -299,6 +331,9 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
   }
 
   const lastBot = msgs.reduce((acc, m, i) => (m.role === "bot" ? i : acc), -1);
+  const lastAnswer = msgs[lastBot];
+  const noticeInReply = lastAnswer?.role === "bot" && lastAnswer.result.status === "consent_required" && !lastAnswer.resolved;
+  const noticeView = <Disclaimer state={disclaimer} label={copy.chat.acceptNotice} reloadLabel={copy.chat.reloadNotice} />;
   const me = demo ? persona(user) : null;
   const suggestions = suggestionsFor(user);
   const STARTERS = startersFor(user);
@@ -360,8 +395,7 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
         </header>
 
         <div className="entries" aria-live="polite">
-          {!msgs.some((m) => m.role === "bot" && m.result.status === "consent_required" && !m.resolved)
-            && <Disclaimer key={user} user={user} label={copy.chat.acceptNotice} onAccepted={() => undefined} />}
+          {!noticeInReply && noticeView}
           {msgs.length === 0 && !restoring && (
             <div className="blank">
               <div className="greet">
@@ -369,9 +403,9 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
               </div>
               <p className="help">{copy.chat.helpPrompt}</p>
               {demo && <>
-                <div className="cats" role="tablist" aria-label={copy.chat.examples}>
+                <div className="cats" role="tablist" aria-label={copy.chat.examples} onKeyDown={(event) => handleTabKey(event, setGroup)}>
                   {STARTERS.map((g, i) => (
-                    <button key={g.short} role="tab" className="cat" aria-selected={group === i} onClick={() => setGroup(i)}>{localizedExample(g.short, copy)}</button>
+                    <button key={g.short} role="tab" className="cat" aria-selected={group === i} tabIndex={group === i ? 0 : -1} onClick={() => setGroup(i)}>{localizedExample(g.short, copy)}</button>
                   ))}
                 </div>
                 <ul className="starters" data-tone={STARTERS[group]?.tone}>
@@ -410,11 +444,11 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
                     <div className="alarm-band" role="alert"><b>{copy.chat.emergency}</b> {copy.chat.callEmergency}</div>
                   )}
                   <Answer text={m.result.answer ?? ""} copy={copy} onCite={(trigger) => { setFocus(m.result); openSources(trigger); }} />
-                  {m.result.status === "consent_required" && !m.resolved && (
-                    <Disclaimer user={user} label={copy.chat.acceptNotice} onAccepted={() => {
-                      const asked = msgs[i - 1];
-                      if (asked?.role === "user") send(asked.text);
-                    }} />
+                  {i === lastBot && noticeInReply && noticeView}
+                  {i === lastBot && noticeInReply && heldMessage?.retried && noticeAccepted && (
+                    <button className="btn" onClick={(e) => { e.stopPropagation(); void send(heldMessage.text, true); }}>
+                      {copy.chat.retryMessage}
+                    </button>
                   )}
                   {canConfirm(m.result) && !m.resolved && (
                     <div className="sign">

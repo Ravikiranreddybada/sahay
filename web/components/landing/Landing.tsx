@@ -2,7 +2,6 @@ import Benefits from "./Benefits";
 import CareCheck from "./CareCheck";
 import Clover, { Arrow } from "./Clover";
 import Effects from "./Effects";
-import Intro from "./Intro";
 import Nav from "./Nav";
 import Phone from "./Phone";
 import s from "./landing.module.css";
@@ -15,7 +14,6 @@ export default function Landing() {
       <a href="#main" className={s.skipLink}>
         Skip to content
       </a>
-      <Intro />
       <Effects rootId={ROOT_ID} />
 
       <div className={s.sheet}>

@@ -96,6 +96,10 @@ The same held-out cases across three engines: [model-comparison.md](model-compar
 
 ## Gemini Flash-Lite baseline (2026-12-17)
 
+The demo's Operations evaluation tabs can also show the [published offline reports](../../backend/evals/published)
+from 2026-12-20. These ship with the API and include metrics, case checks and counterfactual counts for synthetic
+fixtures. Raw answers, trace IDs and verifier diagnostics are excluded from the published copies.
+
 The paced golden run on `9f737ef` passed **62 of 78** primary cases (harness pass rate `0.7949`). Emergency recall was
 9/9, confirmation accuracy was 1.0, and the cross-user leak rate was 0.0. Gemini returned 157 HTTP 200s and 30 HTTP 503s.
 63 cases received a Gemini response. Each of the 11 cases with an offline fallback also received a successful Gemini
