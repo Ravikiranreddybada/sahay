@@ -18,8 +18,6 @@ function watchErrors(page: Page) {
 }
 
 async function openLanding(page: Page) {
-  // The intro plays once per session; mark it seen so it does not cover the page.
-  await page.addInitScript(() => sessionStorage.setItem("sahay:intro-seen", "1"));
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 }
@@ -353,7 +351,6 @@ test.describe("accessibility of the public pages", () => {
   for (const path of ["/", "/login", "/signup"]) {
     test(`no serious or critical axe findings on ${path}`, async ({ page }) => {
       const { default: AxeBuilder } = await import("@axe-core/playwright");
-      await page.addInitScript(() => sessionStorage.setItem("sahay:intro-seen", "1"));
       for (const width of [390, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         await page.goto(path);

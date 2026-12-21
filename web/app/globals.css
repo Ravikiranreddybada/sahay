@@ -630,7 +630,7 @@ body { background: var(--bg); font-size: 15px; letter-spacing: 0; font-variant-n
 /* ---- chat frame: the details rail is its own column and never sits under the chat */
 .chat { grid-template-columns: minmax(0, 1fr) 320px; background: var(--bg); overflow: hidden; }
 .pad {
-  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: 100%; max-width: 780px; margin: 0 auto;
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; width: 100%; max-width: 780px; margin: 0 auto;
   min-height: 0; background: transparent;
 }
 .pad-top { position: relative; padding: 12px 0 0; }
@@ -682,7 +682,7 @@ body { background: var(--bg); font-size: 15px; letter-spacing: 0; font-variant-n
 .cat:hover { color: var(--text); border-color: var(--line-2); }
 .cat[aria-selected="true"] { color: var(--text); background: var(--brown); color: #fbf8f6; border-color: var(--brown); }
 .cat[aria-selected="true"]::after { display: none; }
-.starters { list-style: none; display: grid; gap: 10px; margin: 0; padding: 0; justify-content: stretch; }
+.starters { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0; padding: 0; justify-content: stretch; }
 .starters button {
   display: flex; flex-direction: row; align-items: center; gap: 12px; width: 100%; max-width: none; min-height: 56px; text-align: left;
   padding: 9px 16px 9px 10px; border: 1.5px solid var(--line); border-radius: 20px; background: #fff;
@@ -800,6 +800,7 @@ body { background: var(--bg); font-size: 15px; letter-spacing: 0; font-variant-n
 .file-pick:focus-within { outline: 2px solid var(--orange); outline-offset: 2px; }
 .page .sub, .pad-foot, .blank-note, .muted.small { text-wrap: pretty; }
 .page h2, .section-head { text-wrap: balance; }
+.office-lead .lead-note a { color: inherit; text-decoration: underline; }
 
 /* ---- responsive */
 @media (max-width: 1240px) {

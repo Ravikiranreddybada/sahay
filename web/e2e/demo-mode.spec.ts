@@ -14,7 +14,7 @@ async function openApp(page: Page) {
 
 /** Send a message and return the reply, accepting the disclaimer the first time it is asked. */
 async function ask(page: Page, message: string) {
-  const answers = page.locator(".entry-a");
+  const answers = page.locator(".entry-a:not(.writing)");
   const before = await answers.count();
   await page.getByRole("textbox", { name: "Message" }).fill(message);
   await page.getByRole("button", { name: "Send" }).click();
@@ -24,7 +24,7 @@ async function ask(page: Page, message: string) {
   await expect(answers.last().locator(".entry-foot").or(accept)).toBeVisible({ timeout: 90_000 });
   if (await accept.count()) {
     await accept.click();
-    await expect(answers).toHaveCount(before + 2, { timeout: 90_000 });
+    await expect(answers).toHaveCount(before + 1, { timeout: 90_000 });
     await expect(answers.last().locator(".entry-foot")).toBeVisible({ timeout: 90_000 });
   }
   return answers.last();
@@ -49,6 +49,41 @@ test("the disclaimer appears before the first message", async ({ page }) => {
   await expect(accept).toHaveCount(0);
   await expect(await ask(page, "Where is my order ORD-1042?")).toContainText("ORD-1042");
   await expect(accept).toHaveCount(0);
+});
+
+test("consent accepted while the first response is in flight resumes the message once", async ({ page }) => {
+  await openApp(page);
+  const accept = page.getByRole("button", { name: "I accept" });
+  await expect(accept).toBeVisible();
+  let submissions = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/v1/chat/stream")) submissions++;
+  });
+  let release = () => {};
+  let denied = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  const denialArrived = new Promise<void>((resolve) => { denied = resolve; });
+  await page.route("**/api/v1/chat/stream", async (route) => {
+    const response = await route.fetch();
+    expect(await response.text()).toContain('"consent_required"');
+    denied();
+    await held;
+    await route.fulfill({ response });
+  }, { times: 1 });
+
+  const question = "Where is my order ORD-1042?";
+  await page.getByRole("textbox", { name: "Message" }).fill(question);
+  await page.getByRole("button", { name: "Send" }).click();
+  try {
+    await denialArrived;
+    await accept.click();
+    await expect(accept).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(page.locator(".entry-a .answer")).toContainText(/out for delivery/i, { timeout: 45_000 });
+  await expect(page.locator(".entry-q").filter({ hasText: question })).toHaveCount(1);
+  expect(submissions).toBe(2);
 });
 
 test("patient chat returns focused answers and no diagnostics on a phone-sized screen", async ({ page }) => {

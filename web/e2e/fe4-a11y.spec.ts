@@ -56,5 +56,12 @@ test("mobile Health, WhatsApp and Operations keep wide data in keyboard-accessib
     expect(overflow, `${tab} page overflow`).toBeLessThanOrEqual(1);
     const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
     expect(result.violations.filter(({ impact }) => impact === "serious" || impact === "critical"), tab).toEqual([]);
+    if (tab === "Evals") {
+      const heldOut = page.getByRole("tab", { name: "Held-out" });
+      await page.getByRole("tab", { name: "Golden (gated)" }).press("ArrowRight");
+      await expect(heldOut).toBeFocused();
+      await expect(heldOut).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByLabel("Evaluation cases")).toBeVisible();
+    }
   }
 });

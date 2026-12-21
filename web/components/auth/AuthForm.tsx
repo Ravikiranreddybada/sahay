@@ -164,6 +164,12 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                     ? <>New to Sahay? <a href="/signup">Create an account</a></>
                     : <>Already have an account? <a href="/login">Log in</a></>}
                 </p>
+                {mode === "login" && (
+                  <details className={s.fine}>
+                    <summary>Trouble signing in?</summary>
+                    <p>Email password reset is unavailable in this demo.{googleEnabled && " If you created your account with Google, use Continue with Google."} You can also explore a sample family below.</p>
+                  </details>
+                )}
               </form>
             ) : (
               <div className={s.form}>
@@ -193,7 +199,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                     </button>
                   </li>
                 </ul>
-                <p className={s.fine}>Demo families use made-up records. A new account starts empty; this demo server may forget accounts when it restarts.</p>
+                <p className={s.fine}>Demo families use sample records. New accounts start empty. Add sample records in Health and use made-up details in this demo.</p>
               </div>
             )}
           </section>
