@@ -5,12 +5,11 @@ import { ServerWake } from "@/components/ServerWake";
 import { OfflineSupport } from "@/components/OfflineSupport";
 import "./globals.css";
 
-// Inter is the product UI face (--font-inter, read by globals.css). Geist stays
-// defined as --font-geist for any page that still asks for it, without preloading.
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
+// Urbanist is the above-the-fold face. Other fonts load when their text needs them.
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", preload: false });
 const sans = Geist({ subsets: ["latin"], variable: "--font-geist", preload: false });
-const deva = Noto_Sans_Devanagari({ subsets: ["devanagari"], variable: "--font-deva" });
-const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono" });
+const deva = Noto_Sans_Devanagari({ subsets: ["devanagari"], variable: "--font-deva", preload: false });
+const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono", preload: false });
 // Urbanist is the brand face: landing, log in, sign up and the app all use it.
 const urbanist = Urbanist({ subsets: ["latin"], display: "swap", variable: "--font-urbanist" });
 
