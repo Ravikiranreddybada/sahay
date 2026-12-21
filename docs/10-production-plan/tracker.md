@@ -31,6 +31,8 @@ The follow-up shares notice state across chat, retries a consent-rejected turn o
 evaluation reports with structured case results. The landing hero appears immediately, the metrics page includes the
 recorded Gemini runs, and the app improves keyboard tabs, voice errors, and narrow chat layout. Demo email recovery is
 `BLOCKED` until a verified sender and reset delivery are configured. Login now explains the available sign-in options.
+The follow-up live Chromium suite finished with 31 passed and 1 skipped for the protected Operations reply. The
+final font-priority rollout passed the consent, Operations and metrics checks again, plus the first order flow in WebKit.
 
 ## Where things stand (2026-12-11)
 - **No `TODO` item is left.** Every phase E and F item is `BUILT` or `BLOCKED`; each blocked row says what unblocks it.
