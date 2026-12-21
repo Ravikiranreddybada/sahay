@@ -82,3 +82,11 @@ BASE_URL=https://sahay-web-nu.vercel.app \
 ```
 
 Use disposable fixtures. The suite creates demo activity and sends sample chat prompts, including confirmed writes isolated to fixture records.
+
+## Deployment follow-up
+
+- The deployed fix shares the notice state and retries a chat turn once when the backend explicitly rejects it for consent. The browser regression delayed the real rejection until after acceptance, then observed one question and one completed answer. The live transcript refresh and data export/erasure checks passed.
+- The live reports endpoint returned HTTP 200 for both published offline reports, with 78 Golden and 24 Held-out cases. The mobile Operations browser check opened both tabs, moved between them with the keyboard and passed its axe scan. The metrics page links to the separately measured December 17 Gemini results.
+- The deployed Chromium run on `4c16d33` finished with **31 passed and 1 skipped** in 12.7 minutes. The protected Operations reply still requires the demo operations key. The 375 px starter edges fell inside the viewport. The simulated microphone refusal showed a readable error, and email login showed the recovery help.
+- The full-screen intro and delayed hero text were removed. Only the primary UI font is preloaded at entry. Landing paint still needs measurement under representative network conditions; the first post-change synthetic sessions remained variable.
+- Demo password reset remains **BLOCKED** pending a verified sender and configured delivery. The login page offers accurate sign-in help. Successful real microphone capture was outside the error-state test.
