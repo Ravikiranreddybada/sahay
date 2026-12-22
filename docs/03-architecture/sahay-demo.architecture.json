@@ -1,0 +1,330 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Sahay · Demo Architecture",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1360,
+      580
+    ],
+    "repository": {
+      "url": "https://github.com/Ravikiranreddybada/sahay",
+      "revision": "184f698687b1da11d110d6a9e468fb4cd98c42b0"
+    }
+  },
+  "components": [
+    {
+      "id": "web",
+      "type": "frontend",
+      "label": "Next.js",
+      "sublabel": "Vercel · Chat, Health and Ops",
+      "pos": [
+        30,
+        250
+      ],
+      "size": [
+        230,
+        82
+      ],
+      "brand": "vercel",
+      "sources": [
+        {
+          "path": "web/app/api/[...path]/route.ts",
+          "label": "Next.js API proxy"
+        },
+        {
+          "path": "CLAUDE.md",
+          "label": "Demo hosting"
+        }
+      ]
+    },
+    {
+      "id": "auth",
+      "type": "security",
+      "label": "Neon Auth",
+      "sublabel": "Google sign-in",
+      "pos": [
+        30,
+        54
+      ],
+      "size": [
+        230,
+        82
+      ],
+      "brand": "neon",
+      "sources": [
+        {
+          "path": "web/app/auth/callback/route.ts",
+          "label": "Sign-in callback"
+        },
+        {
+          "path": "backend/sahay/auth.py",
+          "label": "API session identity"
+        }
+      ]
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "FastAPI",
+      "sublabel": "Render · Session and API routes",
+      "pos": [
+        380,
+        250
+      ],
+      "size": [
+        230,
+        82
+      ],
+      "brand": "render",
+      "sources": [
+        {
+          "path": "backend/sahay/main.py",
+          "label": "FastAPI entry point"
+        },
+        {
+          "path": "backend/sahay/api/chat_routes.py",
+          "label": "Chat API routes"
+        }
+      ]
+    },
+    {
+      "id": "redis",
+      "type": "database",
+      "label": "Upstash Redis",
+      "sublabel": "Rate limits, locks and cache",
+      "pos": [
+        380,
+        446
+      ],
+      "size": [
+        230,
+        82
+      ],
+      "brand": "redis",
+      "sources": [
+        {
+          "path": "backend/sahay/reliability/redis_backends.py",
+          "label": "Redis backends"
+        },
+        {
+          "path": "backend/sahay/factory.py",
+          "label": "Redis wiring"
+        }
+      ]
+    },
+    {
+      "id": "agent",
+      "type": "backend",
+      "label": "LangGraph",
+      "sublabel": "Triage, confirmation and verification",
+      "pos": [
+        730,
+        250
+      ],
+      "size": [
+        250,
+        82
+      ],
+      "sources": [
+        {
+          "path": "backend/sahay/agent/graph.py",
+          "label": "LangGraph nodes"
+        },
+        {
+          "path": "backend/sahay/store/checkpoint.py",
+          "label": "Checkpoint store"
+        }
+      ]
+    },
+    {
+      "id": "model",
+      "type": "external",
+      "label": "Hosted Gemini",
+      "sublabel": "Model router with offline fallback",
+      "pos": [
+        730,
+        54
+      ],
+      "size": [
+        250,
+        82
+      ],
+      "brand": "google-gemini",
+      "sources": [
+        {
+          "path": "backend/sahay/llm/router.py",
+          "label": "Model routing"
+        },
+        {
+          "path": "backend/sahay/llm/gemini_llm.py",
+          "label": "Gemini adapter"
+        }
+      ]
+    },
+    {
+      "id": "rag",
+      "type": "backend",
+      "label": "Hybrid retrieval",
+      "sublabel": "BM25 + vectors over versioned policies",
+      "pos": [
+        730,
+        446
+      ],
+      "size": [
+        250,
+        82
+      ],
+      "sources": [
+        {
+          "path": "backend/sahay/rag/index.py",
+          "label": "Hybrid index"
+        },
+        {
+          "path": "backend/sahay/agent/graph.py",
+          "label": "Graph retrieval node"
+        }
+      ]
+    },
+    {
+      "id": "tools",
+      "type": "backend",
+      "label": "MCP tool hub",
+      "sublabel": "Scoped domain tools",
+      "pos": [
+        1100,
+        250
+      ],
+      "size": [
+        230,
+        82
+      ],
+      "sources": [
+        {
+          "path": "backend/sahay/mcp_servers/hub.py",
+          "label": "MCP hub"
+        },
+        {
+          "path": "backend/sahay/mcp_servers/servers.py",
+          "label": "Domain servers"
+        }
+      ]
+    },
+    {
+      "id": "postgres",
+      "type": "database",
+      "label": "Neon PostgreSQL",
+      "sublabel": "Domain records and checkpoints",
+      "pos": [
+        1100,
+        446
+      ],
+      "size": [
+        230,
+        82
+      ],
+      "brand": "postgresql",
+      "sources": [
+        {
+          "path": "backend/sahay/store/pool.py",
+          "label": "PostgreSQL pool"
+        },
+        {
+          "path": "backend/sahay/mcp_servers/store.py",
+          "label": "Domain storage"
+        },
+        {
+          "path": "CLAUDE.md",
+          "label": "Demo database"
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "web-api",
+      "from": "web",
+      "to": "api",
+      "label": "HTTPS / SSE",
+      "variant": "emphasis"
+    },
+    {
+      "id": "api-agent",
+      "from": "api",
+      "to": "agent",
+      "label": "Member turn",
+      "variant": "emphasis"
+    },
+    {
+      "id": "agent-tools",
+      "from": "agent",
+      "to": "tools",
+      "label": "Tool calls",
+      "variant": "emphasis"
+    },
+    {
+      "id": "web-auth",
+      "from": "web",
+      "to": "auth",
+      "label": "Sign in",
+      "variant": "security"
+    },
+    {
+      "id": "api-redis",
+      "from": "api",
+      "to": "redis",
+      "label": "Shared state",
+      "labelDy": 74
+    },
+    {
+      "id": "agent-model",
+      "from": "agent",
+      "to": "model",
+      "label": "Inference"
+    },
+    {
+      "id": "agent-rag",
+      "from": "agent",
+      "to": "rag",
+      "label": "Policy lookup",
+      "labelDy": 74
+    },
+    {
+      "id": "tools-postgres",
+      "from": "tools",
+      "to": "postgres",
+      "label": "SQL",
+      "labelDy": 74
+    }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "Safety and consent",
+      "items": [
+        "Emergency rules bypass model calls.",
+        "Write actions pause for confirmation.",
+        "Family reads require scoped, expiring consent."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Turn state",
+      "items": [
+        "The API derives member identity from the session.",
+        "LangGraph stores resumable checkpoints in PostgreSQL.",
+        "The web app streams turn progress and confirmation prompts."
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Deployment scope",
+      "items": [
+        "The public demo uses sample data and a WhatsApp simulator.",
+        "AWS Terraform describes a proposed deployment."
+      ]
+    }
+  ]
+}

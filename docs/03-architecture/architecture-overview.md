@@ -1,8 +1,10 @@
 # Architecture Overview
 
-## Proposed AWS topology
+## Public demo
 
-The [README](../../README.md) shows the deployed demo separately.
+[Open the interactive architecture map](sahay-demo.html) to follow a chat request through the web app, API, agent, and domain tools. Select a component’s source badge to open its code or deployment documentation at the mapped revision.
+
+## Proposed AWS topology
 
 ```mermaid
 flowchart LR
