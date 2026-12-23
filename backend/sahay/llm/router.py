@@ -82,7 +82,7 @@ class ModelRouter:
             self.local_provider = None  # type: ignore[assignment]
         self.breakers: dict[str, CircuitBreaker] = {}
         self._offline = OfflineLLM()
-        self.retry_budget = RetryBudget(window=100, retry_fraction=0.1)
+        self.retry_budget = RetryBudget(window=100, retry_fraction=0.1, min_retries=3)
         self._bulkheads: dict[str, Bulkhead] = {}
 
     @property

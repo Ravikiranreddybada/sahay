@@ -17,6 +17,8 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any, Protocol
 
+from .pool import statement_connection
+
 Statement = tuple[str, Sequence[Any]]
 
 
@@ -52,24 +54,23 @@ class PostgresSql:
     async def fetch(self, db: str, sql: str, args: Sequence[Any] = ()) -> list[dict[str, Any]]:
         from psycopg.rows import dict_row
 
-        async with self.pool.connection() as conn:
+        async with statement_connection(self.pool) as conn:
             async with conn.cursor(row_factory=dict_row) as cur:
                 await cur.execute(self._sql(sql), tuple(args) or None)
                 return [dict(row) for row in await cur.fetchall()]
 
     async def execute(self, db: str, sql: str, args: Sequence[Any] = ()) -> int:
-        async with self.pool.connection() as conn:
+        async with statement_connection(self.pool) as conn:
             cur = await conn.execute(self._sql(sql), tuple(args) or None)
             return cur.rowcount
 
     async def transaction(self, db: str, statements: Sequence[Statement]) -> list[int]:
-        counts: list[int] = []
+        # Pipelined: the statements travel together instead of one round trip each. Row counts
+        # are known once the pipeline has synced.
         async with self.pool.connection() as conn:
-            async with conn.transaction():
-                for sql, args in statements:
-                    cur = await conn.execute(self._sql(sql), tuple(args) or None)
-                    counts.append(cur.rowcount)
-        return counts
+            async with conn.pipeline(), conn.transaction():
+                cursors = [await conn.execute(self._sql(sql), tuple(args) or None) for sql, args in statements]
+        return [cur.rowcount for cur in cursors]
 
     async def table_exists(self, db: str, table: str) -> bool:
         rows = await self.fetch(db, "SELECT to_regclass(?) IS NOT NULL AS present", (table,))

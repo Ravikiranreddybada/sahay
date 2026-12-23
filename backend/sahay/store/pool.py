@@ -1,8 +1,52 @@
 """Shared async database connection pool for one application process."""
 
+from __future__ import annotations
+
+import select
+import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Any
+from weakref import WeakKeyDictionary
+
 from psycopg_pool import AsyncConnectionPool
 
 from ..config import Settings
+
+# A hosted database can be 60 ms away, so every avoidable round trip is time a person waits.
+RECHECK_AFTER_S = 30.0
+_checked_at: WeakKeyDictionary[Any, float] = WeakKeyDictionary()
+
+
+def _server_spoke(conn: Any) -> bool:
+    """True when an idle connection has unread bytes: the server closed it or sent a notice."""
+    poller = select.poll()
+    poller.register(conn.fileno(), select.POLLIN)
+    return bool(poller.poll(0))
+
+
+async def check_if_stale(conn: Any) -> None:
+    """Ask the server only when the connection looks closed or has not been checked for a while."""
+    now = time.monotonic()
+    if now - _checked_at.get(conn, float("-inf")) < RECHECK_AFTER_S and not _server_spoke(conn):
+        return
+    await AsyncConnectionPool.check_connection(conn)
+    _checked_at[conn] = now
+
+
+@asynccontextmanager
+async def statement_connection(pool: Any) -> AsyncIterator[Any]:
+    """A pooled connection for ONE statement, which commits by itself: no BEGIN/COMMIT round trips.
+
+    Use ``pool.connection()`` when two statements must succeed or fail together.
+    """
+    async with pool.connection() as conn:
+        await conn.set_autocommit(True)
+        try:
+            yield conn
+        finally:
+            if not conn.closed:
+                await conn.set_autocommit(False)
 
 
 def create_pool(settings: Settings) -> AsyncConnectionPool:
@@ -18,6 +62,6 @@ def create_pool(settings: Settings) -> AsyncConnectionPool:
         conninfo=settings.database_url,
         min_size=settings.db_pool_min_size,
         max_size=max_size,
-        check=AsyncConnectionPool.check_connection,
+        check=check_if_stale,
         open=False,
     )

@@ -64,12 +64,10 @@ async def test_p0d1_pool_reconnects_after_connection_killed():
 
 
 def test_p0d1_connection_health_check_is_enabled():
-    from psycopg_pool import AsyncConnectionPool
-
-    from sahay.store.pool import create_pool
+    from sahay.store.pool import check_if_stale, create_pool
 
     pool = create_pool(Settings(database_url='postgresql://localhost/sahay'))
-    assert pool._check is AsyncConnectionPool.check_connection
+    assert pool._check is check_if_stale
     assert pool.closed
 
 

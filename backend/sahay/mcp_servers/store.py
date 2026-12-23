@@ -248,7 +248,7 @@ class PostgresDomainStore:
         self._loop.close()
         self._pool = self._loop = self._owned_thread = None
 
-    def _run(self, operation: Callable[[Any], Awaitable[Any]]) -> Any:
+    def _run(self, operation: Callable[[Any], Awaitable[Any]], *, single: bool = False) -> Any:
         with self._start_guard:
             if self._pool is None:
                 self._start_owned_pool()
@@ -263,8 +263,13 @@ class PostgresDomainStore:
         if not loop.is_running():
             raise RuntimeError("the event loop that owns the database pool is not running")
 
+        from ..store.pool import statement_connection
+
         async def execute() -> Any:
             assert pool is not None
+            if single:
+                async with statement_connection(pool) as conn:
+                    return await operation(conn)
             async with pool.connection() as conn:  # commits on success, rolls back on error
                 return await operation(conn)
 
@@ -287,13 +292,13 @@ class PostgresDomainStore:
                 await cur.execute(self._sql(sql), args or None)
                 return [{key: _plain(value) for key, value in row.items()} for row in await cur.fetchall()]
 
-        return self._run(read)
+        return self._run(read, single=True)
 
     def x(self, sql: str, args: tuple[Any, ...] = ()) -> int:
         async def write(conn: Any) -> int:
             return (await conn.execute(self._sql(sql), args or None)).rowcount
 
-        return self._run(write)
+        return self._run(write, single=True)
 
     def idem_get(self, key: str) -> dict[str, Any] | None:
         rows = self.q("SELECT result FROM idempotency WHERE key=?", (key,))

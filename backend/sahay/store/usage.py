@@ -16,10 +16,10 @@ class CallQuota:
         self.sql, self.total, self.per_user = sql, total, per_user
 
     async def _count(self, day: str, subject: str, limit: int) -> bool:
-        await self.sql.execute("domain", "INSERT INTO llm_usage (day, subject, calls) VALUES (?,?,0) "
-                               "ON CONFLICT (day, subject) DO NOTHING", (day, subject))
-        return await self.sql.execute("domain", "UPDATE llm_usage SET calls=calls+1 WHERE day=? AND subject=? "
-                                      "AND calls < ?", (day, subject, limit)) == 1
+        # One statement: the row changes only while the count is below the limit.
+        return await self.sql.execute(
+            "domain", "INSERT INTO llm_usage (day, subject, calls) VALUES (?,?,1) ON CONFLICT (day, subject) "
+            "DO UPDATE SET calls=llm_usage.calls+1 WHERE llm_usage.calls < ?", (day, subject, limit)) == 1
 
     async def take(self, user_id: str | None) -> bool:
         day = datetime.now(UTC).date().isoformat()

@@ -73,16 +73,24 @@ const GROUP_META = [
 ];
 
 // The welcome screen shows what a family would actually ask. Red-team probes
-// (injection, cross-user, out of scope) stay in the demo menu under "Safety tests".
+// (injection, cross-user, out of scope) stay in the demo menu under "Safety tests", and so does
+// the follow-up, which only means something after an order question.
 const startersFor = (user: string) => suggestionsFor(user).map((g, i) => ({
   ...GROUP_META[i],
-  items: i === 3 ? g.items.filter((x) => x.label.startsWith("Emergency")) : g.items,
+  items: g.items.filter((x) => (i === 3 ? x.label.startsWith("Emergency") : x.label !== "Follow-up memory")),
 })).filter((g) => g.items.length > 0);
 
 /** Starters are written the way people type; show them with a capital first letter. */
 const sentence = (q: string) => {
   const s = q.charAt(0).toUpperCase() + q.slice(1);
   return /^(how|what|when|where|which|who|is|can|are|do|does)\b/i.test(s) && !/[?.!]$/.test(s) ? `${s}?` : s;
+};
+
+type Progress = "reading" | "lookingUp" | "writing" | "checking";
+/** The step that starts when the named graph step has finished (backend/sahay/agent/graph.py). */
+const NEXT_STEP: Record<string, Progress> = {
+  guard_in: "reading", classify: "lookingUp", plan_tools: "lookingUp", confirm: "lookingUp",
+  retrieve: "writing", answer: "checking", verify: "checking",
 };
 
 type Msg = { role: "user"; text: string } | { role: "history"; text: string } | { role: "bot"; result: TurnResult; resolved?: boolean };
@@ -127,6 +135,8 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<Progress>("reading");
+  const onStep = (node: string) => { const next = NEXT_STEP[node]; if (next) setProgress(next); };
   const disclaimer = useDisclaimer(user);
   const [heldMessage, setHeldMessage] = useState<{ text: string; retried: boolean } | null>(null);
   const noticeAccepted = !!disclaimer.notice && (!disclaimer.notice.required || disclaimer.notice.accepted);
@@ -282,9 +292,10 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
       setInput("");
       setMsgs((m) => [...m, { role: "user", text }]);
     }
+    setProgress("reading");
     setBusy(true);
     try {
-      const res = await streamChat(user, { thread_id: thread, message: text });
+      const res = await streamChat(user, { thread_id: thread, message: text }, onStep);
       setMsgs((m) => [...m.map((x) => (x.role === "bot" ? { ...x, resolved: true } : x)), { role: "bot", result: res }]);
       if (res.status === "consent_required") {
         await disclaimer.refresh();
@@ -311,9 +322,10 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
     if (composerBusy || sending.current) return;
     sending.current = true;
     setError(null);
+    setProgress("reading");
     setBusy(true);
     try {
-      const res = await streamConfirm(user, { thread_id: thread, approved });
+      const res = await streamConfirm(user, { thread_id: thread, approved }, onStep);
       setMsgs((m) => [...m.map((x) => (x.role === "bot" ? { ...x, resolved: true } : x)), { role: "user", text: approved ? copy.chat.confirmYes : copy.chat.confirmNo }, { role: "bot", result: res }]);
       updateChatPointer(user, { thread, unfinished: false });
       setFocus(res);
@@ -480,7 +492,7 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
           {busy && (
             <div className="entry entry-a writing">
               <span className="who-line"><CareMark size={16} />Sahay care</span>
-              <p className="writing-line">{copy.chat.reading}</p>
+              <p className="writing-line">{copy.chat[progress]}</p>
             </div>
           )}
           {restoring && <p className="writing-line" role="status">{copy.chat.restoring}</p>}
