@@ -363,6 +363,8 @@ def _member(user_id: str, member: str | None, scope: str) -> dict[str, Any]:
     if not hit:
         if want and want != "self":
             _audit(user_id, None, scope, "denied", "unknown_member")
+        else:
+            raise ToolError("There are no health records on this account yet. You can add sample records on the Health page.")
         raise ToolError("No family member with that name is available in this account.")
     if len(hit) > 1:
         permitted = []

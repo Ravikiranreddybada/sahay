@@ -49,7 +49,7 @@ const SUGGESTIONS: { group: string; items: Suggestion[] }[] = [
 ];
 
 // Questions that need no seeded records, for an account made on /signup.
-const GENERIC = new Set(["Versioned policy", "Stale policy warning", "Hidden double paracetamol", "Unknown child (no guessing)",
+const GENERIC = new Set(["Versioned policy", "Stale policy warning", "Hidden double paracetamol", 
   "Emergency triage", "Emergency (Hinglish)", "Prompt injection", "Injection (Hinglish)", "Out of scope"]);
 
 /** The suggestions as the given demo member should see them. */
@@ -130,7 +130,7 @@ function speechCtor(): (new () => SpeechRec) | null {
 
 const newThread = () => `t-${window.crypto.randomUUID().replaceAll("-", "")}`;
 
-export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: string; demo: boolean; locale: Locale; copy: Messages; onMenu: (trigger: HTMLButtonElement) => void; navOpen: boolean }) {
+export function Chat({ user, demo, locale, copy, onMenu, onHealth, navOpen }: { user: string; demo: boolean; locale: Locale; copy: Messages; onMenu: (trigger: HTMLButtonElement) => void; onHealth: () => void; navOpen: boolean }) {
   const [thread, setThread] = useState("");
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
@@ -414,7 +414,7 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
                 <h2>{copy.chat.welcome}<br /><span>{copy.chat.welcomeEmphasis}</span></h2>
               </div>
               <p className="help">{copy.chat.helpPrompt}</p>
-              {demo && <>
+              {STARTERS.length > 0 && <>
                 <div className="cats" role="tablist" aria-label={copy.chat.examples} onKeyDown={(event) => handleTabKey(event, setGroup)}>
                   {STARTERS.map((g, i) => (
                     <button key={g.short} role="tab" className="cat" aria-selected={group === i} tabIndex={group === i ? 0 : -1} onClick={() => setGroup(i)}>{localizedExample(g.short, copy)}</button>
@@ -433,6 +433,7 @@ export function Chat({ user, demo, locale, copy, onMenu, navOpen }: { user: stri
                 </ul>
                 {locale !== "en" && <p className="blank-note">{copy.chat.exampleEnglish}</p>}
                 {locale === "en" && me?.note && <p className="blank-note">{me.note}</p>}
+                {!demo && <p className="blank-note">{copy.chat.noRecordsYet} <button type="button" className="link" onClick={onHealth}>{copy.chat.openHealth}</button></p>}
               </>}
             </div>
           )}

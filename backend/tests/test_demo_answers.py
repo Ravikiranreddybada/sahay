@@ -94,3 +94,21 @@ async def test_a_failed_record_read_never_breaks_a_model_raised_emergency(agent,
     monkeypatch.setattr(graph.memory_notes, "list_for", broken)
     result = await ask(agent, "U1001", "papa ajeeb lag rahe hain")
     assert result["intent"] == "emergency" and "112" in result["answer"]
+
+
+async def test_a_new_account_is_told_it_has_no_records_yet(agent):
+    result = await ask(agent, "M000001", "What medicines am I taking?")
+    assert "no health records on this account yet" in result["answer"]
+
+
+async def test_cancelling_a_membership_never_offers_to_cancel_the_last_order(agent):
+    await ask(agent, "U1001", "Where is my order ORD-1043?")
+    result = await ask(agent, "U1001", "how do I cancel my membership?")
+    assert result["status"] == "answered" and not result.get("pending_action")
+    order = await ask(agent, "U1001", "cancel it")
+    assert order["pending_action"]["args"]["order_id"] == "ORD-1043"
+
+
+async def test_what_can_you_do_is_answered(agent):
+    result = await ask(agent, "U1001", "what can you do?")
+    assert "orders and claims" in result["answer"] and not result["abstained"]
