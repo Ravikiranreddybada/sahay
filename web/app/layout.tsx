@@ -16,6 +16,7 @@ const urbanist = Urbanist({ subsets: ["latin"], display: "swap", variable: "--fo
 export const metadata: Metadata = {
   title: "Sahay Care Assistant",
   description: "A grounded care assistant for family health, orders, claims, and care journeys.",
+  icons: { icon: "/icon-192.png", apple: "/icon-192.png" },
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

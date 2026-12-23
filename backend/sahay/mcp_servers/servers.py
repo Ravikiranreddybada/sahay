@@ -416,6 +416,8 @@ def _coverage(status: str, unchecked: list[str]) -> dict[str, Any]:
 
 
 def _list_coverage(active: list[dict[str, Any]]) -> dict[str, Any]:
+    if not active:
+        return {"interaction_coverage": catalog.UNKNOWN}  # nothing on the list, so nothing went unchecked
     pairs = catalog.molecule_pairs([m for a in active for m in a["molecules"]])
     unchecked = [a["name"] for a in active if not a["resolved"]]
     status, _ = catalog.assess_pairs(pairs, unresolved=bool(unchecked))
