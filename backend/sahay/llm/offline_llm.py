@@ -118,6 +118,7 @@ MEDICINE_LIST = re.compile(
     rf"|what are my (?:current )?(?:medicines|medications|tablets)[?.! ]*",
     re.I,
 )
+NOT_AN_ORDER = re.compile(r"\b(?:membership|plan|policy|subscription|appointment|consultation|claim|account|reminders?)\b", re.I)
 HEALTH_TOPIC = re.compile(r"\b(medicines?|medications?|tablets|prescriptions?|hba1c|ldl|cholesterol|sugar|creatinine|vitamin d|tsh|reports?|results?|appointment|visit|brief|consent|access)\b")
 
 
@@ -272,7 +273,9 @@ class OfflineLLM:
         if intent == "order_status":
             plan.append(("get_order_status", {"order_id": e["order_id"]}) if "order_id" in e else ("list_recent_orders", {}))
         elif intent == "refund_cancel":
-            if "order_id" in e and "cancel" in query:
+            if NOT_AN_ORDER.search(query) and "order_id" not in extract_entities(query):
+                pass  # "how do I cancel my membership?" is not about the order discussed earlier
+            elif "order_id" in e and "cancel" in query:
                 plan.append(("cancel_order", {"order_id": e["order_id"], "reason": "customer_request"}))
             elif "order_id" in e:
                 plan.append(("get_order_status", {"order_id": e["order_id"]}))
