@@ -158,6 +158,13 @@ test.describe("accounts", () => {
     await page.getByLabel("Password", { exact: true }).fill("another-pass-1");
     await page.getByRole("button", { name: /Create account/ }).click();
     await expect(page.locator("form").getByRole("alert")).toContainText("already exists");
+
+    // Choosing a demo family leaves the signed-in account.
+    await page.goto("/login");
+    await page.getByRole("button", { name: /Ananya Rao/ }).click();
+    await expect(page).toHaveURL(/\/app$/);
+    await expect(page.getByRole("combobox", { name: "Signed in as" })).toBeVisible();
+    await expect(page.getByText("Meera Iyer", { exact: true })).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 
