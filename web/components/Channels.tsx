@@ -129,7 +129,7 @@ export function Channels({ user }: { user: string }) {
             </select>
           </div>
           <div className="wa-thread" aria-live="polite">
-            {!thread.length && <p className="muted">No messages with this number yet. Send one below.</p>}
+            {!thread.length && !err && <p className="muted">{phone ? "No messages with this number yet. Send one below." : "Loading your demo numbers…"}</p>}
             {thread.map((o) => (
               <div key={o.id} className={`wa-msg${o.mine ? " mine" : ""}${o.kind === "confirm" ? " confirm" : ""}`}>
                 {!o.mine && o.kind && <span className="wa-kind">{o.kind}</span>}
@@ -146,10 +146,10 @@ export function Channels({ user }: { user: string }) {
           </div>
           <form onSubmit={(e) => { e.preventDefault(); send(text); }} className="composer slim">
             <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a WhatsApp message…" aria-label="WhatsApp message" maxLength={2000} />
-            <button className="btn primary" disabled={busy || !text.trim()}><Send size={16} />Send</button>
+            <button className="btn primary" disabled={busy || !phone || !text.trim()}><Send size={16} />Send</button>
           </form>
           <div className="chips">
-            {QUICK.map((q) => <button key={q} className="chip" disabled={busy} onClick={() => send(q)}>{q}</button>)}
+            {QUICK.map((q) => <button key={q} className="chip" disabled={busy || !phone} onClick={() => send(q)}>{q}</button>)}
           </div>
         </section>
 
