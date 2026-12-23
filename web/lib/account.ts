@@ -42,10 +42,15 @@ export function getPersonaChoice(): string | null {
   return read<string>(PERSONA);
 }
 
-/** Pick a demo family (or "ops"). This leaves any signed-in account, which would otherwise win over the choice. */
+/** Remember the demo family (or "ops") in view. A signed-in account stays and wins over it. */
 export function choosePersona(id: string) {
-  window.localStorage.removeItem(ACCOUNT);
   window.localStorage.setItem(PERSONA, JSON.stringify(id));
+}
+
+/** Enter as a demo family on purpose, which leaves any signed-in account. */
+export function enterAsPersona(id: string) {
+  window.localStorage.removeItem(ACCOUNT);
+  choosePersona(id);
 }
 
 // Set once this page has signed out on purpose, until it loads again.
