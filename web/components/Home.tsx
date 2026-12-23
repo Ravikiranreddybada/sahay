@@ -223,7 +223,7 @@ export default function Home() {
         {connection && <div className="connection-banner" role="status" aria-live="polite">{connection === "offline" ? copy.app.offline : copy.app.reconnected}</div>}
         {!authenticated ? <section className="page"><div className="closed"><h2>{(!demoReady || session === undefined) ? copy.app.checkingSession : copy.app.signInPrompt}</h2>{demoReady && session !== undefined && <p><a className="btn primary" href="/auth/login?next=/app">{copy.app.signIn}</a></p>}</div></section> : <>
           {/* Chat stays mounted so a conversation survives a look at Health or Operations. */}
-          <div className="keep" hidden={current !== "Chat"}><Chat key={`${activeUser}:${chatRevision}`} user={activeUser} demo={demoPersona} locale={locale} copy={copy} onMenu={openNav} navOpen={navOpen} /></div>
+          <div className="keep" hidden={current !== "Chat"}><Chat key={`${activeUser}:${chatRevision}`} user={activeUser} demo={demoPersona} locale={locale} copy={copy} onMenu={openNav} onHealth={() => setTab({ ...tab, [area]: "Health" })} navOpen={navOpen} /></div>
           {area === "office" && role === "viewer" && <OpsAccess onUnlocked={() => setRole("ops")} />}
           {current === "Health" && <Health key={activeUser} user={activeUser} demo={demoPersona} localAccount={!!account} copy={copy} onHistoryErased={() => { forgetChat(activeUser); setChatRevision((n) => n + 1); }} />}
           {current === "WhatsApp" && (demoPersona ? <Channels key={activeUser} user={activeUser} /> : <div className="page"><div className="page-head">

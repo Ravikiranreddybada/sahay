@@ -34,9 +34,9 @@ export function Onboarding({ user, empty, onChange }: { user: string; empty: boo
       {note && <p className="notice" role="status">{note}</p>}
       {err && <div className="err" role="alert">{err}</div>}
       {empty && (
-        <p>
+        <p className="consent-ask">
           <button className="btn primary" disabled={busy} onClick={() => act("v1/me/sample-records", {}, "Sample records added. Ask about order ORD-1042 in the chat.")}>Add sample records</button>
-          <span className="muted small"> A synthetic family with orders, a claim, medicines and lab results.</span>
+          <span className="muted small">A synthetic family with orders, a claim, medicines and lab results.</span>
         </p>
       )}
       <form className="consent-ask" onSubmit={(e) => { e.preventDefault(); act("v1/me/family", { name, relation, born }, `${name} added.`); }}>

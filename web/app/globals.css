@@ -796,7 +796,7 @@ body { background: var(--bg); font-size: 15px; letter-spacing: 0; font-variant-n
 .steps li { grid-template-columns: 18px 1fr; }
 .entry-foot:not(:has(.badge, .notes > *)) { margin-top: 6px; padding-top: 0; border-top: 0; min-height: 0; }
 .cite { margin: 0 1px 0 5px; }
-.file-pick { display: inline-flex; align-items: center; margin-top: 10px; cursor: pointer; }
+.file-pick { display: inline-flex; align-items: center; margin: 10px 0 16px; cursor: pointer; }
 .file-pick:focus-within { outline: 2px solid var(--orange); outline-offset: 2px; }
 .page .sub, .pad-foot, .blank-note, .muted.small { text-wrap: pretty; }
 .page h2, .section-head { text-wrap: balance; }
@@ -847,6 +847,8 @@ body { background: var(--bg); font-size: 15px; letter-spacing: 0; font-variant-n
 
 .consent-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid rgba(43, 29, 19, 0.12); }
 .consent-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; flex-basis: 100%; }
+p.consent-ask { margin: 0 0 16px; }
+.link { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 
 .care-requests { margin: 12px 0; padding: 10px 14px; border: 1px solid rgba(43, 29, 19, 0.14); border-radius: 14px; }
 .care-requests summary { cursor: pointer; font-weight: 600; }
