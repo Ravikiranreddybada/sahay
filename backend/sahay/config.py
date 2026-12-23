@@ -6,7 +6,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -202,6 +202,10 @@ class Settings(BaseSettings):
     retention_batch_size: int = Field(500, ge=1, le=10_000)
     retention_max_batches: int = Field(200, ge=1)  # per table per run
     retention_interval_s: int = Field(3600, ge=60)
+    # Demo only: keep a free host awake in these hours (IST). Render sets RENDER_EXTERNAL_URL itself; equal hours turn it off.
+    keep_awake_url: str | None = Field(None, validation_alias=AliasChoices("SAHAY_KEEP_AWAKE_URL", "RENDER_EXTERNAL_URL"))
+    keep_awake_from_hour: int = Field(9, ge=0, le=24)
+    keep_awake_to_hour: int = Field(21, ge=0, le=24)
     reauth_max_age_s: int = Field(600, ge=30)  # erasure needs a sign-in this recent
     erasure_attempts: int = Field(3, ge=1)  # immediate tries per store before queueing a retry
     audit_pseudonym_key: str | None = None  # unset = derived from auth_secret
