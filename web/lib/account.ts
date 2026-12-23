@@ -42,8 +42,9 @@ export function getPersonaChoice(): string | null {
   return read<string>(PERSONA);
 }
 
-/** Pick a demo family (or "ops"). A saved account stays, so the app can switch back to it. */
+/** Pick a demo family (or "ops"). This leaves any signed-in account, which would otherwise win over the choice. */
 export function choosePersona(id: string) {
+  window.localStorage.removeItem(ACCOUNT);
   window.localStorage.setItem(PERSONA, JSON.stringify(id));
 }
 

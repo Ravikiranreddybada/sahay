@@ -19,7 +19,7 @@
     "area": "Area",
     "signedInAs": "Is naam se sign in",
     "checkingSession": "Aapka session check ho raha hai…",
-    "whatsappUnavailable": "Is account ke liye WhatsApp messaging available nahi hai. Chat mein baat jaari rakhein.",
+    "whatsappUnavailable": "Is account ke liye WhatsApp messaging available nahi hai. Simulator try karne ke liye sign out karein aur login page par demo family chunein.",
     "closeMenu": "Menu band karein",
     "demoFamilies": "Demo families",
     "member": "Member",

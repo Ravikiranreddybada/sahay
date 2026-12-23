@@ -19,7 +19,7 @@
     "area": "Area",
     "signedInAs": "Signed in as",
     "checkingSession": "Checking your session…",
-    "whatsappUnavailable": "WhatsApp messaging is unavailable for this account. You can continue in Chat.",
+    "whatsappUnavailable": "WhatsApp messaging is unavailable for this account. To try the simulator, sign out and choose a demo family on the login page.",
     "closeMenu": "Close menu",
     "demoFamilies": "Demo families",
     "member": "Member",
