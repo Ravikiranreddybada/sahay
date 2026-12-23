@@ -105,7 +105,9 @@ async def test_cancelling_a_membership_never_offers_to_cancel_the_last_order(age
     await ask(agent, "U1001", "Where is my order ORD-1043?")
     result = await ask(agent, "U1001", "how do I cancel my membership?")
     assert result["status"] == "answered" and not result.get("pending_action")
-    order = await ask(agent, "U1001", "cancel it")
+    assert result["intent"] == "policy_faq" and "ORD-1043" not in result["answer"]
+    await ask(agent, "U1001", "Where is my order ORD-1043?", "t2")
+    order = await ask(agent, "U1001", "cancel it", "t2")
     assert order["pending_action"]["args"]["order_id"] == "ORD-1043"
 
 

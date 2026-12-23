@@ -78,6 +78,8 @@ CAPABILITIES_TEXT = (
     "visit briefs for you and for family members who gave consent, check medicines against the medicine database, "
     "and track vaccines. I ask before I change anything. I do not diagnose or prescribe. In an emergency, call 112."
 )
+# A plan question, whatever order was discussed before it.
+MEMBERSHIP_CANCEL = re.compile(r"(?:how (?:do|can) i |can i |i want to |please )?(?:cancel|end|stop) (?:my )?(?:care plus |gold )?(?:membership|plan|subscription)[?.! ]*", re.I)
 GREETING = re.compile(r"(?:hi|hello|hey|namaste|thanks|thank you)(?: sahay| there)?[.! ]*", re.I)
 CONSULT_SEARCH = re.compile(
     r"(?:please )?(?:(?:find|show)(?: me)? |"
@@ -382,6 +384,8 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
                 intent = "order_status" if lookup[1].upper() == "ORD" else "claim_status"
             elif MEDICINE_LIST.fullmatch(query.strip()):
                 intent = "health_records"
+            elif MEMBERSHIP_CANCEL.fullmatch(query.strip()):
+                intent = "policy_faq"
             elif CAPABILITIES.fullmatch(query.strip()):
                 return {"intent": "chitchat", "confidence": 1.0, "search_query": query, "route": "finalize",
                         "draft": {"answer": CAPABILITIES_TEXT, "citations": [], "abstained": False}}
