@@ -10,6 +10,10 @@ from pydantic import BaseModel, Field, field_validator
 
 from .verify import CITE
 
+_REF = r"(?:[a-z_]+#[a-z0-9-]+|tool:[a-z_]+)"
+# "[[tool:x]]", "[tool:x, doc#part]" and "[tool:x], [doc#part]": the ways a model writes sources other than "[tool:x]"
+_CITE_GROUP = re.compile(rf"\[[\[ ]*{_REF}(?:[ ,;\[\]]+{_REF})*[ \]]*\]")
+
 Intent = Literal[
     "order_status", "refund_cancel", "lab_booking", "consult_booking", "claim_status",
     "vaccination_journey", "surgery_journey", "health_records", "policy_faq", "medical_advice", "human_agent", "chitchat",
@@ -54,6 +58,12 @@ class AnswerOut(BaseModel):
     citations: list[str] = Field(default_factory=list, max_length=12)
     abstained: bool = False
     follow_up: str | None = None
+
+    @field_validator("answer")
+    @classmethod
+    def _plain_citations(cls, text: str) -> str:
+        """One bracket pair per source, so the screens and WhatsApp can remove or label every one."""
+        return _CITE_GROUP.sub(lambda group: "".join(f"[{ref}]" for ref in re.findall(_REF, group[0])), text)
 
     @field_validator("citations")
     @classmethod

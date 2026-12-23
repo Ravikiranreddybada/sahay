@@ -114,3 +114,18 @@ async def test_cancelling_a_membership_never_offers_to_cancel_the_last_order(age
 async def test_what_can_you_do_is_answered(agent):
     result = await ask(agent, "U1001", "what can you do?")
     assert "orders and claims" in result["answer"] and not result["abstained"]
+
+
+@pytest.mark.parametrize(("written", "plain"), [
+    ("By 23 Dec. [[tool:get_order_status]]", "By 23 Dec. [tool:get_order_status]"),
+    ("Yes [tool:get_order_status, refund_policy#medicine-orders].", "Yes [tool:get_order_status][refund_policy#medicine-orders]."),
+    ("Yes [tool:get_order_status].", "Yes [tool:get_order_status]."),
+    ("Bring the report [original copy] too.", "Bring the report [original copy] too."),
+])
+def test_sources_never_leave_stray_brackets(written, plain):
+    from sahay.agent.schemas import AnswerOut
+    from sahay.channels.whatsapp import CITE
+
+    answer = AnswerOut(answer=written).answer
+    assert answer == plain
+    assert "[]" not in CITE.sub("", answer)
