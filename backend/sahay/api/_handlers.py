@@ -37,6 +37,7 @@ from ..store.erasure import retry_pending
 from ..store.retention import run_if_enabled
 from ..store.sandbox import sweep_sandboxes
 from .client_ip import client_ip, proxy_networks, public_rate_limit
+from .idle import keep_awake, maintenance_due, note_visit
 
 log = logging.getLogger("sahay.api")
 configure_logging()
@@ -143,6 +144,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     check_settings(s)
     app.state.settings = s
     app.state.draining = False
+    app.state.last_visit = time.monotonic()
     proxy_networks(s.trusted_proxy_cidrs)  # a malformed range stops startup
     async with AsyncExitStack() as stack:
         # Durable conversation state: Postgres in prod (any replica can resume any thread,
@@ -200,10 +202,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         sweeper = asyncio.create_task(_reminder_loop(app, s.reminder_interval_s)) if s.env == "dev" and s.reminder_interval_s > 0 else None
         # Outside dev the worker process owns retention and erasure retries.
         maintenance = asyncio.create_task(_maintenance_loop(app)) if s.env in {"dev", "demo"} else None
+        awake = (asyncio.create_task(keep_awake(s.keep_awake_url, s.keep_awake_from_hour, s.keep_awake_to_hour))
+                 if s.env == "demo" and s.keep_awake_url else None)
         try:
             yield
         finally:
             app.state.draining = True
+            if awake:
+                awake.cancel()
             await _wait_for_drain(app.state.agent, s.shutdown_drain_s)
             close_traces = getattr(app.state.agent.deps.traces, "close", None)
             if close_traces:
@@ -241,8 +247,13 @@ async def _reminder_loop(app: FastAPI, every_s: int) -> None:
 async def _maintenance_loop(app: FastAPI, every_s: int = 60) -> None:
     loop = asyncio.get_running_loop()
     next_retention = 0.0
+    last_run = float("-inf")
     while True:
         await asyncio.sleep(every_s)
+        now = time.monotonic()
+        if not maintenance_due(now, app.state.last_visit, last_run):
+            continue
+        last_run = now
         agent = app.state.agent
         try:
             await retry_pending(agent)
@@ -380,6 +391,7 @@ async def request_log_context(req: Request, call_next: Any) -> Response:
     if not request_id or len(request_id) > 128 or not request_id.isprintable():
         request_id = uuid.uuid4().hex
     traceparent = req.headers.get("traceparent", "")
+    note_visit(req.app.state, req.url.path, time.monotonic())
     with request_context(request_id=request_id, trace_id=traceparent[3:35] if len(traceparent) == 55 else "", traceparent=traceparent):
         return await call_next(req)
 

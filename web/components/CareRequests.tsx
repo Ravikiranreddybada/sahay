@@ -11,12 +11,15 @@ export function CareRequests({ user, changed }: { user: string; changed: number 
   useEffect(() => { setItems([]); }, [user]);
   useEffect(() => { load(); }, [user, changed]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // while a ticket is open, look for a reply every 15 seconds
+  // while a ticket is open and this page is in view, look for a reply every 15 seconds.
+  // A forgotten background tab must not keep the server and its database awake.
   const waiting = items.some((r) => r.status === "open");
   useEffect(() => {
     if (!waiting) return;
-    const timer = setInterval(load, 15_000);
-    return () => clearInterval(timer);
+    const check = () => { if (!document.hidden) load(); };
+    const timer = setInterval(check, 15_000);
+    document.addEventListener("visibilitychange", check);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", check); };
   }, [user, waiting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!items.length) return null;

@@ -58,6 +58,12 @@ Without a Redis URL, run a single API instance.
 ## Limits
 - Free instances sleep when idle, so the first request can be slow. The web app pings `/api/readyz` on load and says it is
   waking the server if the answer takes more than 3 seconds. Check current plan limits.
+- The API is kept awake from 09:00 to 21:00 IST: `.github/workflows/keep-awake.yml` wakes it, then it pings itself
+  (`backend/sahay/api/idle.py`). This uses about 380 of the 750 free Render hours, which all free services in the
+  workspace share. Outside those hours the first visit takes about 30 seconds. Change the hours with
+  `SAHAY_KEEP_AWAKE_FROM_HOUR` and `SAHAY_KEEP_AWAKE_TO_HOUR`; equal values turn it off.
+- Neon gives 100 compute hours a month and stops the database when they are used. An idle API runs its clean-up once an
+  hour, not each minute, so the database can sleep.
 - The shared seed rows keep the dates of the day the database was seeded; each visitor's copy is dated the day
   it is made. Email accounts are not copies.
 - All browser traffic reaches the API through the web proxy, so unauthenticated rate limits are shared.
