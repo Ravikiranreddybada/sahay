@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Clover, { Arrow, Person } from "@/components/landing/Clover";
-import { choosePersona, getAccount, logIn, signUp } from "@/lib/account";
+import { enterAsPersona, getAccount, logIn, signUp } from "@/lib/account";
 import { finishGoogle, googleEnabled, isGoogleReturn, startGoogle } from "@/lib/neonAuth";
 import { PERSONAS } from "@/lib/personas";
 import s from "./auth.module.css";
@@ -67,7 +67,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
   }
 
   function demo(id: string) {
-    choosePersona(id);
+    enterAsPersona(id);
     window.location.assign("/app");
   }
 

@@ -23,11 +23,12 @@ class Bulkhead:
 class RetryBudget:
     """Sliding request window limiting retries to a fraction of original calls."""
 
-    def __init__(self, window: int = 100, retry_fraction: float = 0.1) -> None:
+    def __init__(self, window: int = 100, retry_fraction: float = 0.1, min_retries: int = 0) -> None:
         if window < 1 or not 0 <= retry_fraction <= 1:
             raise ValueError("invalid retry budget")
         self.window = window
         self.retry_fraction = retry_fraction
+        self.min_retries = min_retries  # so a quiet or just-started process can still retry
         self._requests: deque[bool] = deque(maxlen=window)
         self._retries = 0
 
@@ -37,7 +38,7 @@ class RetryBudget:
         self._requests.append(False)
 
     def allow_retry(self) -> bool:
-        allowed = int(len(self._requests) * self.retry_fraction)
+        allowed = max(self.min_retries, int(len(self._requests) * self.retry_fraction))
         return bool(self._requests) and self._retries < allowed
 
     def record_retry(self) -> None:

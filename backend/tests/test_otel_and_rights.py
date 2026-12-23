@@ -9,7 +9,7 @@ from tests.test_api import client, login  # noqa: F401 - module fixture reuse
 
 
 async def test_otlp_uses_genai_conventions_and_drops_payloads(agent):
-    r = await agent.run_turn(user_id="U1001", thread_id="o", message="What medicines is papa taking?")
+    r = await agent.run_turn(user_id="U1001", thread_id="o", message="Show papa's current medicine list please")
     otlp = to_otlp(agent.deps.traces.get(r["trace_id"]))
     spans = otlp["resourceSpans"][0]["scopeSpans"][0]["spans"]
     keys = {a["key"] for s in spans for a in s["attributes"]}

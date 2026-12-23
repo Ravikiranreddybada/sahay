@@ -132,6 +132,10 @@ test.describe("accounts", () => {
 
     await expect(page).toHaveURL(/\/app$/);
     await expect(page.getByText("Meera Iyer", { exact: true })).toBeVisible();
+    // Choosing the only area again must not sign the member out.
+    await page.getByRole("tab", { name: "Patient" }).click();
+    await page.reload();
+    await expect(page.getByText("Meera Iyer", { exact: true })).toBeVisible();
     // A signed-up member has no demo families or seeded examples in their chat.
     await expect(page.getByText("Where is my order ORD-1042?")).toHaveCount(0);
     await expect(page.getByRole("combobox", { name: "Signed in as" })).toHaveCount(0);
@@ -158,6 +162,13 @@ test.describe("accounts", () => {
     await page.getByLabel("Password", { exact: true }).fill("another-pass-1");
     await page.getByRole("button", { name: /Create account/ }).click();
     await expect(page.locator("form").getByRole("alert")).toContainText("already exists");
+
+    // Choosing a demo family leaves the signed-in account.
+    await page.goto("/login");
+    await page.getByRole("button", { name: /Ananya Rao/ }).click();
+    await expect(page).toHaveURL(/\/app$/);
+    await expect(page.getByRole("combobox", { name: "Signed in as" })).toBeVisible();
+    await expect(page.getByText("Meera Iyer", { exact: true })).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 

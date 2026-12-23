@@ -363,6 +363,8 @@ def _member(user_id: str, member: str | None, scope: str) -> dict[str, Any]:
     if not hit:
         if want and want != "self":
             _audit(user_id, None, scope, "denied", "unknown_member")
+        else:
+            raise ToolError("There are no health records on this account yet. You can add sample records on the Health page.")
         raise ToolError("No family member with that name is available in this account.")
     if len(hit) > 1:
         permitted = []
@@ -416,6 +418,8 @@ def _coverage(status: str, unchecked: list[str]) -> dict[str, Any]:
 
 
 def _list_coverage(active: list[dict[str, Any]]) -> dict[str, Any]:
+    if not active:
+        return {"interaction_coverage": catalog.UNKNOWN}  # nothing on the list, so nothing went unchecked
     pairs = catalog.molecule_pairs([m for a in active for m in a["molecules"]])
     unchecked = [a["name"] for a in active if not a["resolved"]]
     status, _ = catalog.assess_pairs(pairs, unresolved=bool(unchecked))

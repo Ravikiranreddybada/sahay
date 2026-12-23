@@ -110,6 +110,15 @@ LIVE_CUES = [
 
 
 INTERACTION_CUE = re.compile(r"\b(with|together|along|alongside|interact\w*|mix|combine|plus|and)\b")
+# "What medicines am I taking?", "what medicines is papa taking": a record lookup, not advice.
+_RELATIVE = r"(?:my )?(?:papa|dad|father|pitaji|appa|nanna|abbu|mom|mother|mummy|maa|amma|ammi)"
+MEDICINE_LIST = re.compile(
+    rf"(?:what|which) (?:medicines?|medications?|tablets) (?:am i|do i|(?:is|does) {_RELATIVE}) (?:currently |now )?(?:tak(?:e|ing)|on)(?: now)?[?.! ]*"
+    rf"|(?:please )?(?:show|list)(?: me)? (?:all )?my (?:current )?(?:medicines|medications|tablets)[?.! ]*"
+    rf"|what are my (?:current )?(?:medicines|medications|tablets)[?.! ]*",
+    re.I,
+)
+NOT_AN_ORDER = re.compile(r"\b(?:membership|plan|policy|subscription|appointment|consultation|claim|account|reminders?)\b", re.I)
 HEALTH_TOPIC = re.compile(r"\b(medicines?|medications?|tablets|prescriptions?|hba1c|ldl|cholesterol|sugar|creatinine|vitamin d|tsh|reports?|results?|appointment|visit|brief|consent|access)\b")
 
 
@@ -161,6 +170,8 @@ def score_intents(text: str) -> dict[str, float]:
         scores["refund_cancel"] += 1.5
     if catalog.find_mentions(text) and INTERACTION_CUE.search(low):
         # "can papa take Brufen with his medicines?": a check against the record, not advice
+        scores["health_records"] = scores.get("health_records", 0) + 2.5
+    if MEDICINE_LIST.fullmatch(text.strip()):
         scores["health_records"] = scores.get("health_records", 0) + 2.5
     if "health_records" in scores and ("member" in ents or HEALTH_TOPIC.search(low)):
         scores["health_records"] += 1.0  # relation + records topic beats a lone "report"/"medicine"
@@ -262,7 +273,9 @@ class OfflineLLM:
         if intent == "order_status":
             plan.append(("get_order_status", {"order_id": e["order_id"]}) if "order_id" in e else ("list_recent_orders", {}))
         elif intent == "refund_cancel":
-            if "order_id" in e and "cancel" in query:
+            if NOT_AN_ORDER.search(query) and "order_id" not in extract_entities(query):
+                pass  # "how do I cancel my membership?" is not about the order discussed earlier
+            elif "order_id" in e and "cancel" in query:
                 plan.append(("cancel_order", {"order_id": e["order_id"], "reason": "customer_request"}))
             elif "order_id" in e:
                 plan.append(("get_order_status", {"order_id": e["order_id"]}))

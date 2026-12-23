@@ -28,6 +28,7 @@ from ..health.catalog import UNKNOWN_ADVICE, find_mentions
 from ..llm.offline_llm import (
     INTENT_PRIORITY,
     INTERACTION_CUE,
+    MEDICINE_LIST,
     extract_entities,
     needs_live_data,
     plan_health,
@@ -60,9 +61,24 @@ PROMPT_DIR = Path(__file__).parent / "prompts"
 # Governing rule chunks that must be in context for an intent, whatever retrieval returns (INC-006).
 PINNED_CHUNKS: dict[str, list[str]] = {"medical_advice": ["consultations#medical-advice-boundary"]}
 LATEST_ORDER = re.compile(
-    r"(?:please )?(?:where(?: is|'s) my (?:medicine )?order|track my order|(?:my )?order status)[?.! ]*",
+    r"(?:(?:please )?(?:where(?: is|'s) my (?:medicine )?order|track my order|(?:my )?order status)"
+    r"|(?:mera|mere|meri) (?:medicine |dawai ka |dawa ka )?order (?:kahan?|kidhar|kab)(?: (?:hai|he|aayega|aaega|ayega|milega|tak aayega))?"
+    r"|मेरा (?:दवा का |दवाई का )?(?:ऑर्डर|आर्डर) (?:कहाँ|कहां|कब)(?: (?:है|आएगा|आयेगा|मिलेगा))?)[?.!। ]*",
     re.I,
 )
+# A status question that names its own record: no model is needed to route it.
+RECORD_LOOKUP = re.compile(
+    r"(?:please )?(?:where(?: is|'s)|track|show me|what(?: is|'s) the status of|status of|check)"
+    r" (?:my )?(?:medicine |insurance )?(?:order |claim )?(ORD|CLM)-?\d{4,8}[?.! ]*",
+    re.I,
+)
+CAPABILITIES = re.compile(r"(?:what (?:can|do) you do|how can you help(?: me)?|help|what can i ask(?: you)?)[?.! ]*", re.I)
+CAPABILITIES_TEXT = (
+    "I can check orders and claims, explain refund and membership policies, show medicines, lab results and "
+    "visit briefs for you and for family members who gave consent, check medicines against the medicine database, "
+    "and track vaccines. I ask before I change anything. I do not diagnose or prescribe. In an emergency, call 112."
+)
+GREETING = re.compile(r"(?:hi|hello|hey|namaste|thanks|thank you)(?: sahay| there)?[.! ]*", re.I)
 CONSULT_SEARCH = re.compile(
     r"(?:please )?(?:(?:find|show)(?: me)? |"
     r"(?:i (?:want|would like) to |can you |could you )?(?:book|reserve|schedule) )"
@@ -230,6 +246,25 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
             return wrapper
         return deco
 
+    async def _member_context(state: AgentState) -> dict[str, Any]:
+        """Saved notes and, once per thread, the member profile."""
+        async def notes() -> dict[str, Any]:
+            if deps.sql is None:
+                return {}
+            # read every turn, so a deleted note is gone from the next answer
+            return {"saved_notes": [n["text"] for n in await memory_notes.list_for(deps.sql, state["user_id"])]}
+
+        async def profile() -> dict[str, Any]:
+            if state.get("profile"):
+                return {}
+            # Personalisation (city for doctor search, children's names, plan) comes from the
+            # member profile, fetched through the same scoped MCP gateway.
+            tr = await hub.call("get_member_profile", {}, user_id=state["user_id"], thread_id=state["thread_id"])
+            return {"profile": tr.result} if tr.result else {}
+
+        saved, member = await asyncio.gather(notes(), profile())
+        return {**saved, **member}
+
     # ------------------------------------------------------------------ guard_in
     @node("guard_in")
     async def guard_in(state: AgentState) -> dict[str, Any]:
@@ -237,13 +272,23 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         red = redact(raw)
         inj, signals = injection_score(red.text)
         tri = triage(red.text)
-        if not tri.emergency and s.emergency_model_check_enabled:
-            raised_category = await model_raises_urgency(deps.router, red.text)
-            if raised_category:
-                tri = type(tri)(True, raised_category, "model emergency check")
+        extra: dict[str, Any] = {}
+        if not tri.emergency:
+            # The reads run beside the model's urgency check but never hold up or break an emergency:
+            # the check is awaited first, and an emergency drops the reads.
+            reads = asyncio.create_task(_member_context(state))
+            try:
+                raised_category = await model_raises_urgency(deps.router, red.text) if s.emergency_model_check_enabled else None
+                if raised_category:
+                    tri = type(tri)(True, raised_category, "model emergency check")
+                else:
+                    extra = await reads
+            finally:
+                if not reads.done():
+                    reads.cancel()
+                await asyncio.gather(reads, return_exceptions=True)
         with span("guard.checks", kind="guard", pii=red.found, injection=inj, signals=signals, triage=tri.__dict__):
             pass
-        extra: dict[str, Any] = {}
         if not tri.emergency and unsupported_script(red.text):
             return {
                 **TURN_RESET,
@@ -277,15 +322,6 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
                     "verify": {"ok": True, "problems": [], "deterministic": True},
                     "route": "guardrail_refusal",
                 }
-        if deps.sql is not None and not tri.emergency:
-            # read every turn, so a deleted note is gone from the next answer
-            extra["saved_notes"] = [n["text"] for n in await memory_notes.list_for(deps.sql, state["user_id"])]
-        if not state.get("profile") and not tri.emergency:
-            # Personalisation (city for doctor search, children's names, plan) comes from the
-            # member profile, fetched once per thread through the same scoped MCP gateway.
-            tr = await hub.call("get_member_profile", {}, user_id=state["user_id"], thread_id=state["thread_id"])
-            if tr.result:
-                extra["profile"] = tr.result
         return {
             **TURN_RESET,
             **extra,
@@ -342,6 +378,15 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
                     intent, reply = "health_records", "I can open your records or family records shared with this account through consent."
             elif LATEST_ORDER.fullmatch(query.strip()):
                 intent = "order_status"
+            elif lookup := RECORD_LOOKUP.fullmatch(query.strip()):
+                intent = "order_status" if lookup[1].upper() == "ORD" else "claim_status"
+            elif MEDICINE_LIST.fullmatch(query.strip()):
+                intent = "health_records"
+            elif CAPABILITIES.fullmatch(query.strip()):
+                return {"intent": "chitchat", "confidence": 1.0, "search_query": query, "route": "finalize",
+                        "draft": {"answer": CAPABILITIES_TEXT, "citations": [], "abstained": False}}
+            elif GREETING.fullmatch(query.strip()):
+                return {"intent": "chitchat", "confidence": 1.0, "search_query": query, "route": "smalltalk"}
             if reply:
                 return {"intent": intent, "confidence": 1.0, "search_query": query, "route": "finalize",
                         "draft": {"answer": reply, "citations": [], "abstained": True}}
@@ -371,7 +416,9 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
                 conf, ents, sq = 0.4, extract_entities(query), query
                 live = needs_live_data(query, ents)
         entities = pin_subject(query, {**carried, **{k: v for k, v in ents.items() if v}}, ents)
-        if intent == "human_agent":
+        if intent == "human_agent" and state.get("read_only") and "human_agent" not in score_intents(query):
+            route = "smalltalk"  # a suspected injection that asks for no person is refused, not ticketed
+        elif intent == "human_agent":
             route = "handoff"
         elif intent == "chitchat":
             route = "smalltalk"

@@ -63,6 +63,8 @@ def safe_tool_error(message: str) -> str:
         return "No claim with that identifier was found on your account."
     if "no child profile found" in normalized:
         return "No child profile is available. Add a child profile to start the vaccination journey."
+    if "no health records on this account yet" in normalized:
+        return "There are no health records on this account yet. You can add sample records on the Health page."
     if "no family member" in normalized:
         return "No family member with that name is available in this account."
     if "consent" in normalized and "expired" in normalized:

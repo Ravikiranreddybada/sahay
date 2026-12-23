@@ -159,6 +159,7 @@ export function Health({ user, demo, localAccount, copy, onHistoryErased }: { us
             <dt>{t.recordsOf}</dt>
             <dd>
               <span className="tabs inline" role="tablist" aria-label={t.recordsOf}>
+                {!members.length && <span className="muted">{t.me}</span>}
                 {members.map((m) => {
                   const key = m.relation === "self" ? "self" : m.relation;
                   return (
@@ -188,8 +189,8 @@ export function Health({ user, demo, localAccount, copy, onHistoryErased }: { us
         {localAccount && /^M\d{6}$/.test(user) && <Onboarding user={user} empty={!members.some((m) => m.relation !== "self")} onChange={() => { setErr(null); setConsentChanges((n) => n + 1); }} />}
         {!data && !overviewError && <p className="muted loading">{t.loading}</p>}
         {blocked && (
-          <section className="closed" role="alert">
-            <Stamp tone="alarm">{t.accessClosed}</Stamp>
+          <section className="closed" role={sel && sel.relation !== "self" ? "alert" : "status"}>
+            {sel && sel.relation !== "self" && <Stamp tone="alarm">{t.accessClosed}</Stamp>}
             <p>{blocked}</p>
           </section>
         )}
