@@ -1,17 +1,15 @@
 "use client";
-import { inOrg } from "@/lib/api";
 import type { Org } from "@/lib/orgs";
+import { type Connections, consoleAs } from "@/lib/workspace";
 import { useLoad } from "./useLoad";
 import c from "./console.module.css";
 import s from "./connections.module.css";
 
-export type Option = { id: string; name: string; what: string; sign_in: "api_key" | "signed_token" | "approval"; state: "ready" | "blocked"; note: string; key_optional: boolean };
-export type Group = { id: string; title: string; what: string; demo: string; options: Option[] };
 export const SIGN_IN = { api_key: "API key", signed_token: "Signed token", approval: "Approval first" };
 
 /** What the demo runs on, and what a client can connect. The demo has no login, so it has no key field. */
 export function ConnectionsPanel({ org }: { org: Org }) {
-  const { data, error } = useLoad<{ mode: "demo" | "live"; engine: string; groups: Group[] }>("v1/org/connections", inOrg("ops", org.id));
+  const { data, error } = useLoad<Connections>("v1/org/connections", consoleAs(org));
   if (error) return <p className={c.error} role="alert">{error}</p>;
   if (!data) return <p className={c.muted} role="status">Reading the connections…</p>;
   return (

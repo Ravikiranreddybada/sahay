@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
-import { getJSON, inOrg } from "@/lib/api";
+import { getJSON } from "@/lib/api";
 import { ACCENTS, demoLink, type Org } from "@/lib/orgs";
+import { consoleAs, when } from "@/lib/workspace";
 import { useLoad } from "./useLoad";
 import s from "./console.module.css";
 
@@ -33,7 +34,7 @@ export function Brand({ org, busy, save }: Panel) {
       </form>
       <figure className={s.preview} style={{ "--org": ACCENTS[accent] } as React.CSSProperties}>
         <figcaption>Preview</figcaption>
-        <div><div className={s.previewHead}><b>{org.name}</b><span>AI assistant · demo</span></div>
+        <div><div className={s.previewHead}><b>{org.name}</b><span>AI assistant{org.live ? "" : " · demo"}</span></div>
           <p>{greeting || "…"}</p><p className={s.previewMe}>{org.prompts[0]}</p></div>
       </figure>
     </div>
@@ -60,8 +61,23 @@ type Doc = { doc_id: string; title: string; version: string; stale: boolean; sha
 type Hit = { id: string; title: string; heading: string; text: string; keyword_rank: number | null; vector_rank: number | null };
 
 export function KnowledgePanel({ org }: { org: Org }) {
-  const as = inOrg("ops", org.id);
-  const { data, error } = useLoad<{ documents: Doc[]; chunks: number }>("v1/org/knowledge", as);
+  const { data, error } = useLoad<{ documents: Doc[]; chunks: number }>("v1/org/knowledge", consoleAs(org));
+  return (
+    <>
+      <QuestionTest org={org} />
+      <h2 className={s.sub}>Documents</h2>
+      {error && <p className={s.error} role="alert">{error}</p>}
+      {data ? (
+        <><p className={s.muted}>{data.documents.length} documents, {data.chunks} passages. A client adds its own documents.</p>
+          <ul className={s.docs}>{data.documents.map((d) => <li key={d.doc_id}><b>{d.title}</b><span>{d.doc_id.startsWith("medlineplus_") ? "MedlinePlus" : "Written for this demo"} · {d.sections.length} passages{d.stale ? " · needs review" : ""}</span></li>)}</ul></>
+      ) : !error && <p className={s.muted} role="status">Reading the documents…</p>}
+    </>
+  );
+}
+
+/** Shows which passage a question finds, before a patient asks it. */
+export function QuestionTest({ org }: { org: Org }) {
+  const as = consoleAs(org);
   const [q, setQ] = useState("");
   const [found, setFound] = useState<{ hits: Hit[] } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -93,21 +109,14 @@ export function KnowledgePanel({ org }: { org: Org }) {
               <p className={s.muted}>Keyword rank {h.keyword_rank ?? "none"} · meaning rank {h.vector_rank ?? "none"}</p></li>))}</ol>
         ) : <p className={s.empty}>No passage found. The assistant would say that it does not know.</p>)}
       </div>
-      <h2 className={s.sub}>Documents</h2>
-      {error && <p className={s.error} role="alert">{error}</p>}
-      {data ? (
-        <><p className={s.muted}>{data.documents.length} documents, {data.chunks} passages. Upload is planned.</p>
-          <ul className={s.docs}>{data.documents.map((d) => <li key={d.doc_id}><b>{d.title}</b><span>{d.doc_id.startsWith("medlineplus_") ? "MedlinePlus" : "Written for this demo"} · {d.sections.length} passages{d.stale ? " · needs review" : ""}</span></li>)}</ul></>
-      ) : !error && <p className={s.muted} role="status">Reading the documents…</p>}
     </>
   );
 }
 
 type Queue = { refills: { request_id: string; medicine: string; status: string; created_at: number | string }[]; care_requests: { ticket_id: string; priority: string; reason: string; status: string; created_at: number | string }[] };
-const when = (t: number | string) => new Date(typeof t === "number" ? t * 1000 : t).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 export function Requests({ org }: { org: Org }) {
-  const { data, error, busy, reload } = useLoad<Queue>("v1/org/queue", inOrg("ops", org.id));
+  const { data, error, busy, reload } = useLoad<Queue>("v1/org/queue", consoleAs(org));
   const rows = data ? [
     ...data.refills.map((r) => ({ id: r.request_id, kind: "Refill", what: r.medicine, status: r.status, at: r.created_at })),
     ...data.care_requests.map((t) => ({ id: t.ticket_id, kind: "Care request", what: `${t.reason} (${t.priority})`, status: t.status, at: t.created_at })),

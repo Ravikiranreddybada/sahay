@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { inOrg } from "@/lib/api";
+import { inOrg, WORKSPACE } from "@/lib/api";
 import { demoLink } from "@/lib/orgs";
 import { sourceName } from "@/lib/answer";
 import { useLoad } from "./useLoad";
@@ -17,25 +17,26 @@ const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en
 const pct = (n: number | null) => (n === null ? "–" : `${n}%`);
 const secs = (ms: number | null) => (ms === null ? "–" : `${(ms / 1000).toFixed(1)} s`);
 
-export function Dashboard({ org, start = "live" }: { org: string; start?: "live" | "sample" }) {
+export function Dashboard({ org, start = "live", client = false }: { org: string; start?: "live" | "sample"; client?: boolean }) {
   const [source, setSource] = useState(start);
   const [days, setDays] = useState(7);
-  const { data, error, busy, reload } = useLoad<Numbers>(`v1/org/analytics?days=${days}&source=${source}`, inOrg("ops", org));
+  const { data, error, busy, reload } = useLoad<Numbers>(`v1/org/analytics?days=${days}&source=${source}`, client ? WORKSPACE : inOrg("ops", org));
   const empty = data?.source === "live" && data.turns === 0;
   return (
     <div className={s.dash} aria-busy={busy}>
       <div className={s.filters}>
-        <div role="group" aria-label="Which numbers">
+        {!client && <div role="group" aria-label="Which numbers">
           <button type="button" aria-pressed={source === "live"} onClick={() => setSource("live")}>Your chats</button>
           <button type="button" aria-pressed={source === "sample"} onClick={() => setSource("sample")}>Sample data</button>
-        </div>
+        </div>}
         <label>Period <select value={days} onChange={(e) => setDays(Number(e.target.value))}>{RANGES.map((d) => <option key={d} value={d}>{d} days</option>)}</select></label>
         <button type="button" onClick={reload} disabled={busy}>Refresh</button>
       </div>
       {error && <p className={s.error} role="alert">{error}</p>}
       {!data && !error && <p className={s.muted} role="status">Reading the numbers…</p>}
       {data?.synthetic && <p className={s.sample}><strong>Sample data.</strong> These numbers are generated. They do not measure Sahay.</p>}
-      {empty && <p className={s.empty}>No chats yet. <a href={demoLink(org)}>Ask this assistant something</a>, then refresh. Or open the sample data.</p>}
+      {empty && client && <p className={s.empty}>No chats in this period.</p>}
+      {empty && !client && <p className={s.empty}>No chats yet. <a href={demoLink(org)}>Ask this assistant something</a>, then refresh. Or open the sample data.</p>}
       {data && !empty && <Body data={data} />}
     </div>
   );

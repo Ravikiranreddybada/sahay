@@ -1,6 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
+import { liveDestination } from "@/lib/live";
+
+const live = process.env.NEXT_PUBLIC_PLATFORM_LIVE === "true";
 
 export function proxy(request: NextRequest) {
+  const elsewhere = live ? liveDestination(request.nextUrl.pathname) : null;
+  if (elsewhere) {
+    const url = request.nextUrl.clone();
+    url.pathname = elsewhere; // keeps ?auth_error=, so the workspace can say that sign-in failed
+    return NextResponse.redirect(url);
+  }
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV === "development";
   const policy = [

@@ -4,6 +4,7 @@ export type AgentState = { id: string; name: string; summary: string; locked: bo
 export type Org = {
   id: string; name: string; kind: string; city: string; tagline: string; accent: string; accent_hex: string;
   greeting: string; prompts: string[]; agents: AgentState[]; customised: boolean;
+  live?: boolean; role?: string; // only the API sends these: a live client, and what the signed-in person may do there
 };
 
 export const ACCENTS: Record<string, string> = {
