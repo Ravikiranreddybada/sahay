@@ -40,3 +40,6 @@
 .patient > section { min-height: 0; height: 100%; }
 .leave { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .leave p { margin: 0; }
+.file { position: relative; display: inline-flex; align-items: center; min-height: 44px; color: var(--act); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.file:has(:focus-visible) { outline: 2.5px solid var(--act); outline-offset: 2px; }

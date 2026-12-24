@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
@@ -38,19 +39,23 @@ DEFAULTS: dict[str, tuple[str, Template]] = {
 }
 
 
-def default_for(kind: str) -> Template:
-    return DEFAULTS[kind][1]
+def default_for(kind: str, usable: Collection[str] | None = None) -> Template:
+    """The default of this type. A live client gets only the sections that it has a data source for; when it has
+    none of them the sections stay, and each one says that it has no source."""
+    template = DEFAULTS[kind][1]
+    kept = template.sections if usable is None else tuple(s for s in template.sections if set(SECTIONS[s].tools) & set(usable))
+    return template.model_copy(update={"sections": kept or template.sections})
 
 
 def title_for(kind: str) -> str:
     return DEFAULTS[kind][0]
 
 
-def chosen(kind: str, saved: dict[str, Any] | None) -> Template:
+def chosen(kind: str, saved: dict[str, Any] | None, usable: Collection[str] | None = None) -> Template:
     """The saved choice, or the default when nothing is saved or a saved section no longer exists."""
     if not saved:
-        return default_for(kind)
+        return default_for(kind, usable)
     try:
         return Template.model_validate(saved)
     except ValidationError:
-        return default_for(kind)
+        return default_for(kind, usable)

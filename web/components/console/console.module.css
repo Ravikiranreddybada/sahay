@@ -18,6 +18,8 @@
 
 .main { width: 100%; max-width: 1080px; padding: 34px 40px 80px; }
 .main > header { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 16px 24px; margin-bottom: 30px; }
+/* A report is a full A4 table, so its page uses the space that the other pages leave empty. */
+.main:has([data-wide]) { max-width: 1340px; }
 .walk { margin-bottom: 26px; }
 .main h1 { margin: 0; font-size: 34px; font-weight: 650; letter-spacing: -.025em; line-height: 1.15; }
 .main header p { margin-top: 4px; color: var(--soft); font-size: 17px; }
