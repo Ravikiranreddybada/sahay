@@ -369,9 +369,9 @@ class OfflineLLM:
             if len(seen) >= max_sents:
                 break
 
-        if not parts and intent == "policy_faq" and (ev := _section_named(q, evidence)):
-            parts.append(f"{_opening(ev['text'])} [{ev['id']}]")
-            used.append(ev["id"])
+        if not parts and intent == "policy_faq" and (named := _section_named(q, evidence)):
+            parts.append(f"{_opening(named['text'])} [{named['id']}]")
+            used.append(named["id"])
 
         if hints.get("read_only"):
             # suspected injection: refuse the action, do not decorate it with loosely related policy text
