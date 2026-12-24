@@ -1,6 +1,6 @@
 # ADR-0025: Clients bring their own API keys and report templates
 
-**Status.** Proposed, 2026-12-24. Not built. Plan: [phase G](../10-production-plan/phase-g-client-platform.md).
+**Status.** Accepted, 2026-12-24. Built on 2026-12-25, not deployed. Plan: [phase G](../10-production-plan/phase-g-client-platform.md).
 **Context.** Healthcare clients want answers from their own AI provider and their own healthcare systems, and reports in
 their own format. The public demo must work with no keys. Today the server has one AI provider, one medicine source and
 one fixed visit brief, and the demo console has no login.
