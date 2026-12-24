@@ -45,7 +45,7 @@ function Body({ data }: { data: Numbers }) {
   return (
     <>
       <dl className={s.stats}>
-        <div><dt>Messages</dt><dd>{data.turns}</dd><dd>in {data.conversations} chats</dd></div>
+        <div><dt>Messages</dt><dd>{data.turns}</dd><dd>in {data.conversations} {data.conversations === 1 ? "chat" : "chats"}</dd></div>
         <div><dt>Answered without a person</dt><dd>{pct(data.answered_pct)}</dd><dd>{data.abstained} not known</dd></div>
         <div><dt>Checked against sources</dt><dd>{pct(data.grounded_pct)}</dd><dd>passed the check</dd></div>
         <div><dt>Typical time</dt><dd>{secs(data.p50_ms)}</dd><dd>slowest 5% from {secs(data.p95_ms)}</dd></div>

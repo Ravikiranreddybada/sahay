@@ -96,7 +96,7 @@ test("the console changes the brand and an agent, and the assistant follows", as
   await nav.getByRole("button", { name: "Requests" }).click();
   await expect(page.getByRole("rowheader", { name: /^HND-/ })).toBeVisible();
   await nav.getByRole("button", { name: "Analytics" }).click();
-  await expect(page.getByText("Messages each day")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Messages each day" })).toBeVisible();
   await page.getByRole("button", { name: "Sample data" }).click();
   await expect(page.getByText("They do not measure Sahay.")).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/console-analytics.png`, fullPage: true });

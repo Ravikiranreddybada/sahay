@@ -68,3 +68,4 @@
   .panel { right: 0; bottom: 0; width: 100vw; height: 100dvh; border-radius: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .root *, .panel { animation: none !important; transition: none !important; } }
+@media (max-width: 720px) { .launcher { display: none; } } /* “Try product” stays in the header here */

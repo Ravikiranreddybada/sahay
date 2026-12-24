@@ -285,6 +285,20 @@ def test_live_analytics_counts_real_turns(client):
 
 
 # These build their own agent, which replaces the process-wide domain store, so they run last.
+def test_a_booking_that_waits_for_a_yes_is_counted_once(client):
+    mine, member = login(client, "greenleaf")
+    slot = org_slots(ORGS["greenleaf"])[0]["slot_id"]
+    assert ask(client, member, f"Book slot {slot}", "count")["status"] == "needs_confirmation"
+    _, console = login(client, "greenleaf", "ops", mine["visitor"])
+    numbers = lambda: client.get("/v1/org/analytics", headers=console).json()  # noqa: E731
+    assert numbers()["turns"] == 0
+    r = client.post("/v1/chat/confirm", headers=member, json={"thread_id": "count", "approved": True})
+    assert r.status_code == 200, r.text
+    after = numbers()
+    assert after["turns"] == 1 and after["grounded_pct"] == 100
+    assert [i["intent"] for i in after["by_intent"]] == ["consult_booking"]
+
+
 async def test_the_hub_refuses_a_tool_that_is_off(agent):
     org = {"id": "bluebell", "tools": sorted(tools_of(("reports",)))}
     result = await agent.deps.hub.call("book_consultation", {"slot_id": "S-001"}, user_id="U1001", thread_id="t", org=org)

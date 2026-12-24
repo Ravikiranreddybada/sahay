@@ -11,8 +11,8 @@ export default function Page() {
       <PageHead title="Six tasks, ready to run" actions={<Action href="/demo" quiet>Start with an empty chat</Action>}>
         Each one sends its first message to the real assistant. Then you take over.
       </PageHead>
-      <div className={`${s.in} ${s.section}`} style={{ paddingTop: 0 }}><DemoHub /></div>
-      <Closing title="Now set it up your way" text="Open the console, change the colour, switch an agent off, and ask again." />
+      <div className={s.section} style={{ paddingTop: 0 }}><div className={s.in}><DemoHub /></div></div>
+      <Closing title="Now set it up your way" text="Open the console, change the colour, switch an agent off, and ask again." link={{ href: "/console", label: "Open the console" }} />
     </>
   );
 }

@@ -4,7 +4,8 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Assistant } from "@/components/assistant/Assistant";
 import { ChatIcon, Cross } from "@/components/Icons";
-import { KIND_LABEL, ORGS, orgById } from "@/lib/orgs";
+import { KIND_LABEL, ORGS } from "@/lib/orgs";
+import { useOrg } from "@/lib/useOrg";
 import { TRY_EVENT } from "./TryButton";
 import s from "./shell.module.css";
 
@@ -54,7 +55,12 @@ export function TryPanel() {
         <Link href={`/demo?org=${org}`}>Full demo</Link>
         <button type="button" aria-label="Close the assistant" onClick={close}><Cross size={20} /></button>
       </div>
-      <Assistant key={org} org={orgById(org)} focusOnOpen />
+      <PanelChat key={org} id={org} />
     </aside>
   );
+}
+
+/** Mounted only while the panel is open, so a page that nobody asks does not call the API. */
+function PanelChat({ id }: { id: string }) {
+  return <Assistant org={useOrg(id)} focusOnOpen />;
 }

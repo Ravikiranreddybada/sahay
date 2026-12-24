@@ -23,7 +23,8 @@
 .tasks { display: flex; flex-wrap: wrap; gap: 8px; }
 .tasks a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1.5px solid var(--act); border-radius: 8px; color: var(--act); font-weight: 600; text-decoration: none; }
 .tasks a:hover { background: var(--act); color: #fff; }
-@keyframes say { from { opacity: 0; transform: translateY(12px); } }
+/* Hidden, then moved into place. No fade: half-drawn text is hard to read. */
+@keyframes say { from { visibility: hidden; transform: translateY(12px); } }
 
 .orgs { display: grid; grid-template-columns: 300px minmax(0, 1fr); overflow: hidden; border: 1px solid var(--line); border-radius: 20px; background: #fff; }
 .orgList { display: flex; flex-direction: column; border-right: 1px solid var(--line); }

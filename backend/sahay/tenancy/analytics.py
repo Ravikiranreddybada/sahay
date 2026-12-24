@@ -74,7 +74,8 @@ def _summary(turns: list[dict[str, Any]], days: int, today: date) -> dict[str, A
 
 
 async def live(deps: Any, accounts: list[str], days: int) -> dict[str, Any]:
-    turns = [_turn(b) for b in await _bodies(deps, deps.sql, accounts)]
+    # A turn that stops for a yes or no has no intent yet; the turn that follows the answer is counted instead.
+    turns = [_turn(b) for b in await _bodies(deps, deps.sql, accounts) if b.get("meta", {}).get("intent")]
     return {"source": "live", "synthetic": False, "days": days, **_summary(turns, days, datetime.now(UTC).date())}
 
 
