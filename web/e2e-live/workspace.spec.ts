@@ -137,6 +137,8 @@ test("a hospital sets itself up, and its patient gets answers from its records",
   await page.getByRole("button", { name: "Save the report" }).click();
   await expect(page.getByText("Saved. The next report uses it.")).toBeVisible();
   await page.getByRole("button", { name: "Make the report" }).click();
+  await expect(page.getByRole("article")).toContainText("Contains");
+  await page.pdf({ path: `${SHOTS}/report.pdf`, preferCSSPageSize: true });
   await check(page, "reports");
 
   await nav(page, "People");
