@@ -14,7 +14,7 @@ documents, doctors, colours and console. This folder explains how.
 | [scalability.md](scalability.md) | What limits the free demo and what changes at each size |
 | [design-system.md](design-system.md) | Colours, type, motion and rules for the website |
 | [api.md](api.md) | The organisation API, with examples |
-| [Phase G plan](../10-production-plan/phase-g-client-platform.md) | What comes next: client API keys, report templates, real clients. Not built |
+| [Phase G plan](../10-production-plan/phase-g-client-platform.md) | Client API keys, report templates and real clients. Built, not deployed |
 
 Background: [reference study](../01-research/hyro-referralstack-study.md) ·
 [ADR-0024](../05-decisions/ADR-0024-multi-tenant-platform.md)

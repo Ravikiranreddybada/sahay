@@ -5,7 +5,7 @@ Phases E and F are stricter (owner rule, 2026-12-11), and G follows the same rul
 browser if a user can see it. `BLOCKED` names the key, account or person needed.
 `DEFERRED` rows block nothing ([deferred.md](deferred.md)). History up to 2026-11-28: [archive/tracker-2026-11-28.md](archive/tracker-2026-11-28.md).
 
-## Summary (2026-12-17)
+## Summary (2026-12-25)
 | Group | TODO | BUILT | BLOCKED | DEFERRED |
 |---|---:|---:|---:|---:|
 | A Core | 0 | 20 | 0 | 0 |
@@ -16,8 +16,8 @@ browser if a user can see it. `BLOCKED` names the key, account or person needed.
 | No build work | 0 | 0 | 0 | 8 |
 | E Next level | 0 | 26 | 8 | 0 |
 | F Standout | 0 | 10 | 4 | 0 |
-| G Client platform (planned 2026-12-24) | 21 | 0 | 1 | 0 |
-| **Total work items** | **21** | **166** | **13** | **8** |
+| G Client platform (on branch `feat/platform-b2b`, not deployed) | 0 | 19 | 3 | 0 |
+| **Total work items** | **0** | **185** | **15** | **8** |
 
 Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 
@@ -300,27 +300,31 @@ Areas: [phase-built.md](phase-built.md).
 
 Plan: [phase-g-client-platform.md](phase-g-client-platform.md).
 
+Evidence, 2026-12-25, on one Mac with the offline engine: 748 backend tests passed and 6 skipped (PostgreSQL 16 and Redis 7 were on);
+the guided demo passed for four organisations on wide and narrow screens; `web/e2e-live/workspace.spec.ts` took one hospital from the
+owner's invitation to a patient's answer, a refill closed by staff, and a second hospital that saw none of it.
+
 | ID | Item | Status |
 |---|---|---|
-| G-1 | Report engine | TODO |
-| G-2 | Report screen | TODO |
-| G-3 | Connections screen | TODO |
-| G-4 | Demo walk | TODO |
-| G-5 | Organisation tables | TODO |
-| G-6 | Staff accounts | TODO |
-| G-7 | Database lock | TODO |
-| G-8 | Split demo and live | TODO |
-| G-9 | Key vault | TODO |
-| G-10 | Connect screen | TODO |
-| G-11 | Provider per client | TODO |
-| G-12 | Fault isolation | TODO |
-| G-13 | Cache by setup | TODO |
-| G-14 | Connector contract | TODO |
-| G-15 | Hospital records (FHIR R4), read only | TODO |
-| G-16 | Medicine data | TODO |
+| G-1 | Report engine | BUILT |
+| G-2 | Report screen | BUILT |
+| G-3 | Connections screen | BUILT |
+| G-4 | Demo walk | BUILT |
+| G-5 | Organisation tables | BUILT |
+| G-6 | Staff accounts | BUILT |
+| G-7 | Database lock | BUILT |
+| G-8 | Split demo and live | BLOCKED: code and tests are ready (`SAHAY_PLATFORM_LIVE`); the separate live deployment and database need a hosting budget |
+| G-9 | Key vault | BUILT |
+| G-10 | Connect screen | BUILT |
+| G-11 | Provider per client | BUILT (tests use stand-ins for Gemini and Anthropic; no real client key was used) |
+| G-12 | Fault isolation | BUILT |
+| G-13 | Cache by setup | BUILT |
+| G-14 | Connector contract | BUILT |
+| G-15 | Hospital records (FHIR R4), read only | BUILT (tests and browser use a made-up FHIR server; no real hospital) |
+| G-16 | Medicine data | BUILT (tests use stand-ins for DrugBank and openFDA; no real licence) |
 | G-17 | ABDM (India) | BLOCKED: ABDM sandbox registration |
-| G-18 | Live reports | TODO |
-| G-19 | Limits per client | TODO |
-| G-20 | Search per client | TODO |
-| G-21 | Load test | TODO |
-| G-22 | Live operations | TODO |
+| G-18 | Live reports | BUILT |
+| G-19 | Limits per client | BUILT |
+| G-20 | Search per client | BUILT |
+| G-21 | Load test | BUILT |
+| G-22 | Live operations | BLOCKED: restore, full client delete and the usage page are built and tested, alert rules are written; always-on hosting, scheduled backups and alert delivery need a hosting budget |
