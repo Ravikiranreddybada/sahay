@@ -391,6 +391,16 @@ class RefillRequests(UserStore):
                            "SELECT request_id, medicine, status, created_at FROM refill_requests WHERE user_id=?", (ctx.user_id,))
 
 
+class Membership(UserStore):
+    """The sign-in's place in a live client. The client decides who has access, so the client removes it."""
+
+    name = "organisation_membership"
+    retention_reason = "your organisation manages your access; ask them to remove it"
+
+    async def export(self, ctx: Context) -> Any:
+        return await _rows(ctx, "domain", "org_people", "SELECT role, email, name, joined_at FROM org_people WHERE sub=?", (ctx.user_id,))
+
+
 class UploadedDocuments(UserStore):
     """Encrypted upload drafts and confirmed documents."""
 
@@ -440,7 +450,7 @@ class DomainRecords(UserStore):
 # the links that are still present.
 REGISTRY: tuple[UserStore, ...] = (
     Conversations(), Traces(), Handoffs(), OutboundMessages(), InboundMessages(), WriteReplays(), ReminderHistory(), McpConnections(),
-    MedicineReminders(), BriefLinks(), MemoryNotes(), RefillRequests(),
+    MedicineReminders(), BriefLinks(), MemoryNotes(), RefillRequests(), Membership(),
     WhatsAppState(), AccessAudit(), ConsentRecords(), Disclaimers(), UploadedDocuments(), DomainRecords(),
 )
 

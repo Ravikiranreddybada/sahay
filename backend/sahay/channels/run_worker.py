@@ -22,9 +22,12 @@ from typing import Any
 from ..config import get_settings
 from ..factory import build_agent, build_channels, create_redis_client
 from ..obs import metrics
-from ..store.checkpoint import setup_checkpointer
+from ..store.checkpoint import open_checkpointer
 from ..store.erasure import retry_pending
+from ..store.lock import verify as verify_lock
+from ..store.pool import create_pool
 from ..store.retention import run_if_enabled
+from ..store.tenant import every_org
 from .whatsapp import Inbound
 from .worker import OutboxWorker
 
@@ -157,19 +160,19 @@ async def _main() -> None:
         if settings.redis_url:
             redis = create_redis_client(settings)
             stack.push_async_callback(redis.aclose)
+        pool = None
         if settings.database_url:
-            # The same durable conversation state as the API, so a confirmation that is
-            # waiting survives a restart and any worker can resume it.
-            from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
-
-            checkpointer: Any = await stack.enter_async_context(AsyncPostgresSaver.from_conn_string(settings.database_url))
-            await setup_checkpointer(settings.database_url, checkpointer)
-        else:
-            from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
-
-            checkpointer = await stack.enter_async_context(
-                AsyncSqliteSaver.from_conn_string(str(settings.checkpoint_db)))
-        agent = await stack.enter_async_context(build_agent(settings, checkpointer=checkpointer, redis=redis))
+            pool = create_pool(settings)
+            await pool.open()
+            stack.push_async_callback(pool.close)
+        if settings.platform_live:
+            stack.enter_context(every_org())  # the worker serves every client: queues, retention, erasure
+            if pool is not None:
+                await verify_lock(pool)
+        # The same durable conversation state as the API, so a confirmation that is
+        # waiting survives a restart and any worker can resume it.
+        checkpointer = await stack.enter_async_context(open_checkpointer(settings, pool))
+        agent = await stack.enter_async_context(build_agent(settings, checkpointer=checkpointer, redis=redis, pool=pool))
         channels = build_channels(agent, settings, settings.data_dir)
         worker = OutboxWorker(channels.outbox, channels.whatsapp.deliver_outbox, lease_s=settings.outbox_lease_s)
         if not settings.database_url:

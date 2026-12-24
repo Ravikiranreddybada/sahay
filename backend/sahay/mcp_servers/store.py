@@ -96,13 +96,28 @@ CREATE TABLE IF NOT EXISTS org_slots (slot_id TEXT PRIMARY KEY, org_id TEXT NOT 
 CREATE TABLE IF NOT EXISTS org_settings (scope TEXT PRIMARY KEY, org_id TEXT NOT NULL, body TEXT NOT NULL, updated_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS refill_requests (request_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, medicine TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS refill_requests_user_idx ON refill_requests (user_id);
+-- client organisations of a live deployment (migration 030)
+CREATE TABLE IF NOT EXISTS live_orgs (org_id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, city TEXT NOT NULL, status TEXT NOT NULL, limits TEXT NOT NULL, created_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS org_people (sub TEXT PRIMARY KEY, person_id TEXT NOT NULL UNIQUE, org_id TEXT NOT NULL, role TEXT NOT NULL, email TEXT NOT NULL, name TEXT NOT NULL, patient_id TEXT, joined_at REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS org_people_org_idx ON org_people (org_id, role);
+CREATE UNIQUE INDEX IF NOT EXISTS org_people_patient_idx ON org_people (org_id, patient_id) WHERE patient_id IS NOT NULL;
+CREATE TABLE IF NOT EXISTS org_patients (patient_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, name TEXT NOT NULL, record_ref TEXT NOT NULL, connection_id TEXT NOT NULL, confirmed_by TEXT NOT NULL, created_at REAL NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS org_patients_record_idx ON org_patients (org_id, connection_id, record_ref);
+CREATE TABLE IF NOT EXISTS org_invites (invite_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, email TEXT NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL, patient_id TEXT, created_by TEXT NOT NULL, created_at REAL NOT NULL, expires_at REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS org_invites_org_idx ON org_invites (org_id);
+CREATE TABLE IF NOT EXISTS live_settings (org_id TEXT PRIMARY KEY, body TEXT NOT NULL, version INTEGER NOT NULL, updated_at REAL NOT NULL, updated_by TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS org_connections (connection_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, kind TEXT NOT NULL, provider TEXT NOT NULL, config TEXT NOT NULL, secret TEXT NOT NULL, last4 TEXT NOT NULL, enabled INTEGER NOT NULL, version INTEGER NOT NULL, test_status TEXT NOT NULL, test_detail TEXT NOT NULL, tested_at REAL, created_by TEXT NOT NULL, created_at REAL NOT NULL, updated_at REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS org_connections_org_idx ON org_connections (org_id, kind);
+CREATE UNIQUE INDEX IF NOT EXISTS org_connections_one_on_idx ON org_connections (org_id, kind) WHERE enabled = 1;
+CREATE TABLE IF NOT EXISTS org_usage (org_id TEXT NOT NULL, day TEXT NOT NULL, turns INTEGER NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0, tokens_in INTEGER NOT NULL DEFAULT 0, tokens_out INTEGER NOT NULL DEFAULT 0, cost_usd REAL NOT NULL DEFAULT 0, PRIMARY KEY (org_id, day));
+CREATE TABLE IF NOT EXISTS org_documents (org_id TEXT NOT NULL, doc_id TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL, version INTEGER NOT NULL, review_by TEXT NOT NULL, created_by TEXT NOT NULL, decided_by TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL, PRIMARY KEY (org_id, doc_id));
 -- erasure bookkeeping (migration 020)
 CREATE TABLE IF NOT EXISTS idempotency_owners (key TEXT PRIMARY KEY, user_id TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idempotency_owners_user_idx ON idempotency_owners(user_id);
 CREATE TABLE IF NOT EXISTS erasure_requests (user_id TEXT PRIMARY KEY, pending TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, requested_at TEXT NOT NULL, next_attempt_at TEXT NOT NULL);
 """
 # Bump when the schema or seed shape changes; a dev DB from an older shape is rebuilt.
-SCHEMA_VERSION = "8"
+SCHEMA_VERSION = "9"
 
 
 class DomainRepository(Protocol):

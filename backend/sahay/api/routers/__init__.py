@@ -9,6 +9,7 @@ from .. import (
     memory_routes,
     org_connection_routes,
     org_routes,
+    people_routes,
     report_routes,
 )
 from . import auth, channels, chat, consents, health_records, meta, ops, rights
@@ -26,6 +27,7 @@ ROUTERS: tuple[APIRouter, ...] = (
     brief_share_routes.router,
     memory_routes.router,
     org_routes.router,
+    people_routes.router,
     report_routes.router,
     org_connection_routes.router,
 )

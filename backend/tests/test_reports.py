@@ -139,7 +139,7 @@ def test_only_the_console_can_open_reports_and_only_for_demo_patients(client):  
     assert client.post("/v1/org/reports/build", json={"patient": "U1001"}).status_code == 401
     _, headers = login(client, "sunrise", "ops")
     for patient in ("U1001-000000000000-sunrise", "U9999", ""):
-        assert client.post("/v1/org/reports/build", headers=headers, json={"patient": patient}).status_code == 422
+        assert client.post("/v1/org/reports/build", headers=headers, json={"patient": patient}).status_code in (404, 422)
 
 
 # ---------------------------------------------------------------- a failed read

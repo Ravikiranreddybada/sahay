@@ -33,6 +33,7 @@ from ..health import catalog, labs
 from ..store import access_audit
 from ..store.consent_grants import record_revocation_sync
 from ..store.sandbox import is_sandbox_user
+from .scope import restore_org
 from .store import DomainStore, PostgresDomainStore
 
 _store: DomainStore | PostgresDomainStore | None = None
@@ -693,6 +694,8 @@ def revoke_care_access(user_id: str, member: str, idempotency_key: str) -> dict[
 
 
 SERVERS: dict[str, MCPServer] = {"orders": orders, "care_services": care, "claims": claims, "care_journeys": journeys, "health_records": health}
+for _server in SERVERS.values():
+    _server.middleware.append(restore_org)
 
 
 class BearerAuth:
