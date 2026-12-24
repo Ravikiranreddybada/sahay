@@ -36,6 +36,8 @@ from ..store.demo_accounts import Account, DemoAccounts, EmailTaken
 from ..store.erasure import retry_pending
 from ..store.retention import run_if_enabled
 from ..store.sandbox import sweep_sandboxes
+from ..tenancy.catalog import DEFAULT_ORG, ORGS
+from ..tenancy.settings import scope_key
 from .client_ip import client_ip, proxy_networks, public_rate_limit
 from .idle import keep_awake, maintenance_due, note_visit
 
@@ -63,6 +65,7 @@ class FeedbackIn(BaseModel):
 class LoginIn(BaseModel):
     persona: str = Field(description="U1001 | U1002 | U1003 | ops")
     visitor: str | None = Field(None, max_length=64, description="signed demo visitor token from an earlier login")
+    org: str | None = Field(None, max_length=16, pattern=r"^[a-z]+$", description="a fictional demo organisation from /v1/orgs")
 
 
 class ResolveIn(BaseModel):
@@ -419,8 +422,16 @@ async def dev_login(body: LoginIn, req: Request) -> dict[str, Any]:
     await _limit(req, f"login:{client_ip(req)}")
     visitor, signed = sandbox.read_visitor(s.auth_secret, body.visitor)
 
+    org = body.org or DEFAULT_ORG
+    if org != DEFAULT_ORG and org not in ORGS:
+        raise HTTPException(400, "Unknown demo organisation")
+    scope = scope_key(visitor, org)
+
     def session(sub: str, role: str) -> dict[str, Any]:
-        return {"token": auth.issue(s.auth_secret, sub, role, s.token_ttl_s), "role": role, "sub": sub, "visitor": signed}
+        return {"token": auth.issue(s.auth_secret, sub, role, s.token_ttl_s, org), "role": role, "sub": sub, "visitor": signed, "org": org}
+
+    if body.persona == "ops" and org != DEFAULT_ORG:
+        return session(f"viewer-{scope}", "viewer")  # an organisation's console sees its own visitor only
 
     if body.persona == "ops":
         supplied = req.headers.get("x-ops-key")
@@ -433,9 +444,9 @@ async def dev_login(body: LoginIn, req: Request) -> dict[str, Any]:
         return session(f"viewer-{visitor}", "viewer")
     if body.persona not in DEMO_PERSONAS:
         raise HTTPException(400, "Unknown demo persona")
-    if not _sandboxed(s):
+    if org == DEFAULT_ORG and not _sandboxed(s):
         return session(body.persona, "member")
-    return session(await sandbox.ensure_sandbox(_agent(req).deps.sql, body.persona, visitor), "member")
+    return session(await sandbox.ensure_sandbox(_agent(req).deps.sql, body.persona, scope, org), "member")
 
 
 def _sandboxed(s: Settings) -> bool:

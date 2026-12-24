@@ -33,7 +33,7 @@ from ..reliability.bulkhead import Bulkhead
 from ..reliability.deadline import bounded_timeout, current_deadline
 from .servers import SERVERS
 
-INJECTED = {"user_id", "idempotency_key"}
+INJECTED = {"user_id", "idempotency_key", "org_id"}
 _TRACEPARENT = __import__("re").compile(r"^00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]$")
 
 
@@ -53,6 +53,12 @@ def safe_tool_error(message: str) -> str:
         return f"No child named {match.group(1).strip()} on your account."
     if "changed while cancelling" in normalized:
         return "The order changed while cancelling. Please check its latest status."
+    if "no appointment" in normalized:
+        return "No appointment with that number was found on your account."
+    if "was just taken" in normalized or "consultation slot is unavailable" in normalized or re.search(r"slot \S+ does not exist", normalized):
+        return "That slot is not available. Please choose another slot."
+    if "not on your current medicine list" in normalized:
+        return "That medicine is not on your current medicine list, so a refill cannot be requested here."
     if "already cancelled" in normalized:
         return "This order is already cancelled."
     if "already" in normalized and "can no longer be cancelled" in normalized:
@@ -78,12 +84,12 @@ INTENT_TOOLS: dict[str, list[str]] = {
     "order_status": ["get_order_status", "list_recent_orders"],
     "refund_cancel": ["get_order_status", "list_recent_orders", "cancel_order"],
     "lab_booking": ["get_lab_report_status", "search_lab_tests"],
-    "consult_booking": ["search_doctor_slots", "book_consultation"],
+    "consult_booking": ["search_doctor_slots", "book_consultation", "list_appointments", "cancel_appointment", "reschedule_appointment"],
     "claim_status": ["get_claim_status", "list_claims", "find_network_hospitals"],
     "vaccination_journey": ["get_vaccination_schedule", "set_vaccination_reminder", "list_reminders"],
     "surgery_journey": ["get_surgery_journey", "get_surgery_checklist", "find_network_hospitals"],
     "health_records": ["get_medication_list", "check_medication_safety", "get_lab_trends", "get_visit_brief",
-                       "list_care_members", "revoke_care_access"],
+                       "list_care_members", "revoke_care_access", "request_refill"],
 }
 
 
@@ -108,6 +114,7 @@ class MCPHub:
         self._bulkheads = {name: Bulkhead(32) for name in SERVERS}
         self._breakers = {name: CircuitBreaker(f"mcp:{name}", failure_threshold=3) for name in SERVERS}
         self.tools: dict[str, ToolSpec] = {}
+        self._org_scoped: set[str] = set()  # tools whose data belongs to one organisation
         self._ready = asyncio.Event()
         self._stop = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
@@ -155,6 +162,8 @@ class MCPHub:
             for t in listed.tools:
                 schema = json.loads(json.dumps(t.input_schema))
                 props = schema.get("properties", {})
+                if "org_id" in props:
+                    self._org_scoped.add(t.name)
                 for k in INJECTED:
                     props.pop(k, None)
                 schema["required"] = [r for r in schema.get("required", []) if r not in INJECTED]
@@ -168,8 +177,8 @@ class MCPHub:
         if self._task:
             await self._task
 
-    def tools_for(self, intent: str, read_only: bool = False) -> list[ToolSpec]:
-        allowed = INTENT_TOOLS.get(intent, [])
+    def tools_for(self, intent: str, read_only: bool = False, org: dict[str, Any] | None = None) -> list[ToolSpec]:
+        allowed = [n for n in INTENT_TOOLS.get(intent, []) if org is None or n in org["tools"]]
         return [self.tools[n] for n in allowed if n in self.tools and not (read_only and self.tools[n].writes)]
 
     @staticmethod
@@ -179,13 +188,18 @@ class MCPHub:
         canon = json.dumps(args, sort_keys=True, default=str)
         return hashlib.sha256(f"{user_id}|{thread_id}|{tool}|{canon}".encode()).hexdigest()[:32]
 
-    async def call(self, tool: str, args: dict[str, Any], *, user_id: str, thread_id: str) -> ToolResult:
+    async def call(self, tool: str, args: dict[str, Any], *, user_id: str, thread_id: str,
+                   org: dict[str, Any] | None = None) -> ToolResult:
         spec = self.tools.get(tool)
         ref = f"tool:{tool}"
         if spec is None:
             return ToolResult(tool, "?", args, None, f"unknown tool {tool}", 0.0, ref)
         clean = {k: v for k, v in args.items() if k not in INJECTED}
+        if org is not None and tool not in org["tools"]:  # checked again here: the planner's list is not the only guard
+            return ToolResult(tool, spec.server, clean, None, "this service is not switched on for this organisation", 0.0, ref)
         payload = {**clean, "user_id": user_id}
+        if tool in self._org_scoped:
+            payload["org_id"] = org["id"] if org else "default"
         if spec.writes:
             payload["idempotency_key"] = self.idempotency_key(user_id, thread_id, tool, clean)
         with span(f"tool.{tool}", kind="tool", server=spec.server, args=clean, writes=spec.writes) as sp:

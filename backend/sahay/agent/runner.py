@@ -20,6 +20,8 @@ from ..reliability.deadline import set_deadline
 from ..safety.consent import CONSENT_REQUIRED_TEXT
 from ..safety.pii import redact
 from ..safety.triage import EMERGENCY_MESSAGES, triage
+from ..tenancy.catalog import DEFAULT_ORG
+from ..tenancy.settings import turn_context
 from .graph import DEGRADED_TEXT, Deps, build_graph, log
 
 
@@ -124,7 +126,7 @@ class Agent:
                 log.exception("Turn lock release failed")
 
     async def stream_turn(self, *, user_id: str, thread_id: str, message: str | None = None,
-                          resume: dict[str, Any] | None = None) -> AsyncIterator[dict[str, Any]]:
+                          resume: dict[str, Any] | None = None, org_id: str = DEFAULT_ORG) -> AsyncIterator[dict[str, Any]]:
         async with self._turn_lock(self.thread_key(user_id, thread_id)) as (locked, lost, active):
             if not locked:
                 yield {"type": "final", "result": {"status": "busy", "answer": "Sahay is handling this conversation. Please retry in a moment.",
@@ -178,7 +180,7 @@ class Agent:
                 metrics.ADMISSION.labels("admitted").inc()
                 metrics.set_inflight(metrics.IN_FLIGHT._value.get() + 1)
                 self.active_turns = getattr(self, "active_turns", 0) + 1
-                stream = self._stream_turn(user_id=user_id, thread_id=thread_id, message=message, resume=resume)
+                stream = self._stream_turn(user_id=user_id, thread_id=thread_id, message=message, resume=resume, org_id=org_id)
                 events: asyncio.Queue[tuple[str, Any]] = asyncio.Queue(maxsize=1)
 
                 async def produce() -> None:
@@ -219,7 +221,7 @@ class Agent:
                     self.active_turns = max(0, getattr(self, "active_turns", 0) - 1)
 
     async def _stream_turn(self, *, user_id: str, thread_id: str, message: str | None,
-                           resume: dict[str, Any] | None) -> AsyncIterator[dict[str, Any]]:
+                           resume: dict[str, Any] | None, org_id: str = DEFAULT_ORG) -> AsyncIterator[dict[str, Any]]:
         config = {"configurable": {"thread_id": self.thread_key(user_id, thread_id)}}
         if message is not None and await self._pending(config):
             # user typed a new message instead of answering the confirm card -> treat as decline
@@ -241,15 +243,19 @@ class Agent:
         timeout_s = self.deps.settings.edge_timeout_s if emergency_turn else self.deps.settings.turn_timeout_s
         deadline = asyncio.get_running_loop().time() + timeout_s
         set_deadline(deadline)
-        payload: Any = Command(resume=resume) if resume is not None else {"query": safe_input.text, "pii_found": safe_input.found, "user_id": user_id, "thread_id": thread_id, "deadline": deadline}
         # the trace stores the *redacted* message: raw Aadhaar/phone numbers never reach logs (INC-014)
         label = redact(message).text if message is not None else f"[confirm approved={bool(resume and resume.get('approved'))}]"
         with start_trace(thread_id, user_id, label) as trace:
             t0 = time.perf_counter()
             interrupted: dict[str, Any] | None = None
             try:
-                async with self.deps.cache.single_flight(safe_input.text):
+                async with self.deps.cache.single_flight(safe_input.text if org_id == DEFAULT_ORG else f"{org_id}: {safe_input.text}"):
                     async with asyncio.timeout(timeout_s):
+                        # read every turn, so an agent that was just switched off cannot act; an emergency needs no settings
+                        org = None if emergency_turn else await turn_context(self.deps.sql, user_id, org_id)
+                        payload: Any = (Command(resume=resume, update={"org": org} if org else None) if resume is not None else
+                                        {"query": safe_input.text, "pii_found": safe_input.found, "user_id": user_id,
+                                         "thread_id": thread_id, "deadline": deadline, "org": org})
                         async for upd in self.graph.astream(payload, config, stream_mode="updates"):
                             for node_name, val in upd.items():
                                 if node_name == "__interrupt__":

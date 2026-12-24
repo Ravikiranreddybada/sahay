@@ -41,6 +41,7 @@ class Principal:
     jti: str | None = None
     exp: float | None = None
     auth_time: float | None = None  # when the person last proved who they are
+    org: str = "default"  # the organisation, from the signed token only
 
 
 def _b64(b: bytes) -> str:
@@ -55,11 +56,13 @@ def _number(value: object) -> float | None:
     return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
-def issue(secret: str, sub: str, role: str, ttl_s: int) -> str:
+def issue(secret: str, sub: str, role: str, ttl_s: int, org: str = "default") -> str:
     if role not in ROLES:
         raise ValueError(role)
     now = int(time.time())
     claims = {"sub": sub, "role": role, "jti": uuid.uuid4().hex, "exp": now + ttl_s, "auth_time": now}
+    if org != "default":
+        claims["org"] = org
     body = _b64(json.dumps(claims, separators=(",", ":")).encode())
     sig = _b64(hmac.new(secret.encode(), body.encode(), hashlib.sha256).digest())
     return f"{body}.{sig}"
@@ -77,7 +80,7 @@ def verify(secret: str, token: str) -> Principal:
         if claims["role"] not in ROLES:
             raise ValueError("bad role")
         return Principal(sub=str(claims["sub"]), role=claims["role"], jti=str(claims["jti"]), exp=float(claims["exp"]),
-                         auth_time=_number(claims.get("auth_time")))
+                         auth_time=_number(claims.get("auth_time")), org=str(claims.get("org", "default")))
     except (ValueError, KeyError, json.JSONDecodeError) as e:
         raise HTTPException(401, "Invalid session.", headers={"WWW-Authenticate": "Bearer"}) from e
 

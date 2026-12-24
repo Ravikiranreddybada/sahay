@@ -22,9 +22,10 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from ..tenancy.catalog import DEFAULT_ORG, ORGS, org_slots
 from .sql import SqlBackend, Statement
 
-_SANDBOX = re.compile(r"^U100[123]-([0-9a-f]{12})$")
+_SANDBOX = re.compile(r"^U100[123]-([0-9a-f]{12})(?:-[a-z]{3,16})?$")  # the last part names the organisation
 _seed_cache: tuple[str, dict[str, list[dict[str, Any]]]] | None = None
 
 
@@ -120,7 +121,7 @@ def _copy_statements(persona: str, visitor: str, seed: dict[str, list[dict[str, 
 # Every domain table holding rows for one account. Dependants are cleared before parents.
 _BY_MEMBER = ("medications", "lab_results", "appointments", "member_contacts")
 _BY_USER = ("reminders", "reminder_log", "children", "orders", "lab_bookings", "consults", "claims", "surgeries",
-            "disclaimer_acceptances", "whatsapp_links", "mcp_codes", "mcp_tokens", "med_doses", "med_schedules", "brief_shares", "memory_notes", "users")
+            "disclaimer_acceptances", "whatsapp_links", "mcp_codes", "mcp_tokens", "med_doses", "med_schedules", "brief_shares", "memory_notes", "refill_requests", "users")
 
 
 def _purge_statements(user_id: str) -> list[Statement]:
@@ -143,7 +144,20 @@ async def _exists(sql: SqlBackend, user_id: str) -> bool:
     return bool(await sql.fetch("domain", "SELECT 1 AS hit FROM demo_sandboxes WHERE user_id=?", (user_id,)))
 
 
-async def ensure_sandbox(sql: SqlBackend, persona: str, visitor: str) -> str:
+def _org_slot_statements(org_id: str) -> list[Statement]:
+    """The organisation's open times, always ahead of today. Every visitor writes the same rows."""
+    if org_id == DEFAULT_ORG:
+        return []
+    keep = "doctor=excluded.doctor, specialty=excluded.specialty, city=excluded.city, time=excluded.time, fee=excluded.fee, mode=excluded.mode"
+    out: list[Statement] = []
+    for row in org_slots(ORGS[org_id]):
+        insert, values = _insert("slots", row)
+        out.append((f"{insert} ON CONFLICT (slot_id) DO UPDATE SET {keep}", values))
+        out.append(("INSERT INTO org_slots (slot_id, org_id) VALUES (?,?) ON CONFLICT (slot_id) DO NOTHING", (row["slot_id"], org_id)))
+    return out
+
+
+async def ensure_sandbox(sql: SqlBackend, persona: str, visitor: str, org_id: str = DEFAULT_ORG) -> str:
     """Create this visitor's copy of a demo family if they do not have it yet."""
     me = sandbox_id(persona, visitor)
     if await _exists(sql, me):
@@ -156,7 +170,7 @@ async def ensure_sandbox(sql: SqlBackend, persona: str, visitor: str) -> str:
     marker = ("INSERT INTO demo_sandboxes (user_id, persona, visitor, created_at) VALUES (?,?,?,?)",
               (me, persona, visitor, time.time()))
     try:
-        await sql.transaction("domain", [marker, *_copy_statements(persona, visitor, seed), *refresh])
+        await sql.transaction("domain", [marker, *_copy_statements(persona, visitor, seed), *refresh, *_org_slot_statements(org_id)])
     except Exception:
         if not await _exists(sql, me):  # anything but a race with this visitor's other request
             raise
@@ -189,7 +203,10 @@ async def remove_sandbox(agent: Any, user_id: str) -> None:
 
 
 async def sweep_sandboxes(agent: Any) -> int:
+    from ..tenancy.settings import purge_old
+
     settings = agent.deps.settings
+    await purge_old(agent.deps.sql, settings.demo_sandbox_ttl_s)
     expired = await expired_sandboxes(agent.deps.sql, settings.demo_sandbox_ttl_s, settings.demo_sandbox_max)
     for user_id in expired:
         await remove_sandbox(agent, user_id)

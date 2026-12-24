@@ -454,6 +454,20 @@
       },
       "LoginIn": {
         "properties": {
+          "org": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "pattern": "^[a-z]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "a fictional demo organisation from /v1/orgs",
+            "title": "Org"
+          },
           "persona": {
             "description": "U1001 | U1002 | U1003 | ops",
             "title": "Persona",
@@ -664,6 +678,62 @@
           }
         },
         "title": "ResolveIn",
+        "type": "object"
+      },
+      "SettingsIn": {
+        "properties": {
+          "accent": {
+            "anyOf": [
+              {
+                "enum": [
+                  "teal",
+                  "blue",
+                  "clay",
+                  "plum",
+                  "slate",
+                  "olive",
+                  "brick",
+                  "forest"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accent"
+          },
+          "agents": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agents"
+          },
+          "greeting": {
+            "anyOf": [
+              {
+                "maxLength": 160,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Greeting"
+          }
+        },
+        "title": "SettingsIn",
         "type": "object"
       },
       "ShareIn": {
@@ -3314,6 +3384,269 @@
           }
         },
         "summary": "Register Member Contact"
+      }
+    },
+    "/v1/org": {
+      "get": {
+        "operationId": "get_org_v1_org_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Org V1 Org Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Org"
+      }
+    },
+    "/v1/org/analytics": {
+      "get": {
+        "operationId": "get_analytics_v1_org_analytics_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "maximum": 30,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "default": "live",
+              "enum": [
+                "live",
+                "sample"
+              ],
+              "title": "Source",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Analytics V1 Org Analytics Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Analytics"
+      }
+    },
+    "/v1/org/doctors": {
+      "get": {
+        "operationId": "list_doctors_v1_org_doctors_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Doctors V1 Org Doctors Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Doctors"
+      }
+    },
+    "/v1/org/knowledge": {
+      "get": {
+        "operationId": "list_knowledge_v1_org_knowledge_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Knowledge V1 Org Knowledge Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Knowledge"
+      }
+    },
+    "/v1/org/knowledge/search": {
+      "get": {
+        "description": "What the retriever returns for a question, with the rank from each side of the hybrid search.",
+        "operationId": "search_knowledge_v1_org_knowledge_search_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 2,
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Search Knowledge V1 Org Knowledge Search Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Knowledge"
+      }
+    },
+    "/v1/org/queue": {
+      "get": {
+        "description": "Refill and care requests that wait for a person. Nobody staffs the demo.",
+        "operationId": "work_queue_v1_org_queue_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Work Queue V1 Org Queue Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Work Queue"
+      }
+    },
+    "/v1/org/settings": {
+      "delete": {
+        "operationId": "reset_settings_v1_org_settings_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Reset Settings V1 Org Settings Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Reset Settings"
+      },
+      "post": {
+        "description": "Change the look, the greeting and the running agents, for this visitor's copy only.",
+        "operationId": "save_settings_v1_org_settings_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Save Settings V1 Org Settings Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Settings"
+      }
+    },
+    "/v1/orgs": {
+      "get": {
+        "description": "The fictional organisations of the public demo.",
+        "operationId": "list_orgs_v1_orgs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Orgs V1 Orgs Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Orgs"
       }
     },
     "/v1/reminders/due": {

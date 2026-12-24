@@ -28,6 +28,7 @@ class AgentState(TypedDict, total=False):
 
     # turn-level (reset each turn)
     query: str
+    org: dict[str, Any] | None  # the organisation of the signed session; None is the default one
     deadline: float
     saved_notes: list[str]  # what the person asked to be remembered; preferences, never grounding
     pii_found: dict[str, int]

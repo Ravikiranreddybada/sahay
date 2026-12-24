@@ -91,13 +91,18 @@ CREATE INDEX IF NOT EXISTS mcp_tokens_grant_idx ON mcp_tokens (grant_id);
 -- per-visitor demo copies and model-call quotas (migration 023)
 CREATE TABLE IF NOT EXISTS demo_sandboxes (user_id TEXT PRIMARY KEY, persona TEXT NOT NULL, visitor TEXT NOT NULL, created_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS llm_usage (day TEXT NOT NULL, subject TEXT NOT NULL, calls INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, subject));
+-- organisations (migration 029)
+CREATE TABLE IF NOT EXISTS org_slots (slot_id TEXT PRIMARY KEY, org_id TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS org_settings (scope TEXT PRIMARY KEY, org_id TEXT NOT NULL, body TEXT NOT NULL, updated_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS refill_requests (request_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, medicine TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS refill_requests_user_idx ON refill_requests (user_id);
 -- erasure bookkeeping (migration 020)
 CREATE TABLE IF NOT EXISTS idempotency_owners (key TEXT PRIMARY KEY, user_id TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idempotency_owners_user_idx ON idempotency_owners(user_id);
 CREATE TABLE IF NOT EXISTS erasure_requests (user_id TEXT PRIMARY KEY, pending TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, requested_at TEXT NOT NULL, next_attempt_at TEXT NOT NULL);
 """
 # Bump when the schema or seed shape changes; a dev DB from an older shape is rebuilt.
-SCHEMA_VERSION = "7"
+SCHEMA_VERSION = "8"
 
 
 class DomainRepository(Protocol):

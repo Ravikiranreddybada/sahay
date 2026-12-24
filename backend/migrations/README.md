@@ -27,6 +27,7 @@ renumbered or reused.
 | `026` | medicine reminders and taken or skipped doses |
 | `027` | visit-brief share links (hashed token, no health data) |
 | `028` | notes a person asked to be remembered across chats |
+| `029` | organisations: slot ownership, per-visitor settings, medicine refill requests |
 
 `013` and `014` were reserved before `015` and `016` shipped. The runner applies every file
 that has not been applied yet, so a database already at `016` picks them up.
