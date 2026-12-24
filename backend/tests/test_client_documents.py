@@ -39,6 +39,9 @@ def check_documents(client, prefix):  # noqa: F811
     assert any("4 pm" in text for text in found(client, a)) and found(client, b) == []
     answer = say(client, patient_a, question, "t2")
     assert "4 pm" in answer["answer"] and answer["citations"], answer
+    source = {"id": next(c for c in answer["citations"] if not c.startswith("tool:"))}
+    assert "4 pm" in client.get("/v1/chat/sources", headers=patient_a, params=source).json()["text"]
+    assert client.get("/v1/chat/sources", headers=patient_b, params=source).status_code == 404
     assert "4 pm" not in say(client, patient_b, question)["answer"]
     assert client.request("DELETE", f"/v1/org/documents/{doc}", headers=b).status_code == 404
     assert client.request("DELETE", f"/v1/org/documents/{doc}", headers=a).status_code == 200

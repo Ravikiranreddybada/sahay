@@ -168,3 +168,21 @@ def test_handoff_resolve(client):
     t = r["handoff_ticket"]
     assert client.post(f"/v1/handoffs/{t}/resolve", headers=ops, json={"note": "called back"}).status_code == 200
     assert client.post(f"/v1/handoffs/{t}/resolve", headers=ops, json={}).status_code == 404
+
+
+def test_a_member_can_read_the_passage_behind_a_citation(client):
+    h = login(client, "U1001")
+    r = client.get("/v1/chat/sources", params={"id": "refund_policy#medicine-orders"}, headers=h)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["title"] == "Refund and Cancellation Policy" and body["section"] == "Medicine orders"
+    assert "5-7 working days" in body["text"] and body["review_by"] == "2027-03-31"
+    assert client.get("/v1/chat/sources", params={"id": "refund_policy#nothing"}, headers=h).status_code == 404
+    assert client.get("/v1/chat/sources", params={"id": "../../etc/passwd"}, headers=h).status_code == 422
+    assert client.get("/v1/chat/sources", params={"id": "refund_policy#medicine-orders"}).status_code == 401
+
+
+def test_a_passage_comes_only_from_the_organisation_of_the_session(client):
+    r = client.post("/v1/auth/dev-login", json={"persona": "U1001", "org": "greenleaf"})
+    h = {"Authorization": f"Bearer {r.json()['token']}"}
+    assert client.get("/v1/chat/sources", params={"id": "refund_policy#medicine-orders"}, headers=h).status_code == 404

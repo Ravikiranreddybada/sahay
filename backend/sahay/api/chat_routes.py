@@ -6,7 +6,7 @@ import uuid
 from collections.abc import AsyncIterator
 from typing import Annotated, Any, Literal
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -16,6 +16,7 @@ from ..auth import Principal
 from ..obs.logging import set_context, user_hash
 from ..obs.tracing import trace_call
 from ..safety.pii import redact
+from ..tenancy.live import is_live
 from ._handlers import ChatIn, ConfirmIn, FeedbackIn, _agent, _ensure_accepting, _limit, _sse, _sse_replay, app
 from .ops_routes import _visible_to_viewer
 
@@ -78,6 +79,21 @@ async def chat_confirm_stream(
             yield _sse(ev)
 
     return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.get("/v1/chat/sources")
+async def chat_source(req: Request, passage_id: Annotated[str, Query(alias="id", max_length=200, pattern=r"^[A-Za-z0-9_-]+#[A-Za-z0-9_-]+$")],
+                      p: Principal = Depends(auth.member)) -> dict[str, Any]:
+    """The text behind a citation. The session chooses the organisation, so a caller cannot read another one's documents."""
+    await _limit(req, p.sub)
+    deps = _agent(req).deps
+    if is_live(p.org):
+        found = await deps.documents.passage(p.org, passage_id)
+    else:
+        found = next((c for c in deps.index_for(p.org).chunks if c.id == passage_id), None)
+    if found is None:
+        raise HTTPException(404, "This passage is no longer available.")
+    return {**found.to_evidence(), "review_by": found.review_by}
 
 
 @app.get("/v1/threads/{thread_id}")
