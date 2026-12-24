@@ -25,7 +25,7 @@ from typing import Any
 import numpy as np
 
 from ..obs import metrics
-from ..rag.embed import Embedder
+from ..rag.embed import Embedder, embed_query
 
 # order_status is absent on purpose: its answer is always live, per-user data.
 CACHEABLE_INTENTS = {"policy_faq", "refund_cancel"}
@@ -98,7 +98,7 @@ class SemanticCache:
             metrics.CACHE.labels("miss").inc()
             return None
         loop = asyncio.get_running_loop()
-        q = (await loop.run_in_executor(None, self.e.embed, [query]))[0]
+        q = await loop.run_in_executor(None, embed_query, self.e, query)
         sims = await loop.run_in_executor(None, _score, cands, q)
         i = int(np.argmax(sims))
         if sims[i] >= self.threshold:
@@ -125,7 +125,7 @@ class SemanticCache:
         if len(self.entries) >= self.max:
             self.entries.pop(0)
         namespace = self._ns(intent, prompt_version, kb_version, language, tenant, channel)
-        vec = (await asyncio.get_running_loop().run_in_executor(None, self.e.embed, [query]))[0]
+        vec = await asyncio.get_running_loop().run_in_executor(None, embed_query, self.e, query)
         self.entries.append(_Entry(vec, namespace, value, time.time() + self.ttl, self._query_key(query)))
 
 
