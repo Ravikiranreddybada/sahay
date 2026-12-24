@@ -1,6 +1,6 @@
 "use client";
 import { postJSON, WORKSPACE } from "@/lib/api";
-import { when } from "@/lib/workspace";
+import { reasonText, when } from "@/lib/workspace";
 import { useLoad } from "@/components/console/useLoad";
 import { Say } from "./Parts";
 import { useAction } from "./useAction";
@@ -40,7 +40,7 @@ export function RequestsPage() {
       {data && !data.care_requests.length && <p className={c.empty}>No care requests.</p>}
       {!!data?.care_requests.length && (
         <ul className={s.list} aria-label="Care requests">{data.care_requests.map((t) => (
-          <li key={t.ticket_id}><div><b>{words(t.reason)}</b><p>{t.ticket_id} · priority {t.priority} · {words(t.status)} · {when(t.created_at)}</p></div></li>))}</ul>
+          <li key={t.ticket_id}><div><b>{reasonText(t.reason)}</b><p>{t.ticket_id} · priority {t.priority} · {words(t.status)} · {when(t.created_at)}</p></div></li>))}</ul>
       )}
     </>
   );

@@ -1,6 +1,6 @@
 # Phase G: Client platform
 
-Plan date: 2026-12-24. **In progress on branch `feat/platform-b2b`, not deployed.** The backend and the web pages are written and unit tested. Items that a user can see are not `BUILT` until the browser tests (`web/e2e/walk.spec.ts`, `web/e2e-live/workspace.spec.ts`) pass. G-17 is blocked. Decision record:
+Plan date: 2026-12-24. **Built on branch `feat/platform-b2b` on 2026-12-25, not deployed.** 19 items are `BUILT`. G-8 and G-22 wait for a hosting budget, and G-17 waits for the ABDM registration. The table "Today" below shows the state before this phase. Decision record:
 [ADR-0025](../05-decisions/ADR-0025-client-connections-and-reports.md). Status of each item: [tracker.md](tracker.md).
 
 ## Goal

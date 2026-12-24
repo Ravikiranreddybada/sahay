@@ -28,10 +28,22 @@ export type Option = {
 };
 export type Group = { id: string; title: string; what: string; demo: string; options: Option[] };
 export type Connection = {
-  id: string; kind: string; provider: string; name: string; config: Record<string, string>; last4: string; enabled: boolean;
+  id: string; kind: string; provider: string; name: string; config: Record<string, string>; last4: string; has_key: boolean; enabled: boolean;
   test_status: "untested" | "passed" | "failed"; test_detail: string; tested_at: number | null; created_at: number;
 };
 export type Connections = { mode: "demo" | "live"; engine: string; groups: Group[]; connections: Connection[]; can_change: boolean };
+
+/** The reason of a care request in words: "emergency:cardiac" becomes "Emergency: cardiac". */
+export function reasonText(reason: string): string {
+  const text = reason.replaceAll("_", " ").replace(/:\s*/g, ": ").trim();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Says if a key is saved. A private key and a short key are saved without a visible ending. */
+export function savedKey(conn: Pick<Connection, "last4" | "has_key">): string {
+  if (!conn.has_key) return "No key.";
+  return conn.last4 ? `Key ends in ${conn.last4}.` : "The key is saved.";
+}
 
 export function blankForm(option: Option): Record<string, string> {
   const fields = Object.fromEntries(option.fields.map((f) => [f.id, f.choices[0]?.id ?? ""]));
