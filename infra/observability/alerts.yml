@@ -17,3 +17,15 @@ groups:
         for: 5m
         labels: { severity: page, path: emergency }
         annotations: { runbook: "docs/07-debugging/failure-mode-playbook.md#emergency-response-slow" }
+  - name: sahay-clients
+    rules:
+      - alert: SahayClientServicesFailing
+        expr: sum(rate(sahay_outside_service_errors_total{kind=~"unavailable|auth"}[10m])) > 0.05
+        for: 10m
+        labels: { severity: ticket }
+        annotations: { runbook: "docs/11-platform/operations.md#a-clients-own-service-fails" }
+      - alert: SahayClientAtItsLimit
+        expr: sum(rate(sahay_client_refused_total[10m])) > 0.5
+        for: 15m
+        labels: { severity: ticket }
+        annotations: { runbook: "docs/11-platform/operations.md#a-client-is-at-its-limit" }

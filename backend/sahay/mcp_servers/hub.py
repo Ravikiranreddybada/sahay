@@ -14,6 +14,7 @@ Responsibilities (each one is a bug I would otherwise debug in production):
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import os
@@ -36,6 +37,7 @@ from .scope import org_meta
 from .servers import SERVERS
 
 MAX_CLIENT_BREAKERS = 2048
+CLIENT_CALLS = 6  # calls one live client may have open for each server; the 32 places are shared by all
 LIVE_TIMEOUT_S = client_records.CALL_S + 2  # the reader stops first and says why
 INJECTED = {"user_id", "idempotency_key", "org_id"}
 _TRACEPARENT = __import__("re").compile(r"^00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]$")
@@ -119,7 +121,7 @@ class MCPHub:
         self.clients: dict[str, Client] = {}
         self._bulkheads = {name: Bulkhead(32) for name in SERVERS}
         self._breakers = {name: CircuitBreaker(f"mcp:{name}", failure_threshold=3) for name in SERVERS}
-        self._client_breakers: dict[str, CircuitBreaker] = {}
+        self._client_guards: dict[str, tuple[CircuitBreaker, Bulkhead]] = {}
         self.tools: dict[str, ToolSpec] = {}
         self._org_scoped: set[str] = set()  # tools whose data belongs to one organisation
         self._ready = asyncio.Event()
@@ -127,17 +129,21 @@ class MCPHub:
         self._task: asyncio.Task[None] | None = None
         self._error: BaseException | None = None
 
-    def _breaker(self, server: str) -> CircuitBreaker:
-        """A live client has its own breaker: its slow record system must not stop the tools of another client."""
+    def _guards(self, server: str) -> tuple[CircuitBreaker, Bulkhead | None]:
+        """A live client has its own breaker and its own places: its slow record system must not stop another client."""
         org = client_records.live_org()
         if org is None:
-            return self._breakers[server]
+            return self._breakers[server], None
         key = f"{server}:{org}"
-        breaker = self._client_breakers.pop(key, None) or CircuitBreaker(f"mcp:{key}", failure_threshold=3)
-        self._client_breakers[key] = breaker
-        if len(self._client_breakers) > MAX_CLIENT_BREAKERS:
-            self._client_breakers.pop(next(iter(self._client_breakers)))
-        return breaker
+        guards = self._client_guards.pop(key, None) or (CircuitBreaker(f"mcp:{key}", failure_threshold=3), Bulkhead(CLIENT_CALLS))
+        self._client_guards[key] = guards
+        if len(self._client_guards) > MAX_CLIENT_BREAKERS:
+            self._client_guards.pop(next(iter(self._client_guards)))
+        return guards
+
+    async def _send(self, server: str, tool: str, payload: dict[str, Any], own: Bulkhead | None) -> Any:
+        async with own or contextlib.nullcontext(), self._bulkheads[server]:
+            return await self.clients[server].call_tool(tool, payload, meta=org_meta())
 
     async def start(self) -> None:
         # MCP clients hold anyio cancel scopes that must be entered and exited by the *same*
@@ -222,7 +228,7 @@ class MCPHub:
         if spec.writes:
             payload["idempotency_key"] = self.idempotency_key(user_id, thread_id, tool, clean)
         with span(f"tool.{tool}", kind="tool", server=spec.server, args=clean, writes=spec.writes) as sp:
-            breaker = self._breaker(spec.server)
+            breaker, own = self._guards(spec.server)
             if not breaker.allow():
                 metrics.TOOL_CALLS.labels(spec.server, tool, "breaker_open").inc()
                 return ToolResult(tool, spec.server, clean, None, "the service is temporarily unavailable", 0.0, ref)
@@ -235,8 +241,7 @@ class MCPHub:
                 )
                 if timeout is None:
                     raise TimeoutError("insufficient turn deadline for tool call")
-                async with self._bulkheads[spec.server]:
-                    res = await asyncio.wait_for(self.clients[spec.server].call_tool(tool, payload, meta=org_meta()), timeout=timeout)
+                res = await asyncio.wait_for(self._send(spec.server, tool, payload, own), timeout=timeout)  # the wait for a place counts too
             except TimeoutError:
                 breaker.record_failure()
                 metrics.TOOL_CALLS.labels(spec.server, tool, "timeout").inc()

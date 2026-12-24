@@ -4855,6 +4855,26 @@
         "summary": "Save Settings"
       }
     },
+    "/v1/org/usage": {
+      "get": {
+        "operationId": "org_usage_v1_org_usage_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Org Usage V1 Org Usage Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Org Usage"
+      }
+    },
     "/v1/orgs": {
       "get": {
         "description": "The fictional organisations of the public demo.",

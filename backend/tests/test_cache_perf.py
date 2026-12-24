@@ -65,3 +65,14 @@ async def test_d4_stampede_generates_once() -> None:
 
     await asyncio.gather(request(), request(), request())
     assert generated == 1
+
+
+def test_only_a_question_with_a_shared_answer_waits_for_the_same_question():
+    from sahay.agent.runner import shares_answer
+
+    assert shares_answer("What is your refund policy?")
+    assert shares_answer("What are the visiting hours?")
+    for personal in ("What medicines am I taking?", "Show my HbA1c over time", "Show my appointments", "Where is my order ORD-1042?"):
+        assert not shares_answer(personal), personal
+    assert not shares_answer("My father has severe chest pain and cannot breathe")  # an emergency never waits
+    assert not shares_answer("")  # a confirmation has no text; two people must not wait for each other

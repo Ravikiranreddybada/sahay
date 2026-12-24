@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager, nullcontext, suppress
 from typing import Any
 
 from langgraph.types import Command
@@ -16,6 +16,7 @@ from ..obs import metrics
 from ..obs.tracing import start_trace, trace_call
 from ..reliability.budget import set_budget_context
 from ..reliability.bulkhead import should_shed
+from ..reliability.cache import CACHEABLE_INTENTS
 from ..reliability.deadline import set_deadline
 from ..safety.consent import CONSENT_REQUIRED_TEXT
 from ..safety.pii import redact
@@ -24,6 +25,16 @@ from ..tenancy.catalog import DEFAULT_ORG
 from ..tenancy.live import is_live
 from ..tenancy.settings import turn_context
 from .graph import DEGRADED_TEXT, Deps, build_graph, cache_tenant, log
+
+
+def shares_answer(text: str) -> bool:
+    """Can one answer serve everybody who asks this? Only then does a second person wait for the first answer.
+
+    A personal question must never wait: a slow record system would make each patient stand in one line."""
+    if not text.strip() or triage(text).emergency:
+        return False
+    scores = score_intents(text)
+    return not scores or max(scores, key=lambda intent: scores[intent]) in CACHEABLE_INTENTS
 
 
 class Agent:
@@ -272,7 +283,8 @@ class Agent:
                         org = await turn_context(self.deps.sql, user_id, org_id)
                         if self.deps.clients is not None:
                             await self.deps.clients.enter(org_id)
-                async with self.deps.cache.single_flight(safe_input.text if org is None else f"{cache_tenant(org)}: {safe_input.text}"):
+                shared = f"{cache_tenant(org)}: {safe_input.text}" if message and not resume and shares_answer(safe_input.text) else None
+                async with self.deps.cache.single_flight(shared) if shared else nullcontext():
                     async with asyncio.timeout(timeout_s):
                         payload: Any = (Command(resume=resume, update={"org": org} if org else None) if resume is not None else
                                         {"query": safe_input.text, "pii_found": safe_input.found, "user_id": user_id,
