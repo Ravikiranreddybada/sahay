@@ -63,6 +63,9 @@ function stored(area: "localStorage" | "sessionStorage", key: string): string | 
   return typeof window === "undefined" ? null : window[area].getItem(key);
 }
 
+/** A demo identity inside one organisation, for example "U1001@sunrise" or "ops@sunrise" (its console). */
+export const inOrg = (persona: string, org: string): As => `${persona}@${org}`;
+
 // One sign-in at a time: the first one names this visitor, and the rest must reuse that name.
 let queue: Promise<unknown> = Promise.resolve();
 export function signIn(persona: string): Promise<Session> {
@@ -96,13 +99,14 @@ async function newSession(persona: string): Promise<Session> {
   const cached = sessions.get(persona);
   if (cached) return cached;
   // An email account made on /signup carries its own token; it cannot use dev-login.
-  const account = getAccount();
+  const [who, org] = persona.split("@");
+  const account = org ? null : getAccount();
   if (account && account.sub === persona) {
     const s: Session = { token: account.token, role: "member", sub: account.sub };
     sessions.set(persona, s);
     return s;
   }
-  if (!["U1001", "U1002", "U1003", "ops"].includes(persona)) {
+  if (!["U1001", "U1002", "U1003", "ops"].includes(who)) {
     if (typeof window !== "undefined" && !isSigningOut()) window.location.assign("/login?expired=1");
     throw new Error("Your session has ended. Please log in again.");
   }
@@ -111,7 +115,7 @@ async function newSession(persona: string): Promise<Session> {
   const opsKey = persona === "ops" ? stored("sessionStorage", OPS_KEY) : null;
   if (opsKey) headers["x-ops-key"] = opsKey;
   const visitor = stored("localStorage", VISITOR);
-  const r = await fetch("/api/v1/auth/dev-login", { method: "POST", headers, body: JSON.stringify({ persona, visitor }) });
+  const r = await fetch("/api/v1/auth/dev-login", { method: "POST", headers, body: JSON.stringify({ persona: who, visitor, ...(org ? { org } : {}) }) });
   if (!r.ok) {
     if (opsKey && r.status === 403) window.sessionStorage.removeItem(OPS_KEY);
     throw new Error(readable((await r.json().catch(() => ({}))).detail, r.status));
@@ -122,7 +126,7 @@ async function newSession(persona: string): Promise<Session> {
   return s;
 }
 
-/** Which identity a call runs as: a member persona id (U1001…) or "ops". */
+/** Which identity a call runs as: a member persona id (U1001…), "ops", or either one inside an organisation (see inOrg). */
 export type As = string;
 
 /** The API wants a fresh sign-in before an irreversible action such as erasure. */

@@ -1,0 +1,82 @@
+.hero { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 40px 72px; align-items: center; max-width: 1240px; margin: 0 auto; padding: 64px 28px 84px; }
+.kicker { margin-bottom: 18px; color: var(--act); font-size: 18px; font-weight: 650; }
+.hero h1 { margin: 0; font-size: clamp(42px, 5.7vw, 74px); font-weight: 650; line-height: 1; letter-spacing: -.04em; text-wrap: balance; }
+.hero h1 span { display: block; }
+.lead { max-width: 47ch; margin: 24px 0 30px; color: var(--soft); font-size: 20px; }
+.small { margin-top: 18px; color: var(--soft); font-size: 15.5px; }
+
+.chat { margin: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 20px; background: #fff; box-shadow: 0 30px 60px -30px rgb(16 48 43 / 32%); }
+.chatHead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 18px 22px; background: var(--act); color: #fff; }
+.chatHead b { font-size: 18px; font-weight: 650; }
+.chatHead span { font-size: 14.5px; }
+.chatLog { display: flex; flex-direction: column; gap: 12px; min-height: 340px; padding: 22px; background: #f4f7f4; font-size: 16.5px; }
+.me, .it { max-width: 84%; padding: 11px 15px; border-radius: 12px; animation: say 340ms cubic-bezier(.2,.75,.2,1) both; animation-delay: calc(300ms + var(--i) * 1100ms); }
+.me { align-self: flex-end; background: var(--act); color: #fff; border-bottom-right-radius: 3px; }
+.it { background: #fff; border: 1px solid var(--line); border-bottom-left-radius: 3px; }
+.it ul { margin: 8px 0; padding: 0; list-style: none; }
+.it li { padding: 7px 0; border-top: 1px solid var(--line); font-weight: 600; }
+.from { display: flex; align-items: center; gap: 6px; color: var(--soft); font-size: 14px; }
+.choice { display: flex; gap: 8px; margin-top: 10px; font-size: 15px; font-weight: 650; }
+.choice span { padding: 5px 12px; border: 1.5px solid var(--act); border-radius: 7px; color: var(--act); }
+.choice span:first-child { background: var(--act); color: #fff; }
+.chat figcaption { display: grid; gap: 10px; padding: 16px 22px 22px; font-size: 15px; }
+.tasks { display: flex; flex-wrap: wrap; gap: 8px; }
+.tasks a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1.5px solid var(--act); border-radius: 8px; color: var(--act); font-weight: 600; text-decoration: none; }
+.tasks a:hover { background: var(--act); color: #fff; }
+@keyframes say { from { opacity: 0; transform: translateY(12px); } }
+
+.orgs { display: grid; grid-template-columns: 300px minmax(0, 1fr); overflow: hidden; border: 1px solid var(--line); border-radius: 20px; background: #fff; }
+.orgList { display: flex; flex-direction: column; border-right: 1px solid var(--line); }
+.orgList button { flex: 1; display: grid; align-content: center; gap: 2px; min-height: 84px; padding: 14px 22px; border: 0; border-bottom: 1px solid var(--line); background: #fff; text-align: left; }
+.orgList button:last-child { border-bottom: 0; }
+.orgList button:hover { background: #f4f7f4; }
+.orgList span { color: var(--soft); font-size: 15px; }
+.orgList b { font-size: 18.5px; font-weight: 650; }
+.orgList button[aria-selected="true"] { background: var(--own); color: #fff; }
+.orgList button[aria-selected="true"] span { color: #fff; }
+.orgList :focus-visible { outline-offset: -5px; }
+.orgList button[aria-selected="true"]:focus-visible { outline-color: #fff; }
+.orgTop { padding: 28px 32px 22px; border-bottom: 3px solid var(--org); }
+.orgTop h3 { font-size: 28px; }
+.orgTop p { color: var(--soft); }
+.orgBody { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 40px; padding: 26px 32px 32px; }
+.orgBody h4 { margin: 0 0 8px; font-size: 16px; font-weight: 650; }
+.orgBody p + h4 { margin-top: 24px; }
+.agentList, .askList { margin: 0; padding: 0; list-style: none; }
+.agentList li { display: flex; align-items: center; gap: 9px; min-height: 32px; color: var(--soft); }
+.agentList li[data-on="true"] { color: var(--ink); font-weight: 600; }
+.agentList svg { color: var(--org); }
+.agentList i { width: 16px; border-top: 1.5px solid #8b9a93; }
+.off { font-size: 14.5px; }
+.askList a { display: inline-flex; align-items: center; min-height: 40px; color: var(--org); font-weight: 600; }
+
+.story { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 32px 80px; }
+.storyHead { position: sticky; top: 118px; align-self: start; }
+.storyHead p { max-width: 44ch; margin: 18px 0 26px; color: var(--soft); font-size: 18.5px; }
+.steps { counter-reset: step; margin: 0; padding: 0; list-style: none; }
+.steps li { position: relative; padding: 0 0 44px 46px; border-left: 2px dashed #a9b9b2; counter-increment: step; }
+.steps li:last-child { padding-bottom: 0; border-left-color: transparent; }
+.steps li::before { content: counter(step); position: absolute; left: -18px; top: -3px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--act); color: #fff; font-size: 16px; font-weight: 700; }
+.steps p { max-width: 52ch; margin-top: 6px; color: var(--soft); }
+
+.safety { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 32px 72px; align-items: center; }
+.alarm { padding: 30px; border: 2px solid #b3261e; border-radius: 16px; background: #fff; }
+.alarm p:first-child { color: var(--soft); }
+.alarm p + p { margin-top: 12px; font-size: 23px; font-weight: 650; line-height: 1.35; }
+.alarm p:last-child { font-size: 16px; font-weight: 500; color: var(--soft); }
+.rules { margin: 0; padding: 0; list-style: none; }
+.rules li { padding: 16px 0; border-bottom: 1px solid var(--line); }
+.rules li:first-child { padding-top: 0; }
+.rules b { display: block; font-size: 19px; font-weight: 650; }
+.rules span { color: var(--soft); }
+
+@media (max-width: 1000px) { .hero, .story, .safety { grid-template-columns: minmax(0, 1fr); } .storyHead { position: static; } }
+@media (max-width: 900px) {
+  .hero { padding: 40px 20px 56px; }
+  .orgs { grid-template-columns: minmax(0, 1fr); }
+  .orgList { border-right: 0; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 1fr 1fr; }
+  .orgList button { padding: 12px 14px; }
+  .orgList b { font-size: 16px; }
+  .orgBody { grid-template-columns: minmax(0, 1fr); padding: 22px 20px 26px; }
+  .orgTop { padding: 22px 20px 18px; }
+}

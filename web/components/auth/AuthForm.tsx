@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Clover, { Arrow, Person } from "@/components/landing/Clover";
+import Clover, { Arrow, Person } from "@/components/Icons";
 import { enterAsPersona, getAccount, logIn, signUp } from "@/lib/account";
 import { finishGoogle, googleEnabled, isGoogleReturn, startGoogle } from "@/lib/neonAuth";
 import { PERSONAS } from "@/lib/personas";

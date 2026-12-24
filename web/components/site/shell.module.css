@@ -1,0 +1,70 @@
+.root { --paper: #fbfcfa; --ink: #13211d; --soft: #4a5953; --line: #dfe6e1; --act: #0f5c55; --act-deep: #0a4640; --act-soft: #e4efec; --deep: #10302b;
+  min-height: 100dvh; background: var(--paper); color: var(--ink); font-family: var(--font-urbanist), var(--font-deva), system-ui, sans-serif; font-size: 17px; line-height: 1.55; }
+.root :focus-visible { outline: 2.5px solid var(--act); outline-offset: 3px; }
+.skip { position: absolute; left: 16px; top: -80px; z-index: 90; padding: 12px 18px; background: var(--act); color: #fff; }
+.skip:focus { top: 12px; }
+
+.header { position: sticky; top: 0; z-index: 40; background: var(--paper); border-bottom: 1px solid var(--line); }
+.bar { display: flex; align-items: center; gap: 28px; max-width: 1240px; height: 70px; margin: 0 auto; padding: 0 28px; }
+.logo { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; color: var(--act); text-decoration: none; }
+.logo span { color: var(--ink); font-size: 23px; font-weight: 700; letter-spacing: -.02em; }
+.nav { flex: 1; }
+.nav ul { display: flex; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.nav li { position: relative; }
+.nav > ul > li > a, .nav button { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; background: none; color: var(--ink); font-size: 16px; font-weight: 600; text-decoration: none; }
+.nav > ul > li > a:hover, .nav button:hover, .nav button[aria-expanded="true"] { background: var(--act-soft); }
+.nav button svg { transition: transform 160ms; }
+.nav button[aria-expanded="true"] svg { transform: rotate(180deg); }
+.nav .drop { position: absolute; top: 52px; left: 0; display: grid; gap: 2px; width: 340px; padding: 8px; border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: 0 18px 44px rgb(19 33 29 / 14%); }
+.nav .drop[hidden] { display: none; }
+.drop a { display: grid; padding: 10px 12px; border-radius: 8px; color: var(--ink); text-decoration: none; line-height: 1.4; }
+.drop a:hover, .drop a[aria-current] { background: var(--act-soft); }
+.drop span { color: var(--soft); font-size: 14.5px; }
+.actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.login { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; color: var(--ink); font-size: 16px; font-weight: 600; text-decoration: none; }
+.login:hover { text-decoration: underline; }
+.try { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 8px; background: var(--act); color: #fff; font-size: 16px; font-weight: 650; text-decoration: none; transition: background-color 140ms; }
+.try:hover { background: var(--act-deep); }
+.menuBtn { display: none; min-height: 44px; padding: 0 12px; border: 1.5px solid #8b9a93; border-radius: 8px; background: none; font-size: 15px; font-weight: 600; }
+.menu { display: none; }
+
+.footer { background: var(--deep); color: #dbe7e3; font-size: 15.5px; }
+.footer :focus-visible { outline-color: #fff; }
+.footIn { display: grid; grid-template-columns: 1.9fr repeat(4, 1fr); gap: 40px 28px; max-width: 1240px; margin: 0 auto; padding: 64px 28px 36px; }
+.footBrand { max-width: 38ch; }
+.footName { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; color: #fff; font-size: 25px; font-weight: 700; }
+.footName span { font-size: 17px; font-weight: 500; }
+.footer h2 { margin: 0 0 8px; color: #fff; font-size: 16px; font-weight: 650; }
+.footer ul { margin: 0; padding: 0; list-style: none; }
+.footer li a { display: inline-flex; align-items: center; min-height: 34px; color: #dbe7e3; text-decoration: none; }
+.footer li a:hover { color: #fff; text-decoration: underline; }
+.legal { max-width: 1240px; margin: 0 auto; padding: 20px 28px 88px; border-top: 1px solid #2c4d46; font-size: 14px; }
+
+.launcher { position: fixed; right: 20px; bottom: 20px; z-index: 50; display: inline-flex; align-items: center; gap: 9px; min-height: 50px; padding: 0 20px; border: 2px solid #fff; border-radius: 10px; background: var(--act); color: #fff; font-size: 16px; font-weight: 650; box-shadow: 0 8px 24px rgb(19 33 29 / 24%); }
+.launcher:hover { background: var(--act-deep); }
+.panel { position: fixed; right: 20px; bottom: 20px; z-index: 55; display: flex; flex-direction: column; width: min(430px, calc(100vw - 32px)); height: min(720px, calc(100dvh - 40px)); overflow: hidden; border-radius: 16px; background: #fff; box-shadow: 0 24px 64px rgb(19 33 29 / 28%), 0 0 0 1px var(--line); animation: rise 240ms cubic-bezier(.2,.75,.2,1); }
+.panel > section { flex: 1; border: 0; border-radius: 0; }
+.panelBar { display: flex; align-items: flex-end; gap: 10px; padding: 10px 12px 10px 16px; }
+.panelBar label { flex: 1; min-width: 0; display: grid; color: var(--soft); font-size: 13px; font-weight: 600; }
+.panelBar select { width: 100%; min-height: 40px; padding: 0 8px; border: 1.5px solid #8b9a93; border-radius: 8px; background: #fff; color: var(--ink); font-size: 15px; font-weight: 600; }
+.panelBar a { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.panelBar button { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 8px; background: none; }
+.panelBar button:hover { background: var(--act-soft); }
+@keyframes rise { from { opacity: 0; transform: translateY(16px); } }
+
+@media (max-width: 1000px) { .footIn { grid-template-columns: repeat(2, 1fr); } .footBrand { grid-column: 1 / -1; } }
+@media (max-width: 900px) {
+  .nav, .login { display: none; }
+  .menuBtn { display: inline-flex; align-items: center; }
+  .menu:not([hidden]) { display: block; max-height: calc(100dvh - 70px); overflow-y: auto; border-top: 1px solid var(--line); background: var(--paper); }
+  .menu ul { margin: 0; padding: 8px 20px 20px; list-style: none; }
+  .menu a { display: flex; align-items: center; min-height: 48px; border-bottom: 1px solid var(--line); color: var(--ink); font-size: 18px; font-weight: 600; text-decoration: none; }
+  .bar { gap: 8px; padding: 0 16px; }
+}
+@media (max-width: 480px) {
+  .try { padding: 0 12px; font-size: 15px; }
+  .menuBtn { padding: 0 10px; font-size: 14px; }
+  .footIn { padding: 44px 20px 28px; }
+  .panel { right: 0; bottom: 0; width: 100vw; height: 100dvh; border-radius: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .root *, .panel { animation: none !important; transition: none !important; } }

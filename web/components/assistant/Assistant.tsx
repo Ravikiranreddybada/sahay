@@ -1,0 +1,113 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { Alert, Check, Refresh, Send } from "@/components/Icons";
+import { inOrg, type TurnResult } from "@/lib/api";
+import { readAnswer, slotsIn } from "@/lib/answer";
+import type { Org } from "@/lib/orgs";
+import { MESSAGE_LIMIT, useAssistant, type Turn } from "./useAssistant";
+import s from "./assistant.module.css";
+
+const PATIENT = "U1001"; // Ananya Rao, a synthetic person with records in every demo organisation
+const STEP_TEXT: Record<string, string> = {
+  guard_in: "Reading your question", classify: "Looking in your records", plan_tools: "Looking in your records",
+  confirm: "Doing what you confirmed", retrieve: "Writing the answer", answer: "Checking the answer", verify: "Checking the answer",
+};
+
+type Props = { org: Org; firstMessage?: string; onTurn?: (turn: Turn) => void; focusOnOpen?: boolean };
+
+/** The working assistant of one organisation. It needs no login: every visitor gets a private demo copy. */
+export function Assistant({ org, firstMessage, onTurn, focusOnOpen }: Props) {
+  const chat = useAssistant(inOrg(PATIENT, org.id), firstMessage);
+  const [text, setText] = useState("");
+  const box = useRef<HTMLTextAreaElement>(null);
+  const log = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { onTurn?.(chat.turn); }, [chat.turn, onTurn]);
+  useEffect(() => { if (focusOnOpen) box.current?.focus(); }, [focusOnOpen]);
+  useEffect(() => { // scroll the log only, never the page around it
+    log.current?.scrollTo({ top: log.current.scrollHeight });
+  }, [chat.entries.length, chat.busy, chat.needsNotice]);
+
+  const submit = () => { if (chat.send(text)) setText(""); };
+  const step = STEP_TEXT[chat.turn.steps.at(-1) ?? ""] ?? "Reading your question";
+
+  return (
+    <section className={s.card} style={{ "--org": org.accent_hex } as React.CSSProperties} aria-label={`${org.name} assistant`}>
+      <header className={s.head}>
+        <span className={s.mark} aria-hidden>{org.name.charAt(0)}</span>
+        <div className={s.who}>
+          <h2>{org.name}</h2>
+          <p>AI assistant · demo · you are Ananya Rao</p>
+        </div>
+        <button type="button" className={s.restart} onClick={chat.restart} disabled={chat.busy || !chat.entries.length}>
+          <Refresh size={16} /> New chat
+        </button>
+      </header>
+
+      <div className={s.log} ref={log} role="log" aria-label="Conversation" tabIndex={0}>
+        <p className={s.sahay}>{org.greeting}</p>
+        {chat.entries.map((entry, i) => entry.role === "you"
+          ? <p key={entry.id} className={s.you}>{entry.text}</p>
+          : <Reply key={entry.id} result={entry.result} latest={i === chat.entries.length - 1 && !chat.busy} onPick={chat.send} />)}
+        {chat.pending && <Confirm result={chat.pending} onDecide={chat.decide} />}
+        {chat.busy && <p className={s.working}><span aria-hidden />{step}…</p>}
+        {chat.error && <p className={s.error} role="alert"><Alert size={16} /> {chat.error}</p>}
+      </div>
+
+      {(chat.needsNotice || chat.notice.error) && (
+        <div className={s.notice}>
+          <p>{chat.notice.error ?? chat.notice.notice?.text}</p>
+          <button type="button" className={s.primary} disabled={chat.notice.busy}
+            onClick={() => void (chat.notice.error ? chat.notice.refresh() : chat.notice.accept())}>
+            {chat.notice.error ? "Try again" : "I accept"}
+          </button>
+        </div>
+      )}
+
+      {!chat.entries.length && (
+        <ul className={s.prompts} aria-label="Suggested questions">
+          {org.prompts.map((p) => <li key={p}><button type="button" onClick={() => chat.send(p)}>{p}</button></li>)}
+        </ul>
+      )}
+
+      <form className={s.composer} onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <textarea ref={box} rows={1} value={text} maxLength={MESSAGE_LIMIT} aria-label={`Message ${org.name}`} placeholder="Type a question"
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }} />
+        <button type="submit" className={s.send} aria-label="Send" disabled={chat.busy || !text.trim()}><Send size={18} /></button>
+      </form>
+      <p className={s.foot}>Synthetic records. Do not enter real health details. In an emergency, call 112.</p>
+    </section>
+  );
+}
+
+function Reply({ result, latest, onPick }: { result: TurnResult; latest: boolean; onPick: (text: string) => boolean }) {
+  const { paragraphs, sources } = readAnswer(result.answer);
+  const slots = latest && result.status === "answered" ? slotsIn(result.answer) : [];
+  const urgent = result.intent === "emergency";
+  if (result.status === "needs_confirmation") return latest ? null : <p className={s.sahay}>{result.pending_action?.summary ?? result.answer}</p>;
+  return (
+    <div className={urgent ? `${s.sahay} ${s.urgent}` : s.sahay}>
+      {paragraphs.map((p, i) => <p key={i}>{p}</p>)}
+      {!!slots.length && (
+        <div className={s.slots}>
+          {slots.map((id) => <button key={id} type="button" onClick={() => onPick(`Book slot ${id}`)}>Book {id}</button>)}
+        </div>
+      )}
+      {!!sources.length && <p className={s.sources}><Check size={14} /> From: {sources.join(", ")}</p>}
+      {result.handoff_ticket && <p className={s.sources}>Care request {result.handoff_ticket}. Nobody staffs this demo.</p>}
+    </div>
+  );
+}
+
+function Confirm({ result, onDecide }: { result: TurnResult; onDecide: (yes: boolean) => void }) {
+  return (
+    <div className={s.confirm} role="group" aria-label="Confirmation needed">
+      <p><strong>Please confirm.</strong> {result.pending_action?.summary}</p>
+      <div>
+        <button type="button" className={s.primary} onClick={() => onDecide(true)}>Yes, go ahead</button>
+        <button type="button" className={s.quiet} onClick={() => onDecide(false)}>No</button>
+      </div>
+    </div>
+  );
+}

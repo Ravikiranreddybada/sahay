@@ -108,8 +108,11 @@ jobs:
         run: npx playwright install --with-deps chromium && npx playwright test
         env: { PW_PYTHON: python }
       - name: Browser tests against the public demo's settings (SAHAY_ENV=demo)
-        run: npx playwright test e2e/demo-mode.spec.ts e2e/photo-records.spec.ts
-        env: { PW_PYTHON: python, BASE_URL: "http://127.0.0.1:3000" }
+        run: npx playwright test e2e/demo-mode.spec.ts e2e/photo-records.spec.ts e2e/platform.spec.ts
+        env: { PW_PYTHON: python, BASE_URL: "http://127.0.0.1:3000", SHOTS_DIR: /tmp/site-pictures }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with: { name: site-pictures, path: /tmp/site-pictures, if-no-files-found: ignore }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with: { name: browser-failures, path: web/test-results }
