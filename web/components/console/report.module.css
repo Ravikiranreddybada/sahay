@@ -11,17 +11,17 @@
 .sections small { color: var(--soft); font-size: 14px; line-height: 1.35; }
 .sections li[data-on="false"] b { font-weight: 500; }
 .move { display: flex; }
-.move button { width: 44px; height: 44px; border: 0; border-radius: 8px; background: none; font-size: 18px; }
+.move button { width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; font-size: 18px; }
 .move button:hover:not(:disabled) { background: var(--act-soft); }
 .move button:disabled { opacity: .3; }
 .pick { display: grid; gap: 6px; }
-.pick select { min-height: 46px; padding: 0 10px; border: 1.5px solid #8b9a93; border-radius: 8px; background: #fff; font-size: 16px; font-weight: 500; }
+.pick select { min-height: 46px; padding: 0 14px; border: 1px solid #8b9a93; border-radius: 16px; background: #fff; font-size: 16px; font-weight: 500; }
 .actions { display: flex; gap: 10px; }
 .preview { min-width: 0; }
 .bar { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .bar select { min-width: 170px; }
 
-.sheet { padding: 34px 38px; border: 1px solid var(--line); background: #fff; font-size: 15.5px; line-height: 1.5; }
+.sheet { padding: 34px 38px; border: 1px solid var(--line); border-radius: 24px; background: #fff; font-size: 15.5px; line-height: 1.5; }
 .sheet header { padding-bottom: 16px; border-bottom: 3px solid var(--org); }
 .sheet h2 { margin: 2px 0 10px; font-size: 28px; font-weight: 650; letter-spacing: -.02em; line-height: 1.2; }
 .sheet p { margin: 0; }

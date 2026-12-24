@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
-import { Geist, Inter, JetBrains_Mono, Noto_Sans_Devanagari, Urbanist } from "next/font/google";
+import { JetBrains_Mono, Noto_Sans_Devanagari, Urbanist } from "next/font/google";
 import { connection } from "next/server";
 import { ServerWake } from "@/components/ServerWake";
 import { OfflineSupport } from "@/components/OfflineSupport";
+import { MotionRoot } from "@/components/ui/Motion";
 import "./globals.css";
+import "./glass.css";
 
 // Urbanist is the above-the-fold face. Other fonts load when their text needs them.
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter", preload: false });
-const sans = Geist({ subsets: ["latin"], variable: "--font-geist", preload: false });
 const deva = Noto_Sans_Devanagari({ subsets: ["devanagari"], variable: "--font-deva", preload: false });
 const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono", preload: false });
 // Urbanist is the brand face: landing, log in, sign up and the app all use it.
@@ -25,8 +25,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // browser blocks all of its JavaScript. Render every page dynamically.
   await connection();
   return (
-    <html lang="en" className={`${inter.variable} ${sans.variable} ${deva.variable} ${mono.variable} ${urbanist.variable}`}>
-      <body>{children}<ServerWake /><OfflineSupport /></body>
+    <html lang="en" className={`${deva.variable} ${mono.variable} ${urbanist.variable}`}>
+      <body><MotionRoot>{children}</MotionRoot><ServerWake /><OfflineSupport /></body>
     </html>
   );
 }

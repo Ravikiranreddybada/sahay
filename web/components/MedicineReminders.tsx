@@ -59,7 +59,7 @@ export function MedicineReminders({ user, member, medicines }: { user: string; m
           {times.map((t, i) => (
             <label key={i}>Time {i + 1} <input className="cell-input" type="time" required value={t} onChange={(e) => setTimes(times.map((x, j) => (j === i ? e.target.value : x)))} /></label>
           ))}
-          {times.length < 6 && <button type="button" className="btn ghost" onClick={() => { setTimes([...times, "20:00"]); setAsking(false); }}>Add a time</button>}
+          {times.length < 6 && <button type="button" className="btn" onClick={() => { setTimes([...times, "20:00"]); setAsking(false); }}>Add a time</button>}
           <label>Refill date (optional) <input className="cell-input" type="date" value={refill} onChange={(e) => setRefill(e.target.value)} /></label>
           <button className="btn">Set reminder</button>
         </form>

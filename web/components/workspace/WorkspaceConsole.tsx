@@ -1,5 +1,4 @@
 "use client";
-import { useState } from "react";
 import { Activity, Arrow as Plug, Book, ChatIcon as Inbox, Check, Gauge, Heart, Panel as BrandIcon, Person, Sheet } from "@/components/Icons";
 import { ConsoleShell, type NavGroup, useOrgChange } from "@/components/console/ConsoleShell";
 import { Dashboard } from "@/components/console/Dashboard";
@@ -8,6 +7,7 @@ import { ReportsPanel } from "@/components/console/ReportsPanel";
 import { useLoad } from "@/components/console/useLoad";
 import { delJSON, postJSON, WORKSPACE } from "@/lib/api";
 import { KIND_LABEL, type Org } from "@/lib/orgs";
+import { useView } from "@/lib/useView";
 import { canManage, type Connections, type View, viewsFor } from "@/lib/workspace";
 import { ConnectionsPage } from "./ConnectionsPage";
 import { DocumentsPage } from "./DocumentsPage";
@@ -40,7 +40,7 @@ export function WorkspaceConsole({ start, view: first }: { start: Org; view?: st
   const state = useOrgChange(WORKSPACE, start);
   const { org, busy, change } = state;
   const allowed = viewsFor(org.role);
-  const [view, setView] = useState<View>(allowed.find((v) => v === first) ?? "setup");
+  const [view, setView] = useView<View>(allowed, first, "setup");
   const open = (next: View) => { setView(next); state.clear(); };
   const save: Save = (changes) => change(() => postJSON<Org>("v1/org/settings", changes, WORKSPACE), "Saved. The assistant uses it now.");
   const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => allowed.includes(i.id)) }));

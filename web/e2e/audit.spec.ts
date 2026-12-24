@@ -132,8 +132,8 @@ test.describe("accounts", () => {
 
     await expect(page).toHaveURL(/\/app$/);
     await expect(page.getByText("Meera Iyer", { exact: true })).toBeVisible();
-    // Choosing the only area again must not sign the member out.
-    await page.getByRole("tab", { name: "Patient" }).click();
+    // A member has one area, so there is no switch between areas.
+    await expect(page.getByRole("tab", { name: "Patient" })).toHaveCount(0);
     await page.reload();
     await expect(page.getByText("Meera Iyer", { exact: true })).toBeVisible();
     // A signed-up member has no demo families or seeded examples in their chat.
@@ -246,7 +246,7 @@ test.describe("app", () => {
     await page.getByRole("button", { name: "Helpful" }).last().click();
     await expect(page.getByRole("button", { name: "Helpful" }).last()).toHaveAttribute("aria-pressed", "true");
 
-    await page.getByLabel("More options").click();
+    await page.getByLabel("More options").click(); // the open menu does not cover or block the button beside it
     await page.getByRole("button", { name: "New chat" }).click();
     await expect(page.locator(".entry-a")).toHaveCount(0);
     await expect(page.getByText("How can I help you today?")).toBeVisible();

@@ -1,32 +1,32 @@
-.card { --ink: #13211d; --soft: #4a5953; --line: #dfe6e1; display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: #fff; color: var(--ink); font-size: 16px; line-height: 1.5; }
+.card { --ink: #13211d; --soft: #4a5953; --line: #dfe6e1; display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 28px; background: #fff; color: var(--ink); font-size: 16px; line-height: 1.5; }
 .head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: var(--org); color: #fff; }
-.mark { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 8px; background: #fff; color: var(--org); font-weight: 700; font-size: 19px; }
+.mark { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 50%; background: #fff; color: var(--org); font-weight: 700; font-size: 19px; }
 .who { flex: 1; min-width: 0; }
 .who h2 { margin: 0; font-size: 17px; font-weight: 650; line-height: 1.25; }
 .who p { font-size: 13.5px; }
-.restart { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: #fff; font-size: 14px; font-weight: 600; }
+.restart { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: #fff; font-size: 14px; font-weight: 600; }
 .restart:hover:not(:disabled) { background: rgb(255 255 255 / 16%); }
 .restart:disabled { visibility: hidden; }
 .card :focus-visible { outline: 2.5px solid var(--org); outline-offset: 2px; }
 .head :focus-visible { outline-color: #fff; }
 
 .log { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 18px 16px; background: #f4f7f4; overscroll-behavior: contain; }
-.sahay, .you { max-width: 88%; padding: 10px 14px; border-radius: 12px; overflow-wrap: anywhere; animation: arrive 260ms cubic-bezier(.2,.75,.2,1); }
-.sahay { align-self: flex-start; background: #fff; border: 1px solid var(--line); border-bottom-left-radius: 3px; }
+.sahay, .you { max-width: 88%; padding: 10px 14px; border-radius: 20px; overflow-wrap: anywhere; animation: arrive 260ms cubic-bezier(.2,.75,.2,1); }
+.sahay { align-self: flex-start; background: #fff; border: 1px solid var(--line); border-bottom-left-radius: 6px; }
 .sahay p + p { margin-top: 8px; }
-.you { align-self: flex-end; background: var(--org); color: #fff; border-bottom-right-radius: 3px; }
+.you { align-self: flex-end; background: var(--org); color: #fff; border-bottom-right-radius: 6px; }
 .urgent { border: 2px solid #b3261e; background: #fff5f4; font-weight: 600; }
 .sahay .sources { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; color: var(--soft); font-size: 13.5px; font-weight: 500; }
 .sources svg { margin-top: 3px; }
 .slots { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.slots button, .prompts button { min-height: 44px; padding: 6px 14px; border: 1.5px solid var(--org); border-radius: 8px; background: #fff; color: var(--org); font-size: 15px; font-weight: 600; text-align: left; transition: background-color 140ms, color 140ms; }
+.slots button, .prompts button { min-height: 44px; padding: 6px 14px; border: 1.5px solid var(--org); border-radius: 999px; background: #fff; color: var(--org); font-size: 15px; font-weight: 600; text-align: left; transition: background-color 140ms, color 140ms; }
 .slots button:hover, .prompts button:hover { background: var(--org); color: #fff; }
 .working { display: flex; align-items: center; gap: 9px; color: var(--soft); font-size: 15px; }
 .working span { width: 9px; height: 9px; border-radius: 50%; background: var(--org); animation: pulse 1.1s ease-in-out infinite; }
 .error { display: flex; gap: 8px; color: #9b1c14; font-weight: 600; }
-.confirm { padding: 14px; border: 1.5px solid var(--org); border-radius: 12px; background: #fff; }
+.confirm { padding: 14px; border: 1.5px solid var(--org); border-radius: 22px; background: #fff; }
 .confirm div { display: flex; gap: 8px; margin-top: 12px; }
-.primary, .quiet { min-height: 44px; padding: 0 18px; border-radius: 8px; border: 1.5px solid var(--org); font-weight: 650; font-size: 15px; }
+.primary, .quiet { min-height: 44px; padding: 0 20px; border-radius: 999px; border: 1.5px solid var(--org); font-weight: 650; font-size: 15px; }
 .primary { background: var(--org); color: #fff; }
 .quiet { background: #fff; color: var(--org); }
 .primary:disabled { opacity: .6; }
@@ -34,9 +34,9 @@
 .notice button { margin-top: 10px; }
 .prompts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 12px 16px 4px; border-top: 1px solid var(--line); list-style: none; }
 .composer { display: flex; align-items: flex-end; gap: 8px; padding: 12px 16px 6px; }
-.composer textarea { flex: 1; min-width: 0; min-height: 46px; max-height: 120px; padding: 10px 14px; border: 1.5px solid #8b9a93; border-radius: 8px; background: #fff; resize: none; line-height: 1.5; field-sizing: content; }
+.composer textarea { flex: 1; min-width: 0; min-height: 46px; max-height: 120px; padding: 10px 14px; border: 1px solid #8b9a93; border-radius: 23px; background: #fff; resize: none; line-height: 1.5; field-sizing: content; }
 .composer textarea::placeholder { color: #5d6c66; }
-.send { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border: 0; border-radius: 8px; background: var(--org); color: #fff; }
+.send { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border: 0; border-radius: 50%; background: var(--org); color: #fff; }
 .send:disabled { background: #6b7a74; }
 .foot { padding: 0 16px 12px; color: var(--soft); font-size: 12.5px; }
 @keyframes arrive { from { opacity: 0; transform: translateY(8px); } }

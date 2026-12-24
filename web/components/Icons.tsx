@@ -73,6 +73,10 @@ export const PicShield = ({ size }: P) => (
   <Pic size={size}><path d="M12 3.5 19 6v5.4c0 4.2-2.9 7.5-7 9.1-4.1-1.6-7-4.9-7-9.1V6z" fill="currentColor" fillOpacity=".16" /><path d="M12 8.5v4.2M12 15.6v.1" /></Pic>
 );
 export const Arrow = (p: P) => <Svg {...p}><path d="M4 10h12" /><path d="M11 5l5 5-5 5" /></Svg>;
+export const Search = (p: P) => <Svg {...p}><circle cx="9" cy="9" r="5" /><path d="m13 13 3.500 3.500" /></Svg>;
+export const Copy = (p: P) => <Svg {...p}><rect x="7" y="7" width="9.500" height="9.500" rx="2" /><path d="M13 4.500A1.500 1.500 0 0 0 11.500 3.500H5a1.500 1.500 0 0 0-1.500 1.500v6.500A1.500 1.500 0 0 0 4.500 13" /></Svg>;
+export const Volume = (p: P) => <Svg {...p}><path d="M3.500 8v4h2.700L10 15.500v-11L6.200 8z" /><path d="M12.800 7.500a3.500 3.500 0 0 1 0 5M15 5.500a6.500 6.500 0 0 1 0 9" /></Svg>;
+export const Globe = (p: P) => <Svg {...p}><circle cx="10" cy="10" r="6.500" /><path d="M3.500 10h13M10 3.500c2 2 2.800 4.200 2.800 6.500S12 14.500 10 16.500C8 14.500 7.200 12.300 7.200 10S8 5.500 10 3.500z" /></Svg>;
 export const Person = (p: P) => <Svg {...p}><circle cx="10" cy="6.500" r="3.300" /><path d="M4 17c.6-3.200 3-5 6-5s5.400 1.800 6 5" /></Svg>;
 
 /** Sahay mark: four touching dots, one for each side of a family's care. */

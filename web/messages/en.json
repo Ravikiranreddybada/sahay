@@ -24,7 +24,12 @@
     "demoFamilies": "Demo families",
     "member": "Member",
     "signedInSecurely": "Signed in securely",
-    "checking": "Checking…"
+    "checking": "Checking…",
+    "search": "Search",
+    "searchPlaceholder": "Go to a page or ask a question",
+    "searchEmpty": "Nothing found. Try another word.",
+    "goTo": "Go to",
+    "actions": "Actions"
   },
   "chat": {
     "welcome": "Hi, I’m Sahay.",
@@ -72,7 +77,20 @@
     "readAloud": "Read aloud",
     "helpful": "Helpful",
     "notHelpful": "Not helpful",
-    "exampleEnglish": "Demo examples are sent in English."
+    "exampleEnglish": "Demo examples are sent in English.",
+    "copyText": "Copy text",
+    "copied": "Copied",
+    "copyFailed": "Copying did not work. Select the text and copy it.",
+    "stopReading": "Stop reading",
+    "rateFailed": "Your rating was not saved. Try again.",
+    "sourcesHelp": "Ask a question. The records and documents behind the answer show here.",
+    "fromDocuments": "Documents",
+    "fromRecords": "Your records",
+    "lookedUp": "Looked up",
+    "notFound": "No record came back",
+    "reviewBy": "Next review",
+    "version": "Version",
+    "openingPassage": "Opening the passage…"
   },
   "health": {
     "title": "Family health record",
@@ -110,7 +128,18 @@
     "questions": "Questions worth asking",
     "nothing": "No flags in these records.",
     "demo": "These are sample records. Access to family records depends on active consent and the scopes shared.",
-    "scope": "Access to family records depends on active consent and the scopes shared."
+    "scope": "Access to family records depends on active consent and the scopes shared.",
+    "sections": "On this page",
+    "reminders": "Reminders",
+    "addRecord": "Add a record",
+    "sharing": "Sharing",
+    "yourData": "Your data",
+    "yourDataNote": "Take a copy of your records, or remove what the assistant keeps.",
+    "reportedAs": "The lab reported",
+    "navFirst": "Discuss first",
+    "navMedicines": "Medicines",
+    "navFlags": "Flags",
+    "navLabs": "Lab results"
   },
   "examples": {
     "Orders, claims and policy": "Orders, claims and policy",

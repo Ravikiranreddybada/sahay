@@ -1,4 +1,5 @@
 "use client";
+import { readableDate } from "@/lib/format";
 import { useEffect, useState } from "react";
 import { Phone, Refresh, Send } from "./Icons";
 import { delJSON, getJSON, postJSON } from "@/lib/api";
@@ -168,7 +169,7 @@ export function Channels({ user }: { user: string }) {
                   <tr key={i}>
                     <td>{d.child} <span className="mono muted">{d.user_id}</span></td>
                     <td>{d.vaccine}</td>
-                    <td className="mono">{d.due_date}</td>
+                    <td>{readableDate(d.due_date)}</td>
                     <td>{d.offset === -1 ? <span className="bad-text">overdue nudge</span> : `${d.offset} days before`}</td>
                     <td>{d.channel}</td>
                   </tr>

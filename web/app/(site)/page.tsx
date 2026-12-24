@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Engine } from "@/components/site/Engine";
+import { Faq } from "@/components/site/Faq";
 import { HeroChat } from "@/components/site/HeroChat";
 import { OrgTabs } from "@/components/site/OrgTabs";
 import { Action, Closing, Rows, Section } from "@/components/site/parts";
@@ -21,6 +22,14 @@ const STEPS = [
   ["The person says yes", "The time is held for one person. A repeated request does not book twice."],
   ["The visit can change", "The same chat moves or cancels it, with the same question first."],
 ];
+const QUESTIONS = [
+  { q: "Do I need a login to try it?", a: <p>No. The live demo opens without an account. Each visitor gets a private copy of the demo records.</p> },
+  { q: "Are the patients real?", a: <p>No. Every organisation is invented and every patient is synthetic. Do not enter real health details in the demo.</p> },
+  { q: "What happens in an emergency?", a: <p>Fixed rules look for an emergency before any model runs. The person is sent to 112 at once. <Link href="/security">Read the safety rules</Link>.</p> },
+  { q: "Can it book or cancel without asking?", a: <p>No. It shows what it will change and waits for a yes. A repeated request does not book twice.</p> },
+  { q: "Is it a medical device?", a: <p>No. Sahay does not diagnose, and no clinician has approved its content. <Link href="/metrics">Read the results</Link>.</p> },
+  { q: "Which model does it use?", a: <p>The adapter is replaceable. A client can connect its own model, and the fixed answer engine works without one. <Link href="/integrations">See the integrations</Link>.</p> },
+];
 const HOME_AGENTS = ["appointments", "medicines", "reports", "billing", "journeys", "handoff"];
 
 export default function Home() {
@@ -37,7 +46,7 @@ export default function Home() {
         <HeroChat />
       </section>
 
-      <Section id="orgs" title="One engine. Four very different front desks." lead="Each organisation has its own agents, documents, doctors and colour. Choose one to see how it is set up." tint>
+      <Section id="orgs" title="One engine. Four very different front desks." lead="Each organisation has its own agents, documents, doctors and colour. Choose one to see how it is set up." tint="mint">
         <OrgTabs />
       </Section>
 
@@ -54,7 +63,7 @@ export default function Home() {
         </div>
       </section>
 
-      <Section id="agents" title="Agents with one job each" lead="An agent is a small set of tools with clear limits. Switch one off and its tools are refused, even if the model asks." tint>
+      <Section id="agents" title="Agents with one job each" lead="An agent is a small set of tools with clear limits. Switch one off and its tools are refused, even if the model asks." tint="butter">
         <Rows items={AGENT_PAGES.filter((a) => HOME_AGENTS.includes(a.id)).map((a) => ({
           title: AGENTS.find((x) => x.id === a.id)!.name, text: `${a.does.join(". ")}.`, side: <Link href={demoLink(a.org, a.ask)}>Try “{a.ask}”</Link>,
         }))} />
@@ -64,7 +73,7 @@ export default function Home() {
         <Engine />
       </Section>
 
-      <section className={`${shared.section} ${shared.tint}`} aria-labelledby="safety" data-reveal>
+      <section className={`${shared.section} ${shared.deep}`} aria-labelledby="safety" data-reveal>
         <div className={`${shared.in} ${s.safety}`}>
           <div className={s.alarm}>
             <p>“My father has chest pain and can&apos;t breathe”</p>
@@ -88,6 +97,9 @@ export default function Home() {
           { title: "Four organisations kept apart", text: "Tests check that one organisation cannot read another one's documents, bookings, settings or numbers.", side: <Link href="/architecture">See the design</Link> },
           { title: "No clinical review yet", text: "Sahay is a working portfolio project. No clinician has approved its content, and it has no certificate.", side: <Link href="/platform">See works and planned</Link> },
         ]} />
+      </Section>
+      <Section id="questions" title="Questions people ask" tint="blush">
+        <Faq items={QUESTIONS} />
       </Section>
       <Closing />
     </>

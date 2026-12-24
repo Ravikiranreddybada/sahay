@@ -1,6 +1,6 @@
 # Design system: website, demo and console
 
-Code: `web/app/globals.css` (shared tokens) and `web/components/site/` (sections and styles).
+Code: `web/app/globals.css` (shared tokens), `web/app/glass.css` (glass layer, menus, search, drill-downs), `web/components/ui/` (shared parts) and `web/components/site/` (sections and styles).
 
 ## Direction
 
@@ -10,9 +10,21 @@ picture: real chat turns, real steps and real tables stand where a stock photo w
 | Do | Do not |
 |---|---|
 | Show the working assistant | Show invented customers, awards or savings |
-| One action colour per view | Purple or blue gradients, glow, glass |
+| One action colour per view | Purple or blue gradients, neon, glow |
 | Label sample data next to the number | Hide "synthetic" in a footer |
 | Short, plain sentences | Slogans that no feature supports |
+| Give every visible control a real action | A picture of a button |
+
+## Glass (owner decision, 2026-12-25)
+
+| Glass | Solid white |
+|---|---|
+| Header, menus, select lists, tab markers, side menu, message dock, search, assistant panel | Tables, forms, medical data, confirmations, emergency messages |
+
+- A parent that holds a menu carries its blur on `::before`. If not, the menu inside loses its blur.
+- Write only `backdrop-filter`. With the prefixed line too, the build keeps the wrong one.
+- Without blur support, and for people who ask for less transparency or more contrast, every glass surface is solid.
+- Soft fields (mint, butter, peach, blush) group a section. They never carry a meaning.
 
 ## Colour
 
@@ -36,8 +48,8 @@ Urbanist for headings and text, already the brand face. JetBrains Mono only for 
 
 ## Shape
 
-Radius 8 px for controls, 14 px for cards, 20 px for large panels. Borders carry the structure. Only a floating
-panel has a shadow.
+Buttons, tabs and filters are pills. Fields have 14 to 16 px, cards 22 to 28 px, large panels 30 to 40 px. Only a
+floating panel has a deep shadow.
 
 ## Motion
 
@@ -47,8 +59,19 @@ panel has a shadow.
 | Hero chat | Messages arrive one at a time, then stay | about 5 s, once |
 | Engine diagram | The active step moves along the path | 1.4 s each |
 | Buttons | Colour only | 140 ms |
+| Tab marker | Slides to the chosen tab (`Pill`) | spring, about 300 ms |
+| Menus and drill-downs | Open from their button, with their own height | 160 to 240 ms |
+
+Do not use `AnimatePresence` with `popLayout`, or other parts that add a `<style>` tag: the production security policy blocks them.
 
 With reduced motion set, everything is shown at once and nothing moves. Without JavaScript all content is visible.
+
+## Finding your way
+
+- The open view is in the address (`?view=`), so refresh, Back and a shared link work in the family app and both consoles.
+- ⌘K or Ctrl K opens the search of the family app: pages, a new chat, and example questions.
+- A row that has more to show opens in place. A source under an answer opens the exact passage.
+- A typed health question never goes into the address.
 
 ## Accessibility
 

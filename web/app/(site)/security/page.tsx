@@ -7,7 +7,7 @@ export default function Page() {
   return (
     <>
       <PageHead title="Rules that no setting can switch off">Safety is code with tests, not a sentence in a prompt.</PageHead>
-      <Section id="care" title="Care safety" tint>
+      <Section id="care" title="Care safety" tint="mint">
         <Rows items={[
           { title: "Emergencies first", text: "Fixed rules check every message before a model runs. A match gives emergency guidance and 112." },
           { title: "Sources or silence", text: "A second step compares the answer with its records and documents. If it cannot support the answer, it says so." },
@@ -24,7 +24,7 @@ export default function Page() {
           { title: "Your data", text: "A person can download and erase their own data in the family app." },
         ]} />
       </Section>
-      <Section id="attack" title="Attacks we test" tint>
+      <Section id="attack" title="Attacks we test" tint="butter">
         <Rows items={[
           { title: "Prompt injection", text: "Rules score each message. Documents and tool results are treated as data, not as orders." },
           { title: "Reading somebody else", text: "Tests ask for other people's orders and other organisations' records." },

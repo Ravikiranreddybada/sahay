@@ -5,36 +5,43 @@
 .lead { max-width: 47ch; margin: 24px 0 30px; color: var(--soft); font-size: 20px; }
 .small { margin-top: 18px; color: var(--soft); font-size: 15.5px; }
 
-.chat { margin: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 20px; background: #fff; box-shadow: 0 30px 60px -30px rgb(16 48 43 / 32%); }
-.chatHead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 18px 22px; background: var(--act); color: #fff; }
+.chat { padding: 10px; border: 1px solid var(--glass-line); border-radius: 36px; background: var(--glass); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-pop); }
+.chatIn { overflow: hidden; border: 1px solid var(--glass-edge); border-radius: 26px; background: #fff; }
+.chatIn figure { margin: 0; }
+.chatHead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 18px 22px 14px; border-bottom: 1px solid var(--line); }
 .chatHead b { font-size: 18px; font-weight: 650; }
-.chatHead span { font-size: 14.5px; }
-.chatLog { display: flex; flex-direction: column; gap: 12px; min-height: 340px; padding: 22px; background: #f4f7f4; font-size: 16.5px; }
-.me, .it { max-width: 84%; padding: 11px 15px; border-radius: 12px; animation: say 340ms cubic-bezier(.2,.75,.2,1) both; animation-delay: calc(300ms + var(--i) * 1100ms); }
-.me { align-self: flex-end; background: var(--act); color: #fff; border-bottom-right-radius: 3px; }
-.it { background: #fff; border: 1px solid var(--line); border-bottom-left-radius: 3px; }
+.chatHead span { color: var(--soft); font-size: 14.5px; }
+.chatLog { display: flex; flex-direction: column; gap: 12px; min-height: 336px; padding: 22px; font-size: 16.5px; }
+.me, .it { max-width: 84%; padding: 12px 16px; border-radius: 20px; animation: say 340ms cubic-bezier(.2,.75,.2,1) both; animation-delay: calc(300ms + var(--i) * 1100ms); }
+.me { align-self: flex-end; background: var(--deep); color: #fff; border-bottom-right-radius: 6px; }
+.it { background: var(--mint); border-bottom-left-radius: 6px; }
 .it ul { margin: 8px 0; padding: 0; list-style: none; }
-.it li { padding: 7px 0; border-top: 1px solid var(--line); font-weight: 600; }
-.from { display: flex; align-items: center; gap: 6px; color: var(--soft); font-size: 14px; }
-.choice { display: flex; gap: 8px; margin-top: 10px; font-size: 15px; font-weight: 650; }
-.choice span { padding: 5px 12px; border: 1.5px solid var(--act); border-radius: 7px; color: var(--act); }
-.choice span:first-child { background: var(--act); color: #fff; }
-.chat figcaption { display: grid; gap: 10px; padding: 16px 22px 22px; font-size: 15px; }
+.it li { padding: 7px 0; border-top: 1px solid rgb(16 48 43 / 14%); font-weight: 600; }
+.from { display: flex; align-items: center; gap: 6px; color: #3d4c46; font-size: 14px; }
+.ask { display: grid; gap: 14px; padding: 16px 18px 20px; border-top: 1px solid var(--line); }
+.ask form { display: flex; gap: 8px; padding: 5px 5px 5px 20px; border: 1px solid #8b9a93; border-radius: 999px; background: #fff; }
+.ask form:focus-within { border-color: var(--act); box-shadow: 0 0 0 4px rgb(15 92 85 / 18%); }
+.ask input { flex: 1; min-width: 0; min-height: 44px; border: 0; outline: 0 !important; background: none; font-size: 16.5px; }
+.ask input::placeholder { color: #5d6c66; }
+.ask form button { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--act); color: #fff; transition: background-color 140ms; }
+.ask form button:hover:not(:disabled) { background: var(--act-deep); }
+.ask form button:disabled { background: var(--act-soft); color: var(--soft); }
 .tasks { display: flex; flex-wrap: wrap; gap: 8px; }
-.tasks a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1.5px solid var(--act); border-radius: 8px; color: var(--act); font-weight: 600; text-decoration: none; }
-.tasks a:hover { background: var(--act); color: #fff; }
+.tasks button { min-height: 44px; padding: 0 16px; border: 1px solid var(--glass-edge); border-radius: 999px; background: var(--act-soft); color: var(--act-deep); font-size: 15px; font-weight: 600; transition: background-color 140ms, color 140ms; }
+.tasks button:hover { background: var(--act); color: #fff; }
 /* Hidden, then moved into place. No fade: half-drawn text is hard to read. */
 @keyframes say { from { visibility: hidden; transform: translateY(12px); } }
 
-.orgs { display: grid; grid-template-columns: 300px minmax(0, 1fr); overflow: hidden; border: 1px solid var(--line); border-radius: 20px; background: #fff; }
-.orgList { display: flex; flex-direction: column; border-right: 1px solid var(--line); }
-.orgList button { flex: 1; display: grid; align-content: center; gap: 2px; min-height: 84px; padding: 14px 22px; border: 0; border-bottom: 1px solid var(--line); background: #fff; text-align: left; }
-.orgList button:last-child { border-bottom: 0; }
-.orgList button:hover { background: #f4f7f4; }
-.orgList span { color: var(--soft); font-size: 15px; }
+.orgs { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 10px; padding: 10px; border: 1px solid var(--glass-line); border-radius: 36px; background: var(--glass); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-shade); }
+.orgPanel { overflow: hidden; border-radius: 26px; background: #fff; }
+.orgList { display: flex; flex-direction: column; gap: 4px; }
+.orgList button { flex: 1; display: grid; align-content: center; gap: 2px; min-height: 84px; padding: 14px 22px; border: 0; border-radius: 26px; background: none; text-align: left; --deep-pill: var(--own); }
+.orgList button :global(.pill-on) { border-radius: 26px; }
+.orgList button:not([aria-selected="true"]):hover { background: rgb(255 255 255 / 70%); }
+.orgList span:not(:global(.pill-on)) { color: var(--soft); font-size: 15px; }
 .orgList b { font-size: 18.5px; font-weight: 650; }
-.orgList button[aria-selected="true"] { background: var(--own); color: #fff; }
-.orgList button[aria-selected="true"] span { color: #fff; }
+.orgList button[aria-selected="true"] { color: #fff; }
+.orgList button[aria-selected="true"] span:not(:global(.pill-on)) { color: #fff; }
 .orgList :focus-visible { outline-offset: -5px; }
 .orgList button[aria-selected="true"]:focus-visible { outline-color: #fff; }
 .orgTop { padding: 28px 32px 22px; border-bottom: 3px solid var(--org); }
@@ -61,21 +68,25 @@
 .steps p { max-width: 52ch; margin-top: 6px; color: var(--soft); }
 
 .safety { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 32px 72px; align-items: center; }
-.alarm { padding: 30px; border: 2px solid #b3261e; border-radius: 16px; background: #fff; }
+.alarm { padding: 34px; border: 3px solid #b3261e; border-radius: 28px; color: var(--ink); background: #fff; }
 .alarm p:first-child { color: var(--soft); }
 .alarm p + p { margin-top: 12px; font-size: 23px; font-weight: 650; line-height: 1.35; }
 .alarm p:last-child { font-size: 16px; font-weight: 500; color: var(--soft); }
 .rules { margin: 0; padding: 0; list-style: none; }
-.rules li { padding: 16px 0; border-bottom: 1px solid var(--line); }
+.rules { margin-top: 26px !important; }
+.rules li { padding: 16px 0; border-bottom: 1px solid rgb(255 255 255 / 20%); }
+.rules li:last-child { border-bottom: 0; }
 .rules li:first-child { padding-top: 0; }
 .rules b { display: block; font-size: 19px; font-weight: 650; }
-.rules span { color: var(--soft); }
+.rules span { color: #cfe0da; }
 
 @media (max-width: 1000px) { .hero, .story, .safety { grid-template-columns: minmax(0, 1fr); } .storyHead { position: static; } }
 @media (max-width: 900px) {
-  .hero { padding: 40px 20px 56px; }
+  .hero { padding: 32px 20px 48px; }
+  .chat, .orgs { padding: 6px; border-radius: 28px; }
+  .chatIn, .orgPanel, .orgList button, .orgList button :global(.pill-on) { border-radius: 22px; }
   .orgs { grid-template-columns: minmax(0, 1fr); }
-  .orgList { border-right: 0; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 1fr 1fr; }
+  .orgList { display: grid; grid-template-columns: 1fr 1fr; }
   .orgList button { padding: 12px 14px; }
   .orgList b { font-size: 16px; }
   .orgBody { grid-template-columns: minmax(0, 1fr); padding: 22px 20px 26px; }

@@ -75,9 +75,9 @@ export function FamilyConsent({ user, onChange }: { user: string; onChange: () =
                   <button className="btn" disabled={busy} onClick={() => stop(live.consent_id)}>Yes, stop my access</button>
                   <button className="btn ghost" onClick={() => setConfirming(null)}>Keep</button>
                 </span>
-              : <button className="btn ghost" onClick={() => setConfirming(live.consent_id)}>Stop my access</button>)}
+              : <button className="btn" onClick={() => setConfirming(live.consent_id)}>Stop my access</button>)}
             {!live && data.available && asking !== m.member_id && (
-              <button className="btn ghost" onClick={() => { setAsking(m.member_id); setPending(null); }}>Ask for access</button>
+              <button className="btn" onClick={() => { setAsking(m.member_id); setPending(null); }}>Ask for access</button>
             )}
             {!live && asking === m.member_id && !pending && (
               <form className="consent-ask" onSubmit={(e) => { e.preventDefault(); request(m.member_id); }}>

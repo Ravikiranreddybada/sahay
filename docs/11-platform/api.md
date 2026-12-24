@@ -16,6 +16,7 @@ Base path: `/v1`. The website calls it through `/api/v1`.
 | `GET /org/analytics?days=&source=live\|sample` | console | Dashboard numbers |
 | `POST /chat`, `POST /chat/stream` | patient session | One turn; the stream sends each graph step |
 | `POST /chat/confirm`, `/chat/confirm/stream` | patient session | Answer to a confirmation |
+| `GET /chat/sources?id=<document#section>` | patient session | The exact passage behind a citation, with its version and review date. Only documents of the own organisation |
 
 ## Example
 
