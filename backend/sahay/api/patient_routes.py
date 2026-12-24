@@ -23,6 +23,7 @@ from ..connections.vault import VaultError
 from ..store import access_audit
 from ..tenancy import patients, people
 from ._handlers import _limit
+from .mail import send_invitation
 from .people_routes import live_admin, live_staff
 
 router = APIRouter(prefix="/v1/org")
@@ -39,6 +40,7 @@ class LinkIn(BaseModel):
 
 
 class PatientInviteIn(BaseModel):
+    send: bool = False
     email: str = Field(min_length=3, max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
     @field_validator("email")
@@ -74,7 +76,7 @@ async def list_patients(req: Request, p: Principal = Depends(live_staff)) -> dic
     invited = {x["patient_id"] for x in await people.invitations(sql, p.org) if x["patient_id"]}
     return {"patients": [{"patient_id": x.patient_id, "name": x.name, "record_ref": x.record_ref,
                           "access": "joined" if x.patient_id in joined else "invited" if x.patient_id in invited else "none"}
-                         for x in await patients.everyone(sql, p.org)]}
+                         for x in await patients.everyone(sql, p.org)], "email_ready": req.app.state.channels.email.ready}
 
 
 @router.post("/patients/find")
@@ -105,7 +107,7 @@ async def unlink_patient(patient_id: str, req: Request, p: Principal = Depends(l
 
 @router.post("/patients/{patient_id}/invitation", status_code=201)
 async def invite_patient(patient_id: str, body: PatientInviteIn, req: Request, p: Principal = Depends(live_staff)) -> dict[str, Any]:
-    """A link for this patient's own sign-in. The hospital sends it; Sahay does not send the e-mail."""
+    """A link for this patient's own sign-in. Sahay sends it by e-mail only when `send` is set."""
     await _limit(req, p.sub)
     sql = req.app.state.agent.deps.sql
     found = await patients.by_id(sql, p.org, patient_id)
@@ -113,8 +115,9 @@ async def invite_patient(patient_id: str, body: PatientInviteIn, req: Request, p
         raise HTTPException(404, "No such patient.")
     if any(x.patient_id == patient_id for x in await people.everyone(sql, p.org)):
         raise HTTPException(409, "This patient has a sign-in already.")
-    return await people.invite(sql, org_id=p.org, actor=p.sub, email=body.email, name=found.name, role="patient",
+    made = await people.invite(sql, org_id=p.org, actor=p.sub, email=body.email, name=found.name, role="patient",
                                patient_id=patient_id, ttl_s=req.app.state.settings.invite_ttl_s)
+    return {**made, "email": await send_invitation(req, p, made, body.email) if body.send else "off"}
 
 
 @router.post("/queue/refills/{request_id}")

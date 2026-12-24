@@ -1,4 +1,4 @@
-"""Process entrypoint for the durable WhatsApp worker.
+"""Process entrypoint for the durable message worker (WhatsApp and e-mail).
 
 Example (run as a separate ECS/Kubernetes worker deployment):
 ``python -m sahay.channels.run_worker``.
@@ -28,6 +28,7 @@ from ..store.lock import verify as verify_lock
 from ..store.pool import create_pool
 from ..store.retention import run_if_enabled
 from ..store.tenant import every_org
+from .dispatch import by_channel
 from .whatsapp import Inbound
 from .worker import OutboxWorker
 
@@ -174,7 +175,8 @@ async def _main() -> None:
         checkpointer = await stack.enter_async_context(open_checkpointer(settings, pool))
         agent = await stack.enter_async_context(build_agent(settings, checkpointer=checkpointer, redis=redis, pool=pool))
         channels = build_channels(agent, settings, settings.data_dir)
-        worker = OutboxWorker(channels.outbox, channels.whatsapp.deliver_outbox, lease_s=settings.outbox_lease_s)
+        worker = OutboxWorker(channels.outbox, by_channel({"whatsapp": channels.whatsapp.deliver_outbox, "email": channels.email.deliver_outbox}),
+                              lease_s=settings.outbox_lease_s)
         if not settings.database_url:
             # Dev: the API process runs reminders and maintenance against the same SQLite files.
             await _run_until_stopped([supervise("outbound", worker.dispatch_once, idle_s=1)])

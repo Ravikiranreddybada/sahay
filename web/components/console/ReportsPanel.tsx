@@ -5,6 +5,7 @@ import type { Org } from "@/lib/orgs";
 import { moved, sameTemplate, toggled, type Report, type ReportSetup, type Template } from "@/lib/reports";
 import { canManage, consoleAs, said } from "@/lib/workspace";
 import { LetterheadForm } from "./LetterheadForm";
+import { ReportLinks } from "./ReportLinks";
 import { ReportSheet } from "./ReportSheet";
 import { useLoad } from "./useLoad";
 import c from "./console.module.css";
@@ -68,6 +69,7 @@ function Editor({ org, setup }: { org: Org; setup: ReportSetup }) {
         <p role="status" className={message ? (message.bad ? c.error : c.saved) : "sr-only"}>{message?.text}</p>
       </form>
       <LetterheadForm as={as} head={head} maySave={maySave} onChange={setHead} />
+      {org.live && <ReportLinks key={patient} patient={setup.patients.find((p) => p.id === patient)} template={template} />}
       </div>
       <div className={s.preview}>
         <div className={s.bar}>

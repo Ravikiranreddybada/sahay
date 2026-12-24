@@ -535,6 +535,11 @@
             ],
             "title": "Role",
             "type": "string"
+          },
+          "send": {
+            "default": false,
+            "title": "Send",
+            "type": "boolean"
           }
         },
         "required": [
@@ -615,6 +620,73 @@
           "test"
         ],
         "title": "LabValue",
+        "type": "object"
+      },
+      "Letterhead": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Address",
+            "type": "string"
+          },
+          "email": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Email",
+            "type": "string"
+          },
+          "footer": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Footer",
+            "type": "string"
+          },
+          "logo": {
+            "default": "",
+            "maxLength": 64040,
+            "title": "Logo",
+            "type": "string"
+          },
+          "phone": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Phone",
+            "type": "string"
+          },
+          "registration": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Registration",
+            "type": "string"
+          },
+          "signatory": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Signatory",
+            "type": "string"
+          },
+          "signatory_registration": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Signatory Registration",
+            "type": "string"
+          },
+          "signatory_title": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Signatory Title",
+            "type": "string"
+          },
+          "website": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Website",
+            "type": "string"
+          }
+        },
+        "title": "Letterhead",
         "type": "object"
       },
       "LinkIn": {
@@ -772,6 +844,11 @@
             "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
             "title": "Email",
             "type": "string"
+          },
+          "send": {
+            "default": false,
+            "title": "Send",
+            "type": "boolean"
           }
         },
         "required": [
@@ -880,6 +957,66 @@
           "message"
         ],
         "title": "ReplyIn",
+        "type": "object"
+      },
+      "ReportLinkIn": {
+        "properties": {
+          "confirm": {
+            "const": true,
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "email": {
+            "maxLength": 200,
+            "minLength": 6,
+            "title": "Email",
+            "type": "string"
+          },
+          "patient": {
+            "maxLength": 40,
+            "minLength": 3,
+            "pattern": "^[A-Za-z0-9-]+$",
+            "title": "Patient",
+            "type": "string"
+          },
+          "template": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Template"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "patient",
+          "email",
+          "confirm"
+        ],
+        "title": "ReportLinkIn",
+        "type": "object"
+      },
+      "ReportOpenIn": {
+        "properties": {
+          "birth_date": {
+            "pattern": "^\\d{4}-\\d\\d-\\d\\d$",
+            "title": "Birth Date",
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 100,
+            "minLength": 20,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "birth_date"
+        ],
+        "title": "ReportOpenIn",
         "type": "object"
       },
       "ResolveIn": {
@@ -1166,73 +1303,6 @@
           "type"
         ],
         "title": "ValidationError",
-        "type": "object"
-      },
-      "Letterhead": {
-        "additionalProperties": false,
-        "properties": {
-          "address": {
-            "default": "",
-            "maxLength": 200,
-            "title": "Address",
-            "type": "string"
-          },
-          "email": {
-            "default": "",
-            "maxLength": 120,
-            "title": "Email",
-            "type": "string"
-          },
-          "footer": {
-            "default": "",
-            "maxLength": 200,
-            "title": "Footer",
-            "type": "string"
-          },
-          "logo": {
-            "default": "",
-            "maxLength": 64040,
-            "title": "Logo",
-            "type": "string"
-          },
-          "phone": {
-            "default": "",
-            "maxLength": 60,
-            "title": "Phone",
-            "type": "string"
-          },
-          "registration": {
-            "default": "",
-            "maxLength": 120,
-            "title": "Registration",
-            "type": "string"
-          },
-          "signatory": {
-            "default": "",
-            "maxLength": 80,
-            "title": "Signatory",
-            "type": "string"
-          },
-          "signatory_registration": {
-            "default": "",
-            "maxLength": 60,
-            "title": "Signatory Registration",
-            "type": "string"
-          },
-          "signatory_title": {
-            "default": "",
-            "maxLength": 100,
-            "title": "Signatory Title",
-            "type": "string"
-          },
-          "website": {
-            "default": "",
-            "maxLength": 120,
-            "title": "Website",
-            "type": "string"
-          }
-        },
-        "title": "Letterhead",
         "type": "object"
       }
     }
@@ -4472,7 +4542,7 @@
     },
     "/v1/org/patients/{patient_id}/invitation": {
       "post": {
-        "description": "A link for this patient's own sign-in. The hospital sends it; Sahay does not send the e-mail.",
+        "description": "A link for this patient's own sign-in. Sahay sends it by e-mail only when `send` is set.",
         "operationId": "invite_patient_v1_org_patients__patient_id__invitation_post",
         "parameters": [
           {
@@ -4544,7 +4614,7 @@
     },
     "/v1/org/people/invitations": {
       "post": {
-        "description": "Returns the link token once. Sahay does not send the e-mail: the client sends the link itself.",
+        "description": "Returns the link token once. Sahay sends it by e-mail only when `send` is set.",
         "operationId": "invite_v1_org_people_invitations_post",
         "requestBody": {
           "content": {
@@ -4805,6 +4875,148 @@
         "summary": "Build"
       }
     },
+    "/v1/org/reports/letterhead": {
+      "post": {
+        "description": "The address, the registration, the person who signs and the logo. Sahay prints them and does not check them.",
+        "operationId": "save_letterhead_v1_org_reports_letterhead_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Letterhead"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Save Letterhead V1 Org Reports Letterhead Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Letterhead"
+      }
+    },
+    "/v1/org/reports/links": {
+      "get": {
+        "operationId": "list_links_v1_org_reports_links_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Links V1 Org Reports Links Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Links"
+      },
+      "post": {
+        "operationId": "send_link_v1_org_reports_links_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportLinkIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Send Link V1 Org Reports Links Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send Link"
+      }
+    },
+    "/v1/org/reports/links/{link_id}": {
+      "delete": {
+        "operationId": "remove_link_v1_org_reports_links__link_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "link_id",
+            "required": true,
+            "schema": {
+              "title": "Link Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Remove Link V1 Org Reports Links  Link Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Link"
+      }
+    },
     "/v1/org/reports/template": {
       "delete": {
         "operationId": "reset_template_v1_org_reports_template_delete",
@@ -5004,6 +5216,47 @@
           }
         },
         "summary": "Reminders Run"
+      }
+    },
+    "/v1/report-links/open": {
+      "post": {
+        "description": "No sign-in. The token is in the body, so it never stands in an access log. The report is read now, not stored.",
+        "operationId": "open_link_v1_report_links_open_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportOpenIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Open Link V1 Report Links Open Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open Link"
       }
     },
     "/v1/safety/rules": {
@@ -5266,47 +5519,6 @@
           }
         },
         "summary": "Get Trace Otlp"
-      }
-    },
-    "/v1/org/reports/letterhead": {
-      "post": {
-        "description": "The address, the registration, the person who signs and the logo. Sahay prints them and does not check them.",
-        "operationId": "save_letterhead_v1_org_reports_letterhead_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Letterhead"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Save Letterhead V1 Org Reports Letterhead Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Save Letterhead"
       }
     }
   }

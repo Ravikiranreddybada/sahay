@@ -96,7 +96,7 @@ async def _medicines(facts: Facts, view: View) -> Part:
     data = await facts.get("get_medication_list")
     items = []
     for m in data["medications"]:
-        cells = (m["name"], m["instructions"], m["prescriber"])
+        cells: tuple[str, ...] = (m["name"], m["instructions"], m["prescriber"])
         details = [f"{view['prescriber']}: {m['prescriber']}"]
         if view.doctor:
             details = [f"{view['contains']}: {', '.join(m['molecules']) or '?'} ({m['strength'] or '?'})", *details,

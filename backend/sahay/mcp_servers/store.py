@@ -111,6 +111,9 @@ CREATE INDEX IF NOT EXISTS org_connections_org_idx ON org_connections (org_id, k
 CREATE UNIQUE INDEX IF NOT EXISTS org_connections_one_on_idx ON org_connections (org_id, kind) WHERE enabled = 1;
 CREATE TABLE IF NOT EXISTS org_usage (org_id TEXT NOT NULL, day TEXT NOT NULL, turns INTEGER NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0, tokens_in INTEGER NOT NULL DEFAULT 0, tokens_out INTEGER NOT NULL DEFAULT 0, cost_usd REAL NOT NULL DEFAULT 0, PRIMARY KEY (org_id, day));
 CREATE TABLE IF NOT EXISTS org_documents (org_id TEXT NOT NULL, doc_id TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL, version INTEGER NOT NULL, review_by TEXT NOT NULL, created_by TEXT NOT NULL, decided_by TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL, PRIMARY KEY (org_id, doc_id));
+-- links to a report (migration 032)
+CREATE TABLE IF NOT EXISTS report_links (link_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, patient_id TEXT NOT NULL, template TEXT NOT NULL, sent_to TEXT NOT NULL, created_by TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL, expires_at DOUBLE PRECISION NOT NULL, tries INTEGER NOT NULL DEFAULT 0, opened INTEGER NOT NULL DEFAULT 0, opened_at DOUBLE PRECISION);
+CREATE INDEX IF NOT EXISTS report_links_org_idx ON report_links (org_id, created_at);
 -- erasure bookkeeping (migration 020)
 CREATE TABLE IF NOT EXISTS idempotency_owners (key TEXT PRIMARY KEY, user_id TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idempotency_owners_user_idx ON idempotency_owners(user_id);

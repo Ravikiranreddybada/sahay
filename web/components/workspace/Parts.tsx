@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { joinLink } from "@/lib/workspace";
+import { joinLink, mailText, type MailState } from "@/lib/workspace";
 import type { Message } from "./useAction";
 import c from "@/components/console/console.module.css";
 import s from "./workspace.module.css";
@@ -25,16 +25,16 @@ export function Remove({ label, what, busy, onRemove }: { label: string; what: s
   );
 }
 
-export type Invitation = { token: string; email: string };
-/** Shows an invitation link once. Sahay does not send e-mail, so the client sends the link. */
+export type Invitation = { token: string; email: string; sent: MailState };
+/** Shows an invitation link once, and says if Sahay also sends it by e-mail. */
 export function InviteLink({ made, onClose }: { made: Invitation; onClose: () => void }) {
   const [copied, setCopied] = useState<"yes" | "no" | null>(null);
   const link = joinLink(window.location.origin, made.token);
   const copy = () => navigator.clipboard.writeText(link).then(() => setCopied("yes"), () => setCopied("no"));
   return (
     <section className={s.invite} aria-label="New invitation link">
-      <h3>Send this link to {made.email}</h3>
-      <p>It works once, for this e-mail address only. You cannot see it again. Sahay does not send it for you.</p>
+      <h3>{made.sent === "queued" ? `The e-mail to ${made.email} is on its way` : `Send this link to ${made.email}`}</h3>
+      <p>{mailText(made.sent)} The link works once, for this e-mail address only. You cannot see it again.</p>
       <label className={c.field}>Invitation link<input readOnly value={link} onFocus={(e) => e.target.select()} /></label>
       <div className={s.row}>
         <button type="button" className={c.primary} onClick={() => void copy()}>Copy the link</button>
@@ -43,6 +43,12 @@ export function InviteLink({ made, onClose }: { made: Invitation; onClose: () =>
       </div>
     </section>
   );
+}
+
+/** Shown only when the server can send e-mail. */
+export function SendChoice({ ready, on, onChange }: { ready: boolean | undefined; on: boolean; onChange: (on: boolean) => void }) {
+  if (!ready) return <p className={c.muted}>E-mail is not set up on this server. You get a link to send yourself.</p>;
+  return <label className={s.check}><input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} /> Send the link by e-mail</label>;
 }
 
 export function Field({ label, hint, ...input }: { label: string; hint?: string } & React.InputHTMLAttributes<HTMLInputElement>) {
