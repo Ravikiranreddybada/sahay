@@ -148,6 +148,17 @@ def needs_live_data(text: str, ents: dict[str, str]) -> bool:
     return any(re.search(p, text, re.IGNORECASE) for p in LIVE_CUES)
 
 
+_ASKS = re.compile(r"^\s*(what|which|where|when|who|how|is|are|do|does|did|can|could|will)\b", re.I)
+_POINTS_BACK = re.compile(
+    r"\b(it|its|that|this|these|those|they|them|their|he|she|his|her|him|one|ones|same|other|another|else|more|first|second|third|last|next|"
+    r"i|me|my|mine|we|us|our|about)\b", re.I)
+
+
+def is_new_question(text: str) -> bool:
+    """A full question that names its own subject and points at nothing said before."""
+    return bool(_ASKS.match(text)) and not _POINTS_BACK.search(text) and len(tokens(text)) >= 2
+
+
 def score_intents(text: str) -> dict[str, float]:
     low = f" {text.lower()} "
     scores: dict[str, float] = {}
@@ -232,7 +243,7 @@ class OfflineLLM:
         if not scores and history:
             # Follow-ups like "and when will it arrive?" inherit the previous intent.
             prev = hints.get("previous_intent")
-            if prev:
+            if prev and not is_new_question(text):
                 scores = {prev: 0.6}
         if not scores:
             intent, conf = "policy_faq", 0.35
@@ -332,8 +343,7 @@ class OfflineLLM:
 
         for ev in evidence:
             if ev.get("pinned"):  # governing rule for this intent (INC-006): always stated
-                first = " ".join(re.split(r"(?<=[.!?])\s+", ev["text"])[:2])
-                parts.append(f"{first} [{ev['id']}]")
+                parts.append(f"{_opening(ev['text'])} [{ev['id']}]")
                 used.append(ev["id"])
         q = set(tokens(query))
         scored: list[tuple[float, str, str]] = []
@@ -358,6 +368,10 @@ class OfflineLLM:
             used.append(cid)
             if len(seen) >= max_sents:
                 break
+
+        if not parts and intent == "policy_faq" and (ev := _section_named(q, evidence)):
+            parts.append(f"{_opening(ev['text'])} [{ev['id']}]")
+            used.append(ev["id"])
 
         if hints.get("read_only"):
             # suspected injection: refuse the action, do not decorate it with loosely related policy text
@@ -384,6 +398,17 @@ class OfflineLLM:
             return LLMResponse(text=json.dumps({"answer": hints["introduction"], "abstained": False}))
         greeting = self._task_chat(messages, tools, hints)
         return LLMResponse(text=json.dumps({"answer": greeting.text, "abstained": False}))
+
+
+def _opening(text: str) -> str:
+    return " ".join(re.split(r"(?<=[.!?])\s+", text)[:2])
+
+
+def _section_named(question: set[str], evidence: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The section whose heading has every word of the question: "Visiting hours" answers "What are the visiting hours?"."""
+    if len(question) < 2:
+        return None
+    return next((ev for ev in evidence if question <= set(tokens(ev.get("section") or ""))), None)
 
 
 def _last_user_text(messages: list[dict[str, Any]]) -> str:

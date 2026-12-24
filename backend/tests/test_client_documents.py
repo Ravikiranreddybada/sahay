@@ -4,6 +4,7 @@ from datetime import date, timedelta
 
 import pytest
 
+from sahay.llm.offline_llm import OfflineLLM
 from tests.test_client_connections import patient_of, say
 from tests.test_live_people import add, new_client
 from tests.test_live_people import client as client  # noqa: F401 - fixture
@@ -47,6 +48,34 @@ def check_documents(client, prefix):  # noqa: F811
 
 def test_a_document_is_used_after_approval_and_only_by_its_own_client(client):  # noqa: F811
     check_documents(client, "lite")
+
+
+@pytest.mark.parametrize("text, inherits", [
+    ("What are the visiting hours?", False), ("Where is the car park?", False), ("Is the canteen open on Sunday?", False),
+    ("and when will it arrive?", True), ("What about my mother?", True), ("tomorrow evening", True), ("Which one is cheaper?", True),
+    ("How much did I pay?", True), ("When?", True),
+])
+def test_a_full_new_question_does_not_take_the_topic_of_the_last_one(text, inherits):
+    out = OfflineLLM()._task_classify([], [], {"query": text, "history_text": "earlier", "previous_intent": "health_records"})
+    assert (out.tool_calls[0].args["intent"] == "health_records") is inherits
+
+
+def test_a_document_answers_also_after_a_question_about_medicines(client):  # noqa: F811
+    org, a = new_client(client, "Topic Doc", "o@topic.test")
+    client.post(f"/v1/org/documents/{upload(client, a)}/approve", headers=a)
+    patient = patient_of(client, org, "p@topic.test")
+    say(client, patient, "What medicines am I taking?", "topic")
+    assert "4 pm" in say(client, patient, "What are the visiting hours?", "topic")["answer"]
+
+
+def test_a_section_answers_when_only_its_heading_has_the_words_of_the_question(client):  # noqa: F811
+    org, a = new_client(client, "Heading Doc", "o@heading.test")
+    body = "# Visiting hours\n\nVisitors are welcome each day from 16:00 to 18:30. Two visitors at a time."
+    client.post(f"/v1/org/documents/{upload(client, a, 'Visiting hours', body)}/approve", headers=a)
+    patient = patient_of(client, org, "p@heading.test")
+    answer = say(client, patient, "What are the visiting hours?", "h1")
+    assert "16:00 to 18:30" in answer["answer"] and answer["citations"]
+    assert "16:00" not in say(client, patient, "What are the billing hours?", "h2")["answer"]  # one shared word is not enough
 
 
 def test_a_header_inside_the_text_cannot_change_what_the_document_is(client):  # noqa: F811
