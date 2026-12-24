@@ -71,9 +71,7 @@ async def _identity(req: Request, p: Principal, account: str, record_id: str) ->
             person, _ = await _ask(req, p, lambda server: server.patient(record_id))
         except HTTPException:
             return {"id": record_id, "birth_date": "", "sex": "", "read": False}
-        # A record can also hold a national number. Only a single number is surely the hospital's own.
-        numbers = person["numbers"]
-        return {"id": numbers[0] if len(numbers) == 1 else record_id, "read": True, **{k: "" if person[k] == NOT_RECORDED else person[k] for k in ("birth_date", "sex")}}
+        return {"id": person["hospital_number"] or record_id, "read": True, **{k: "" if person[k] == NOT_RECORDED else person[k] for k in ("birth_date", "sex")}}
     rows = await req.app.state.agent.deps.sql.fetch(
         "domain", "SELECT dob FROM members WHERE account_user_id=? AND relation='self'", (account,))
     return {"id": record_id, "birth_date": rows[0]["dob"] if rows else "", "sex": "", "read": True}

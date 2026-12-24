@@ -91,7 +91,8 @@
   .sheet thead th { padding: 4.5pt 6pt; font-size: 9pt; }
   .sheet .under td { padding: 0 6pt 5pt; font-size: 9pt; }
   .title { margin: 10pt 0 7pt; }
-  .close { break-inside: avoid; }
+  .close { break-inside: avoid; break-before: avoid; }
+  .sheet section:last-of-type { break-inside: avoid; }
   .sign { margin-top: 12pt; }
   .rule { margin-top: 30pt; }
   .sheet footer { margin-top: 10pt; padding-top: 6pt; font-size: 9pt; }

@@ -98,18 +98,23 @@ def test_a_live_report_has_a_number_that_the_access_record_holds(live_client, ho
     _, owner, _, patient_id = linked(live_client, "Number Hospital")
     report = build(live_client, owner, patient_id)
     assert re.fullmatch(r"NH-\d{8}-[0-9A-F]{8}", report["number"])
-    assert report["identity"] == {"id": "MRN-1", "birth_date": "1960-02-03", "sex": "male", "read": True}
+    assert report["identity"] == {"id": "p1", "birth_date": "1960-02-03", "sex": "male", "read": True}
     rows = asyncio.run(live_client.app.state.agent.deps.sql.fetch("domain", "SELECT reason FROM access_audit WHERE action='report.open'"))
     assert f"owner {report['number']}" in {r["reason"] for r in rows}
     staff = add(live_client, owner, "s@number.test", "staff")
     assert live_client.post("/v1/org/reports/letterhead", headers=staff, json=HEAD).status_code == 403
 
 
-def test_two_numbers_in_a_record_are_not_printed(live_client, hospital):  # noqa: F811
-    _, owner, _, patient_id = linked(live_client, "Two Numbers Hospital")
-    hospital.data["Patient"][0]["identifier"].append({"system": "urn:national", "value": "999988887777"})
-    report = build(live_client, owner, patient_id)
-    assert report["identity"]["id"] == "p1" and "999988887777" not in str(report)
+NATIONAL = {"system": "urn:national", "value": "999988887777"}
+HOSPITAL = {"type": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/v2-0203", "code": "MR"}]}, "value": "H-77"}
+
+
+def test_only_a_number_marked_as_the_hospital_number_is_printed(live_client, hospital):  # noqa: F811
+    _, owner, _, patient_id = linked(live_client, "Marked Hospital")
+    for numbers, printed in (([NATIONAL], "p1"), ([NATIONAL, HOSPITAL], "H-77"), ([HOSPITAL], "H-77"), ([], "p1")):
+        hospital.data["Patient"][0]["identifier"] = numbers
+        report = build(live_client, owner, patient_id)
+        assert report["identity"]["id"] == printed and NATIONAL["value"] not in str(report)
 
 
 def test_an_identity_that_cannot_be_read_makes_the_report_incomplete(live_client, hospital, monkeypatch):  # noqa: F811

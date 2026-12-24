@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 
 /** The standard report: one format, four organisations, on the screen, on a phone and on A4 paper. */
@@ -12,6 +13,9 @@ async function reports(page: Page, org: string) {
   await page.goto(`/console?org=${org}&view=reports`);
   await expect(sheet(page)).toBeVisible({ timeout: 60_000 });
 }
+/** The text of the last page: a page with only a signature could belong to any report. */
+const lastPage = (file: string) => execFileSync(process.env.PW_PYTHON ?? "../.venv/bin/python",
+  ["-c", "import sys, pypdf; print(pypdf.PdfReader(sys.argv[1]).pages[-1].extract_text())", `${OUT}/${file}.pdf`], { encoding: "utf8" });
 const pdf = (page: Page, name: string) => page.pdf({ path: `${OUT}/${name}.pdf`, preferCSSPageSize: true, printBackground: false });
 
 for (const [org, patient, name, heading] of [
@@ -50,6 +54,12 @@ test("an organisation adds its letterhead, sees it at once, and it stays", async
   await expect(page.getByRole("main").getByRole("alert")).toContainText("PNG, JPEG or WebP");
   await page.getByLabel("Add a logo").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: LOGO });
   await expect(sheet(page).locator("header img")).toBeAttached();
+  await page.getByLabel("Website").fill("www.sunrise.example");
+  await page.getByLabel("Registration line").fill("Example registration line 0000");
+  await page.getByLabel("Registration no. of the signer").fill("EX 0000");
+  await page.getByLabel("Last line of the report").fill("Open all days, 8 am to 8 pm.");
+  await pdf(page, "sunrise-letterhead");
+  expect(lastPage("sunrise-letterhead")).toContain("Questions to ask");
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   await page.getByRole("button", { name: "Save the letterhead" }).click();
   await expect(page.getByText("Saved. Each report uses it.")).toBeVisible();
@@ -64,6 +74,7 @@ test("an organisation adds its letterhead, sees it at once, and it stays", async
   await expect(sheet(page)).toContainText("Next step");
   await expect(sheet(page)).toContainText("Contains");
   await pdf(page, "sunrise-full-en");
+  expect(lastPage("sunrise-full-en")).toContain("Next step");
   await page.getByLabel("Language").selectOption("hi");
   await expect(sheet(page)).toHaveAttribute("lang", "hi");
   await expect(sheet(page)).toContainText("जन्म तिथि");

@@ -184,6 +184,13 @@ def appointment_rows(resources: list[Row]) -> list[Row]:
     return sorted(rows, key=lambda r: r["time"])
 
 
+def _hospital_number(resource: Row) -> str:
+    """The number that the record itself calls a medical record number (type MR). Any other number can be a national one."""
+    marked = {_name(i.get("value")) for i in resource.get("identifier") or [] if isinstance(i, dict) and i.get("value")
+              and any(isinstance(c, dict) and c.get("code") == "MR" for c in (i.get("type") or {}).get("coding") or [])}
+    return marked.pop() if len(marked) == 1 else ""
+
+
 def person(resource: Row) -> Row:
     """What a staff member compares before they confirm a match."""
     names = [n for n in resource.get("name") or [] if isinstance(n, dict)]
@@ -191,4 +198,5 @@ def person(resource: Row) -> Row:
     full = best.get("text") or " ".join([*(best.get("given") or []), best.get("family") or ""])
     return {"record_ref": str(resource.get("id") or ""), "name": _name(full) or "Name " + NOT_RECORDED,
             "birth_date": str(resource.get("birthDate") or NOT_RECORDED)[:12], "sex": _name(resource.get("gender")) or NOT_RECORDED,
+            "hospital_number": _hospital_number(resource),
             "numbers": [_name(i.get("value")) for i in resource.get("identifier") or [] if isinstance(i, dict) and i.get("value")][:20]}
