@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import time
 from dataclasses import dataclass
 from typing import Any
 
 from ..llm.base import LLM, LLMError, ToolSpec
 from .ai import Http, adapter
+from .fhir import FhirServer
+from .medicines import SOURCES
+from .outbound import OutboundError, outbound
 from .store import Connection
 
 log = logging.getLogger("sahay.connections")
@@ -51,7 +56,35 @@ async def test_ai(conn: Connection, secret: str, http: Http) -> Outcome:
     return Outcome(True, "The key and the models work.")
 
 
+SERVICE_REASONS = {
+    "address": "This address is not a public https address.",
+    "auth": "The service refused this sign-in. Check the key, the client ID and the permissions.",
+    "missing": "Nothing answers at this address. Check it.",
+    "refused": "The service refused the request. Check the address and the client ID.",
+    "limit": "The service works, but its limit is used up.",
+    "answer": "The service answered in a form that Sahay cannot read.",
+    "unavailable": "The service did not answer. Try the test again in a minute.",
+}
+CHECK_S = 15.0
+
+
+def _test_service(conn: Connection, secret: str) -> Outcome:
+    deadline = time.monotonic() + CHECK_S
+    try:
+        service = (FhirServer(conn, secret, outbound(), deadline) if conn.kind == "records"
+                   else SOURCES[conn.provider](conn, secret, outbound(), deadline))
+        works = service.check()
+    except OutboundError as exc:
+        return Outcome(False, SERVICE_REASONS[exc.kind])
+    except Exception as exc:  # noqa: BLE001 - never show or store what a library says about a key
+        log.warning("connection test failed: %s", type(exc).__name__)
+        return Outcome(False, SERVICE_REASONS["answer"])
+    return Outcome(True, "The sign-in works and the service answers.") if works else Outcome(False, SERVICE_REASONS["answer"])
+
+
 async def run(conn: Connection, secret: str, http: Http) -> Outcome:
     if conn.kind == "ai":
         return await test_ai(conn, secret, http)
+    if conn.kind in {"records", "medicines"}:
+        return await asyncio.to_thread(_test_service, conn, secret)
     return Outcome(False, "This service cannot be tested yet.")

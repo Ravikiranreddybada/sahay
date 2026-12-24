@@ -26,6 +26,7 @@ class Facts:
     def __init__(self, call: Call, tools: frozenset[str]) -> None:
         self._call = call
         self._tools = tools
+        self.read: dict[str, dict[str, Any]] = {}  # for a live client: the system and the time of each read
         self._running: dict[str, asyncio.Task[ToolResult]] = {}
 
     def on(self, tool: str) -> bool:
@@ -39,5 +40,7 @@ class Facts:
             self._running[key] = asyncio.ensure_future(self._call(tool, args))
         answer = await self._running[key]
         if answer.result is not None:
+            if source := answer.result.get("record_source"):
+                self.read = {**self.read, tool: source}
             return answer.result
         raise NoFact("none" if (answer.error or "").startswith(_NOTHING_THERE) else "unavailable")

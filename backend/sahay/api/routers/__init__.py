@@ -10,6 +10,7 @@ from .. import (
     memory_routes,
     org_connection_routes,
     org_routes,
+    patient_routes,
     people_routes,
     report_routes,
 )
@@ -30,6 +31,7 @@ ROUTERS: tuple[APIRouter, ...] = (
     org_routes.router,
     document_routes.router,
     people_routes.router,
+    patient_routes.router,
     report_routes.router,
     org_connection_routes.router,
 )

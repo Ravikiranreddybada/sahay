@@ -430,6 +430,9 @@ def render_tool_result(tr: dict[str, Any]) -> str:
         return f"Booked: {r['doctor']} at {r['time']}, booking {r['booking_id']}."
     if name == "list_appointments":
         a = r.get("appointments", [])
+        if r.get("record_source"):  # a live client: Sahay cannot change these
+            return ("Your appointments: " + "; ".join(f"{x['doctor']} on {x['time']}" for x in a) + ". To change one, contact the hospital."
+                    if a else "The record shows no coming appointment.") + _read_from(r)
         return ("Your appointments: " + "; ".join(f"{x['booking_id']} with {x['doctor']} on {x['time']}" for x in a)
                 + ". To change one, reply with “Cancel” or “Reschedule” and its number.") if a else "You have no appointments booked here."
     if name == "cancel_appointment":
@@ -465,7 +468,7 @@ def render_tool_result(tr: dict[str, Any]) -> str:
     if name == "get_surgery_journey":
         return f"Your {r['procedure']} is at stage '{r['stage'].replace('_', ' ')}'; next step: {r['next_step']}." if r.get("procedure") else "No active surgery journey."
     if name in HEALTH_RENDER:
-        return HEALTH_RENDER[name](r)
+        return HEALTH_RENDER[name](r) + _read_from(r)
     if name == "get_surgery_checklist":
         return f"Pre-op checklist for {r['procedure']}: " + "; ".join(r.get("items", [])[:4]) + "."
     return ""
@@ -475,13 +478,27 @@ def _whose(r: dict[str, Any]) -> str:
     return "Your" if r.get("relation") == "self" else f"{r.get('member', 'Their')}'s"
 
 
+MEDICINE_DB = "Sahay's medicine database"
+
+
+def _read_from(r: dict[str, Any]) -> str:
+    """Where a live client's record came from and when. Empty for the demo tables."""
+    source = r.get("record_source")
+    if not source:
+        return ""
+    note = "" if source["complete"] else " The system did not give the full record, so this list is not complete."
+    return f" Read from {source['system']} at {source['read_at']} (India time).{note}"
+
+
 def _r_meds(r: dict[str, Any]) -> str:
     meds = "; ".join(f"{m['name']} ({' + '.join(m['molecules']) or 'not in database'}) - {m['instructions']}, from {m['prescriber']}" for m in r.get("medications", []))
     out = f"{_whose(r)} current medicines: {meds}." if meds else f"{_whose(r)} medicine list is empty."
     for d in r.get("duplicates", []):
         out += f" The same molecule, {d['molecule']}, comes from both {' and '.join(d['products'])}."
+    if r.get("check_status"):
+        out += f" Please check these with the hospital: {'; '.join(r['check_status'])}."
     for i in r.get("interactions", []):
-        out += f" Sahay's medicine database records a {i['severity']} interaction between {i['products'][0]} and {i['products'][1]}: {i['effect']}."
+        out += f" {r.get('source_name') or MEDICINE_DB} records a {i['severity']} interaction between {i['products'][0]} and {i['products'][1]}: {i['effect']}."
     if r.get("duplicates") or r.get("interactions"):
         out += " Please show this to the prescriber; don't stop or change any medicine on your own."
     if r.get("coverage_note"):
@@ -492,19 +509,21 @@ def _r_meds(r: dict[str, Any]) -> str:
 def _r_check(r: dict[str, Any]) -> str:
     if r.get("result") == "unknown_medicine":
         return f"{r['note']} {r.get('coverage_note', '')}".strip()
-    head = f"I checked {r['medicine']} ({' + '.join(r.get('molecules', []))}) against {'your' if r.get('relation') == 'self' else _whose(r)} current medicines in Sahay's medicine database."
+    head = f"I checked {r['medicine']} ({' + '.join(r.get('molecules', []))}) against {'your' if r.get('relation') == 'self' else _whose(r)} current medicines in {r.get('source_name') or MEDICINE_DB}."
     parts = [f"It contains {d['molecule']}, which is already in {d['already_in']}: taking both doubles that molecule." for d in r.get("duplicates_with", [])]
     parts += [f"A {i['severity']} interaction is recorded between {i['between'][0]} and {i['between'][1]} ({i['with_product']}): {i['effect']}." for i in r.get("interactions", [])]
     if not parts:
-        parts = ["No interaction or duplicate is recorded in our database. That is not a safety verdict for this person."]
+        parts = ["No interaction or duplicate is recorded there. That is not a safety verdict for this person."]
     if r.get("coverage_note"):
         parts.append(r["coverage_note"])
     return head + " " + " ".join(parts) + " Please confirm with the prescriber or pharmacist before taking it."
 
 
 def _r_trends(r: dict[str, Any]) -> str:
+    more = [f"{o['test']}: {o['value']} on {o['date']}" for o in (r.get("other_results") or [])[:5]]
+    rest = f" Other results, as the record shows them: {'; '.join(more)}." if more else ""
     if not r.get("trends"):
-        return r.get("note", "No lab results on record.")
+        return r.get("note", "No lab results on record.") + rest
     out = []
     for t in r["trends"][:3]:
         pts = " -> ".join(f"{p['value']:g} {t['unit']} on {p['date']} ({p['lab']}" + (f", reported as {p['reported_as']}" if p.get("reported_as") else "") + ")" for p in t["points"])
@@ -516,7 +535,7 @@ def _r_trends(r: dict[str, Any]) -> str:
         elif t.get("steady_rise"):
             line += " Each value is within range, but it has risen on every report."
         out.append(line)
-    return " ".join(out) + " Values from different labs are shown in one unit; your doctor can explain what they mean."
+    return " ".join(out) + " Values from different labs are shown in one unit; your doctor can explain what they mean." + rest
 
 
 def _r_brief(r: dict[str, Any]) -> str:

@@ -31,9 +31,12 @@ from ..obs.tracing import span
 from ..reliability.breaker import CircuitBreaker
 from ..reliability.bulkhead import Bulkhead
 from ..reliability.deadline import bounded_timeout, current_deadline
+from . import client_records
 from .scope import org_meta
 from .servers import SERVERS
 
+MAX_CLIENT_BREAKERS = 2048
+LIVE_TIMEOUT_S = client_records.CALL_S + 2  # the reader stops first and says why
 INJECTED = {"user_id", "idempotency_key", "org_id"}
 _TRACEPARENT = __import__("re").compile(r"^00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]$")
 
@@ -70,6 +73,8 @@ def safe_tool_error(message: str) -> str:
         return "No claim with that identifier was found on your account."
     if "no child profile found" in normalized:
         return "No child profile is available. Add a child profile to start the vaccination journey."
+    if message in client_records.SAID:
+        return message
     if "no health records on this account yet" in normalized:
         return "There are no health records on this account yet. You can add sample records on the Health page."
     if "no family member" in normalized:
@@ -114,12 +119,25 @@ class MCPHub:
         self.clients: dict[str, Client] = {}
         self._bulkheads = {name: Bulkhead(32) for name in SERVERS}
         self._breakers = {name: CircuitBreaker(f"mcp:{name}", failure_threshold=3) for name in SERVERS}
+        self._client_breakers: dict[str, CircuitBreaker] = {}
         self.tools: dict[str, ToolSpec] = {}
         self._org_scoped: set[str] = set()  # tools whose data belongs to one organisation
         self._ready = asyncio.Event()
         self._stop = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         self._error: BaseException | None = None
+
+    def _breaker(self, server: str) -> CircuitBreaker:
+        """A live client has its own breaker: its slow record system must not stop the tools of another client."""
+        org = client_records.live_org()
+        if org is None:
+            return self._breakers[server]
+        key = f"{server}:{org}"
+        breaker = self._client_breakers.pop(key, None) or CircuitBreaker(f"mcp:{key}", failure_threshold=3)
+        self._client_breakers[key] = breaker
+        if len(self._client_breakers) > MAX_CLIENT_BREAKERS:
+            self._client_breakers.pop(next(iter(self._client_breakers)))
+        return breaker
 
     async def start(self) -> None:
         # MCP clients hold anyio cancel scopes that must be entered and exited by the *same*
@@ -204,13 +222,13 @@ class MCPHub:
         if spec.writes:
             payload["idempotency_key"] = self.idempotency_key(user_id, thread_id, tool, clean)
         with span(f"tool.{tool}", kind="tool", server=spec.server, args=clean, writes=spec.writes) as sp:
-            breaker = self._breakers[spec.server]
+            breaker = self._breaker(spec.server)
             if not breaker.allow():
                 metrics.TOOL_CALLS.labels(spec.server, tool, "breaker_open").inc()
                 return ToolResult(tool, spec.server, clean, None, "the service is temporarily unavailable", 0.0, ref)
             try:
                 timeout = bounded_timeout(
-                    configured=self.timeout,
+                    configured=LIVE_TIMEOUT_S if client_records.live_org() else self.timeout,
                     deadline=current_deadline(),
                     now=asyncio.get_running_loop().time(),
                     minimum=0.05,

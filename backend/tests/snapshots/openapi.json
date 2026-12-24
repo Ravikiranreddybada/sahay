@@ -483,6 +483,22 @@
         "title": "FeedbackIn",
         "type": "object"
       },
+      "FindIn": {
+        "properties": {
+          "number": {
+            "maxLength": 120,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9:/._\\-|]+$",
+            "title": "Number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number"
+        ],
+        "title": "FindIn",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -599,6 +615,28 @@
           "test"
         ],
         "title": "LabValue",
+        "type": "object"
+      },
+      "LinkIn": {
+        "properties": {
+          "confirm": {
+            "const": true,
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "record_ref": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9.\\-]+$",
+            "title": "Record Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "record_ref",
+          "confirm"
+        ],
+        "title": "LinkIn",
         "type": "object"
       },
       "LoginIn": {
@@ -726,6 +764,22 @@
         "title": "OpenIn",
         "type": "object"
       },
+      "PatientInviteIn": {
+        "properties": {
+          "email": {
+            "maxLength": 200,
+            "minLength": 3,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "PatientInviteIn",
+        "type": "object"
+      },
       "ReceiptIn": {
         "properties": {
           "receipt_id": {
@@ -738,6 +792,23 @@
           "receipt_id"
         ],
         "title": "ReceiptIn",
+        "type": "object"
+      },
+      "RefillIn": {
+        "properties": {
+          "decision": {
+            "enum": [
+              "supplied",
+              "declined"
+            ],
+            "title": "Decision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "RefillIn",
         "type": "object"
       },
       "ReminderIn": {
@@ -4190,6 +4261,200 @@
         "summary": "Search Knowledge"
       }
     },
+    "/v1/org/patients": {
+      "get": {
+        "operationId": "list_patients_v1_org_patients_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Patients V1 Org Patients Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Patients"
+      },
+      "post": {
+        "operationId": "link_patient_v1_org_patients_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Link Patient V1 Org Patients Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Link Patient"
+      }
+    },
+    "/v1/org/patients/find": {
+      "post": {
+        "description": "The records with exactly this number. The access record is written before the hospital is asked.",
+        "operationId": "find_patient_v1_org_patients_find_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Find Patient V1 Org Patients Find Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Find Patient"
+      }
+    },
+    "/v1/org/patients/{patient_id}": {
+      "delete": {
+        "operationId": "unlink_patient_v1_org_patients__patient_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "title": "Patient Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Unlink Patient V1 Org Patients  Patient Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unlink Patient"
+      }
+    },
+    "/v1/org/patients/{patient_id}/invitation": {
+      "post": {
+        "description": "A link for this patient's own sign-in. The hospital sends it; Sahay does not send the e-mail.",
+        "operationId": "invite_patient_v1_org_patients__patient_id__invitation_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "title": "Patient Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatientInviteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Invite Patient V1 Org Patients  Patient Id  Invitation Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Invite Patient"
+      }
+    },
     "/v1/org/people": {
       "get": {
         "operationId": "list_people_v1_org_people_get",
@@ -4356,6 +4621,60 @@
           }
         },
         "summary": "Work Queue"
+      }
+    },
+    "/v1/org/queue/refills/{request_id}": {
+      "post": {
+        "description": "Staff record what happened with a refill request. Sahay itself supplies nothing.",
+        "operationId": "close_refill_v1_org_queue_refills__request_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefillIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Close Refill V1 Org Queue Refills  Request Id  Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Close Refill"
       }
     },
     "/v1/org/reports": {

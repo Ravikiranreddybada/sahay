@@ -15,8 +15,8 @@ from .vault import Vault
 
 TestStatus = Literal["untested", "passed", "failed"]
 MAX_PER_ORG = 20
-_COLUMNS = ("connection_id, org_id, kind, provider, config, secret, last4, enabled, version, test_status, test_detail, tested_at, "
-            "created_at, updated_at")
+COLUMNS = ("connection_id, org_id, kind, provider, config, secret, last4, enabled, version, test_status, test_detail, tested_at, "
+           "created_at, updated_at")
 
 
 @dataclass(frozen=True)
@@ -46,7 +46,7 @@ class Connection:
                 "test_detail": self.test_detail, "tested_at": self.tested_at, "created_at": self.created_at}
 
 
-def _row(r: dict[str, Any]) -> Connection:
+def from_row(r: dict[str, Any]) -> Connection:
     return Connection(r["connection_id"], r["org_id"], r["kind"], r["provider"], json.loads(r["config"]), r["secret"], r["last4"],
                       bool(r["enabled"]), r["version"], r["test_status"], r["test_detail"], r["tested_at"], r["created_at"])
 
@@ -57,19 +57,19 @@ def _audit(actor: str, connection_id: str, action: str, reason: str) -> Statemen
 
 
 async def everything(sql: SqlBackend, org_id: str) -> list[Connection]:
-    rows = await sql.fetch("domain", f"SELECT {_COLUMNS} FROM org_connections WHERE org_id=? ORDER BY kind, created_at", (org_id,))
-    return [_row(r) for r in rows]
+    rows = await sql.fetch("domain", f"SELECT {COLUMNS} FROM org_connections WHERE org_id=? ORDER BY kind, created_at", (org_id,))
+    return [from_row(r) for r in rows]
 
 
 async def by_id(sql: SqlBackend, org_id: str, connection_id: str) -> Connection | None:
-    rows = await sql.fetch("domain", f"SELECT {_COLUMNS} FROM org_connections WHERE org_id=? AND connection_id=?", (org_id, connection_id))
-    return _row(rows[0]) if rows else None
+    rows = await sql.fetch("domain", f"SELECT {COLUMNS} FROM org_connections WHERE org_id=? AND connection_id=?", (org_id, connection_id))
+    return from_row(rows[0]) if rows else None
 
 
 async def active(sql: SqlBackend, org_id: str, kind: str) -> Connection | None:
     """The one connection of this kind that is switched on."""
-    rows = await sql.fetch("domain", f"SELECT {_COLUMNS} FROM org_connections WHERE org_id=? AND kind=? AND enabled=1", (org_id, kind))
-    return _row(rows[0]) if rows else None
+    rows = await sql.fetch("domain", f"SELECT {COLUMNS} FROM org_connections WHERE org_id=? AND kind=? AND enabled=1", (org_id, kind))
+    return from_row(rows[0]) if rows else None
 
 
 async def add(sql: SqlBackend, vault: Vault, *, org_id: str, actor: str, provider: str, config: dict[str, str], secret: str) -> Connection:

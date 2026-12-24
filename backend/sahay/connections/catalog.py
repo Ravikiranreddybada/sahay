@@ -15,6 +15,14 @@ State = Literal["ready", "blocked"]
 
 
 @dataclass(frozen=True)
+class Field:
+    id: str
+    label: str
+    hint: str = ""
+    choices: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
 class Provider:
     id: str
     kind: Kind
@@ -24,6 +32,8 @@ class Provider:
     state: State
     note: str = ""
     key_optional: bool = False
+    fields: tuple[Field, ...] = ()  # what the owner types beside the key
+    secret_name: str = "Key"
     models: tuple[str, ...] = ()  # each one has a price in llm/models.yaml; the first is the default
 
 
@@ -48,11 +58,19 @@ PROVIDERS: dict[str, Provider] = {p.id: p for p in (
     Provider("anthropic", "ai", "Anthropic Claude", "Claude models with your own Anthropic key.", "api_key", "ready",
              models=("claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6")),
     Provider("fhir", "records", "Hospital record system (FHIR R4)", "Reads records from your FHIR server. It never writes.",
-             "signed_token", "ready", "Your hospital must register Sahay first."),
+             "signed_token", "ready", "Your hospital must register Sahay first.", secret_name="Private key (PEM)", fields=(
+                 Field("base_url", "FHIR address", "https://fhir.example.org/r4"),
+                 Field("token_url", "Token address", "https://auth.example.org/token"),
+                 Field("client_id", "Client ID", "From the registration at your hospital"),
+                 Field("key_id", "Key ID", "The kid of the public key that you registered"),
+                 Field("scopes", "Permission style", choices=(("v2", "SMART v2 (.rs)"), ("v1", "SMART v1 (.read)"))))),
     Provider("openfda", "medicines", "openFDA", "US medicine labels: ingredients and warnings.", "api_key", "ready",
              "US data. It does not check interactions between two medicines.", key_optional=True),
     Provider("drugbank", "medicines", "DrugBank Clinical API", "Recorded interactions between medicines.", "api_key", "ready",
-             "Needs your own DrugBank licence."),
+             "Needs your own DrugBank licence.", fields=(
+                 Field("region", "Region of the product names", choices=(
+                     ("us", "United States"), ("ca", "Canada"), ("eu", "European Union"), ("it", "Italy"), ("at", "Austria"), ("tr", "Turkey"),
+                     ("co", "Colombia"), ("my", "Malaysia"), ("sg", "Singapore"), ("th", "Thailand"), ("idn", "Indonesia"))),)),
     Provider("abdm", "network", "ABDM", "Consent and record exchange in India.", "approval", "blocked",
              "Not built. It needs an approved ABDM sandbox account."),
 )}
@@ -61,4 +79,6 @@ PROVIDERS: dict[str, Provider] = {p.id: p for p in (
 def catalogue() -> list[dict[str, Any]]:
     return [{"id": g.kind, "title": g.title, "what": g.what, "demo": g.demo,
              "options": [{"id": p.id, "name": p.name, "what": p.what, "sign_in": p.sign_in, "state": p.state, "note": p.note,
-                          "key_optional": p.key_optional, "models": list(p.models)} for p in PROVIDERS.values() if p.kind == g.kind]} for g in GROUPS]
+                          "key_optional": p.key_optional, "models": list(p.models), "secret_name": p.secret_name,
+                          "fields": [{"id": f.id, "label": f.label, "hint": f.hint, "choices": [{"id": i, "name": n} for i, n in f.choices]}
+                                     for f in p.fields]} for p in PROVIDERS.values() if p.kind == g.kind]} for g in GROUPS]

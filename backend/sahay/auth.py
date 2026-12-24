@@ -30,7 +30,7 @@ from http.cookies import SimpleCookie
 from fastapi import HTTPException, Request
 
 from .config import Settings
-from .tenancy import people
+from .tenancy import live, people
 
 ROLES = {"member", "ops", "viewer"}  # viewer: public demo, read-only, own sandbox only
 
@@ -244,6 +244,14 @@ async def member(req: Request) -> Principal:
     p = await people.place(_settings(req), req.app.state.agent.deps.sql, p)
     if p.role != "member":
         raise HTTPException(403, "A member session is required for chat.")
+    return p
+
+
+async def demo_member(req: Request) -> Principal:
+    """A member of the demo. A live client's records stay in its own system: no upload, no export and no open link."""
+    p = await member(req)
+    if live.is_live(p.org):
+        raise HTTPException(403, "This is not part of your hospital's service. Please ask the hospital.")
     return p
 
 

@@ -68,7 +68,7 @@ async def synthesize_media(body: SynthesizeIn, req: Request, p: Principal = Depe
 
 
 @app.post("/v1/health/documents/draft")
-async def document_draft(req: Request, file: UploadFile = File(...), p: Principal = Depends(auth.member)) -> dict[str, Any]:
+async def document_draft(req: Request, file: UploadFile = File(...), p: Principal = Depends(auth.demo_member)) -> dict[str, Any]:
     data = await file.read(req.app.state.settings.document_max_bytes + 1)
     agent = _agent(req)
     intake = agent.document_intake
@@ -93,7 +93,7 @@ async def document_draft(req: Request, file: UploadFile = File(...), p: Principa
 
 
 @app.post("/v1/health/documents/confirm")
-async def document_confirm(body: DocumentConfirmIn, req: Request, p: Principal = Depends(auth.member)) -> dict[str, Any]:
+async def document_confirm(body: DocumentConfirmIn, req: Request, p: Principal = Depends(auth.demo_member)) -> dict[str, Any]:
     agent = _agent(req)
     try:
         out = await asyncio.to_thread(agent.document_intake.confirm, p.sub, body.document_id)
@@ -127,15 +127,13 @@ async def health_overview(req: Request, member: str | None = HEALTH_MEMBER, p: P
     """Same MCP tools, same consent checks as the chat: the UI gets no back door."""
     hub = _agent(req).deps.hub
     args = {"member": member} if member else {}
-    out: dict[str, Any] = {}
-    for key, tool in [("medications", "get_medication_list"), ("labs", "get_lab_trends"), ("brief", "get_visit_brief")]:
-        tr = await hub.call(tool, args, user_id=p.sub, thread_id="ui-health")
-        out[key] = tr.result if tr.result is not None else {"error": tr.error}
-    return out
+    parts = {"medications": "get_medication_list", "labs": "get_lab_trends", "brief": "get_visit_brief"}
+    found = await asyncio.gather(*(hub.call(tool, args, user_id=p.sub, thread_id="ui-health") for tool in parts.values()))
+    return {key: tr.result if tr.result is not None else {"error": tr.error} for key, tr in zip(parts, found, strict=True)}
 
 
 @app.get("/v1/me/fhir")
-async def my_fhir(req: Request, response: Response, p: Principal = Depends(auth.member)) -> dict[str, Any]:
+async def my_fhir(req: Request, response: Response, p: Principal = Depends(auth.demo_member)) -> dict[str, Any]:
     """The member's own records, and their children's vaccines, as a FHIR R4 bundle."""
     await _limit(req, f"export:{p.sub}")
     response.headers["Content-Disposition"] = 'attachment; filename="sahay-records.fhir.json"'

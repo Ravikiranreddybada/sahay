@@ -22,6 +22,7 @@ import asyncio
 import importlib
 import logging
 import re
+from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, Protocol
@@ -183,10 +184,47 @@ def interaction_source() -> InteractionSource:
     return _load(spec) if spec else CuratedInteractionSource()
 
 
+class ClientMedicines(Protocol):
+    """The medicine source of one live client (``connections/medicines.py``)."""
+
+    name: str
+
+    def resolve(self, name: str) -> Resolved: ...
+
+    def lookup(self, a: str, b: str) -> PairCoverage: ...
+
+    def prepare(self, names: list[str]) -> None: ...
+
+
+# Set for each tool call of a live client. The demo table is never used for such a call.
+_client: ContextVar[ClientMedicines | None] = ContextVar("sahay_medicines", default=None)
+
+
+def use_client_source(source: ClientMedicines | None) -> None:
+    _client.set(source)
+
+
+def source_name() -> str:
+    source = _client.get()
+    return source.name if source else "Sahay's medicine database"
+
+
+def has_source() -> bool:
+    """False only for a live client that has not connected a medicine source."""
+    source = _client.get()
+    return source is None or getattr(source, "connected", True)
+
+
+def prepare(names: list[str]) -> None:
+    """Lets a client's source ask for several medicines at the same time."""
+    if source := _client.get():
+        source.prepare(names)
+
+
 def pair_coverage(a: str, b: str) -> PairCoverage:
     x, y = sorted((a, b))
     try:
-        return interaction_source().lookup(x, y)
+        return (_client.get() or interaction_source()).lookup(x, y)
     except Exception as exc:  # noqa: BLE001 - a failing source means we do not know
         log.error("interaction source failed: %s", type(exc).__name__)
         return PairCoverage(UNKNOWN)
@@ -238,6 +276,8 @@ def resolve_medicine(name: str) -> Resolved:
 
     For synchronous callers on worker threads (the MCP tools).
     """
+    if source := _client.get():
+        return source.resolve(name)
     found = resolve(name)
     if found.resolved:
         return found

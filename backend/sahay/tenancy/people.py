@@ -116,7 +116,7 @@ async def everyone(sql: SqlBackend, org_id: str) -> list[Person]:
 
 async def invitations(sql: SqlBackend, org_id: str) -> list[dict[str, Any]]:
     return await sql.fetch(
-        "domain", "SELECT invite_id, email, name, role, expires_at FROM org_invites WHERE org_id=? AND expires_at > ? "
+        "domain", "SELECT invite_id, email, name, role, patient_id, expires_at FROM org_invites WHERE org_id=? AND expires_at > ? "
         "ORDER BY created_at DESC LIMIT 200", (org_id, time.time()))
 
 

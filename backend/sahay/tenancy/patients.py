@@ -1,6 +1,7 @@
 """Patients of a live client: each one is a link to one record in the client's own system.
 
-A person on the client's staff confirms the link. Nothing here searches or matches by name.
+A person on the client's staff confirms the link. Nothing here searches or matches by name. ``system_id``
+names the record system and not one saved key, so a new key for the same system keeps the links.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from dataclasses import dataclass
 from ..store import access_audit
 from ..store.sql import SqlBackend
 
-_COLUMNS = "patient_id, name, record_ref, connection_id"
+_COLUMNS = "patient_id, name, record_ref, system_id"
 
 
 @dataclass(frozen=True)
@@ -20,7 +21,7 @@ class Patient:
     patient_id: str
     name: str
     record_ref: str
-    connection_id: str
+    system_id: str
 
 
 async def everyone(sql: SqlBackend, org_id: str) -> list[Patient]:
@@ -33,18 +34,18 @@ async def by_id(sql: SqlBackend, org_id: str, patient_id: str) -> Patient | None
     return Patient(**rows[0]) if rows else None
 
 
-async def link(sql: SqlBackend, *, org_id: str, actor: str, name: str, record_ref: str, connection_id: str) -> Patient:
+async def link(sql: SqlBackend, *, org_id: str, actor: str, name: str, record_ref: str, system_id: str) -> Patient:
     """Save the match a staff member confirmed. The same record twice gives the same patient."""
     patient_id = "PT-" + uuid.uuid4().hex[:12]
     await sql.transaction("domain", [
-        ("INSERT INTO org_patients (patient_id, org_id, name, record_ref, connection_id, confirmed_by, created_at) VALUES (?,?,?,?,?,?,?) "
-         "ON CONFLICT (org_id, connection_id, record_ref) DO UPDATE SET name=excluded.name, confirmed_by=excluded.confirmed_by",
-         (patient_id, org_id, name, record_ref, connection_id, actor, time.time())),
+        ("INSERT INTO org_patients (patient_id, org_id, name, record_ref, system_id, confirmed_by, created_at) VALUES (?,?,?,?,?,?,?) "
+         "ON CONFLICT (org_id, system_id, record_ref) DO UPDATE SET name=excluded.name, confirmed_by=excluded.confirmed_by",
+         (patient_id, org_id, name, record_ref, system_id, actor, time.time())),
         (access_audit.INSERT, access_audit.event(actor=actor, subject=patient_id, action="patient.link", scope="patients",
                                                  outcome="allowed")),
     ])
-    rows = await sql.fetch("domain", f"SELECT {_COLUMNS} FROM org_patients WHERE org_id=? AND connection_id=? AND record_ref=?",
-                           (org_id, connection_id, record_ref))
+    rows = await sql.fetch("domain", f"SELECT {_COLUMNS} FROM org_patients WHERE org_id=? AND system_id=? AND record_ref=?",
+                           (org_id, system_id, record_ref))
     return Patient(**rows[0])
 
 
