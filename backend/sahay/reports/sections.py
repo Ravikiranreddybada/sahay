@@ -81,7 +81,7 @@ async def _appointment(facts: Facts, view: View) -> Part:
         raise failed or NoFact("none")
     ahead = sorted((a for a in found if str(a["time"]) >= date.today().isoformat()), key=lambda a: str(a["time"]))
     notes = [view["partial"]] if failed else []
-    return Part([item(a["doctor"], view.day(a["time"]), [a["specialty"].capitalize(), view[a["mode"]]])
+    return Part([item(a["doctor"], view.day(a["time"]), [x for x in (a["specialty"].capitalize(), view[a["mode"]]) if x])
                  for a in ahead[:1]], tuple(used), notes)
 
 
@@ -94,6 +94,7 @@ async def _medicines(facts: Facts, view: View) -> Part:
             details = [f"{view['contains']}: {', '.join(m['molecules']) or '?'} ({m['strength'] or '?'})", *details,
                        f"{view['since']}: {view.day(m['started_on'])}"]
         items.append(item(m["name"], m["instructions"], details))
+    items += [item(name, view["check_status"]) for name in data.get("check_status", [])]
     # A reader must not take a missing section for "no interactions".
     notes = [view["no_interactions_section"]] if items and "interactions" not in view.chosen else []
     return Part(items, ("get_medication_list",), notes)
@@ -119,7 +120,7 @@ def _trend(t: dict[str, Any], view: View) -> dict[str, Any]:
         details += [f"{view['reported_as']}: {p['reported_as']} ({p['conversion']})" for p in t["points"] if p.get("reported_as")]
         details.append(f"{view['source']}: {', '.join(t['labs'])}")
     flag = t["latest_flag"]
-    if flag == "in_range" and t.get("steady_rise"):
+    if flag in {"in_range", "no_range"} and t.get("steady_rise"):
         flag = "rising"
     return item(t["analyte"], f"{last['value']:g} {t['unit']}", details, flag, view[flag],
                 [{"date": view.day(p["date"]), "value": p["value"], "lab": p["lab"], "flag": p["flag"]} for p in t["points"]])
@@ -130,12 +131,16 @@ async def _labs(facts: Facts, view: View) -> Part:
         trends, used = (await facts.get("get_lab_trends"))["trends"], "get_lab_trends"
     else:
         trends, used = (await facts.get("get_visit_brief"))["labs_to_discuss"], "get_visit_brief"
-    shown = [t for t in trends if t["latest_flag"] != "in_range" or t.get("steady_rise")]
+    shown = [t for t in trends if t["latest_flag"] in {"high", "low"} or t.get("steady_rise")]
     return Part([_trend(t, view) for t in shown], (used,))
 
 
 async def _results(facts: Facts, view: View) -> Part:
-    return Part([_trend(t, view) for t in (await facts.get("get_lab_trends"))["trends"]], ("get_lab_trends",))
+    data = await facts.get("get_lab_trends")
+    # A result that cannot be compared over time is shown as the record has it.
+    other = [item(o["test"], o["value"], [view.day(o["date"])]) for o in data.get("other_results", [])]
+    more = data.get("other_results_total", 0) > len(other)
+    return Part([*(_trend(t, view) for t in data["trends"]), *other], ("get_lab_trends",), [view["more_results"]] if more else [])
 
 
 async def _vaccines(facts: Facts, view: View) -> Part:

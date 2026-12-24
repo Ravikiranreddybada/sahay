@@ -4,8 +4,8 @@ CREATE TABLE IF NOT EXISTS live_orgs (org_id TEXT PRIMARY KEY, name TEXT NOT NUL
 CREATE TABLE IF NOT EXISTS org_people (sub TEXT PRIMARY KEY, person_id TEXT NOT NULL UNIQUE, org_id TEXT NOT NULL, role TEXT NOT NULL, email TEXT NOT NULL, name TEXT NOT NULL, patient_id TEXT, joined_at DOUBLE PRECISION NOT NULL);
 CREATE INDEX IF NOT EXISTS org_people_org_idx ON org_people (org_id, role);
 CREATE UNIQUE INDEX IF NOT EXISTS org_people_patient_idx ON org_people (org_id, patient_id) WHERE patient_id IS NOT NULL;
-CREATE TABLE IF NOT EXISTS org_patients (patient_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, name TEXT NOT NULL, record_ref TEXT NOT NULL, connection_id TEXT NOT NULL, confirmed_by TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL);
-CREATE UNIQUE INDEX IF NOT EXISTS org_patients_record_idx ON org_patients (org_id, connection_id, record_ref);
+CREATE TABLE IF NOT EXISTS org_patients (patient_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, name TEXT NOT NULL, record_ref TEXT NOT NULL, system_id TEXT NOT NULL, confirmed_by TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS org_patients_record_idx ON org_patients (org_id, system_id, record_ref);
 CREATE TABLE IF NOT EXISTS org_invites (invite_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, email TEXT NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL, patient_id TEXT, created_by TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL, expires_at DOUBLE PRECISION NOT NULL);
 CREATE INDEX IF NOT EXISTS org_invites_org_idx ON org_invites (org_id);
 CREATE TABLE IF NOT EXISTS live_settings (org_id TEXT PRIMARY KEY, body TEXT NOT NULL, version INTEGER NOT NULL, updated_at DOUBLE PRECISION NOT NULL, updated_by TEXT NOT NULL);

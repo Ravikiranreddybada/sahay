@@ -75,7 +75,10 @@ def trend(analyte: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
     for r in sorted(rows, key=lambda r: r["collected_on"]):
         v, cite = to_canonical(analyte, float(r["value"]), r["unit"])
         lo, hi = r.get("ref_low"), r.get("ref_high")
-        flag = "high" if hi is not None and v > hi else "low" if lo is not None and v < lo else "in_range"
+        if lo is None and hi is None:
+            flag = "no_range"  # nothing to compare with, so nothing is said about it
+        else:
+            flag = "high" if hi is not None and v > hi else "low" if lo is not None and v < lo else "in_range"
         p: dict[str, Any] = {"date": r["collected_on"], "value": v, "unit": a.unit, "lab": r["lab"], "flag": flag}
         if cite:
             p["reported_as"] = f"{r['value']:g} {r['unit']}"

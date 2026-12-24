@@ -35,7 +35,7 @@ def sign_in(client, email):
 
 def new_client(client, name, owner):
     args = argparse.Namespace(name=name, kind="hospital", city="Pune", owner_email=owner, owner_name="First Owner")
-    org_id, token = asyncio.run(create_org.create(client.app.state.agent.deps.sql, args, 3600))
+    org_id, token = client.portal.call(create_org.create, client.app.state.agent.deps.sql, args, 3600)  # in the app's own loop
     headers = sign_in(client, owner)
     assert client.post("/v1/join", headers=headers, json={"token": token}).json() == {"role": "owner", "organisation": org_id}
     return org_id, headers

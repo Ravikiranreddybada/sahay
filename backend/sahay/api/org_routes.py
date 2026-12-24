@@ -151,10 +151,12 @@ async def work_queue(req: Request, p: Principal = Depends(org_console)) -> dict[
         return {"refills": [], "care_requests": []}
     marks = ",".join("?" for _ in accounts)
     refills = await deps.sql.fetch(
-        "domain", f"SELECT request_id, medicine, status, created_at FROM refill_requests WHERE user_id IN ({marks}) "
+        "domain", f"SELECT request_id, user_id, medicine, status, created_at FROM refill_requests WHERE user_id IN ({marks}) "
         "ORDER BY created_at DESC LIMIT 50", accounts)
     tickets = [t for account in accounts for t in await trace_call(deps.handoffs.for_user, account, 20)]
-    return {"refills": refills, "care_requests": [
+    names = {x.sub: x.name for x in await people.everyone(deps.sql, p.org)} if live.is_live(p.org) else {}
+    return {"refills": [{**{k: r[k] for k in ("request_id", "medicine", "status", "created_at")},
+                         **({"patient": names[r["user_id"]]} if r["user_id"] in names else {})} for r in refills], "care_requests": [
         {"ticket_id": t["ticket_id"], "priority": t["priority"], "reason": t["reason"], "status": t["status"], "created_at": t["created_at"]}
         for t in sorted(tickets, key=lambda t: t["created_at"], reverse=True)]}
 

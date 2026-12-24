@@ -52,7 +52,7 @@ async def list_shares(req: Request, p: Principal = Depends(auth.member)) -> dict
 
 
 @router.post("/v1/me/briefs")
-async def create_share(req: Request, body: ShareIn, p: Principal = Depends(auth.member)) -> dict[str, Any]:
+async def create_share(req: Request, body: ShareIn, p: Principal = Depends(auth.demo_member)) -> dict[str, Any]:
     if await _brief(req, p.sub, body.member) is None:
         raise HTTPException(403, "These records are not open to you.")
     token, share_id, now = secrets.token_urlsafe(32), secrets.token_urlsafe(9), time.time()

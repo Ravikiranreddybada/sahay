@@ -681,7 +681,7 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
             notes.append("The user asks for medical advice. Do not diagnose or suggest medicines/doses; offer a doctor consultation.")
         if state["intent"] == "health_records":
             notes.append("Medicine facts (molecules, duplicates, interactions) come only from the health-record tool result. Report each flag as "
-                         "'recorded in Sahay's medicine database' with its severity. Never call a combination safe and never tell the user to "
+                         "'recorded in' the result's source_name, with its severity. Never call a combination safe and never tell the user to "
                          "start, stop or change a medicine; send flags to the prescriber. Lab values: state values, units, dates and range only.")
         ctx = assemble(query=state["query"], budget=s.context_budget_tokens, tool_results=tools_used, evidence=evidence,
                        profile=state.get("profile"), memory=state.get("messages", []), summary=state.get("summary"), notes=notes,

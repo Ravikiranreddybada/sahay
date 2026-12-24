@@ -17,6 +17,7 @@ from sahay.store.pool import create_pool
 from sahay.store.sql import PostgresSql
 from sahay.store.tenant import org_scope
 from sahay.tenancy import create_org
+from tests.test_client_records import hospital as hospital  # noqa: F401 - fixture
 
 PG = os.environ.get("SAHAY_TEST_PG_URL")
 pytestmark = pytest.mark.skipif(not PG, reason="set SAHAY_TEST_PG_URL to run against Postgres")
@@ -188,3 +189,10 @@ def test_documents_and_chat_work_on_a_locked_database(app_client):
     from tests.test_client_documents import check_documents
 
     check_documents(app_client, "pg")
+
+
+def test_hospital_records_work_on_a_locked_database(app_client, hospital):  # noqa: F811
+    """The tools run in other threads and tasks; each one must still know its organisation."""
+    from tests.test_client_records import check_records
+
+    check_records(app_client, "Locked Hospital")
