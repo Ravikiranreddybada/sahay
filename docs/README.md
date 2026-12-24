@@ -25,6 +25,7 @@ daily active users**, with a stress design for 1 lakh *concurrent* users.
 | [08-build-plan](08-build-plan/) | Phased roadmap, step-by-step build guide, local runbook | Building it yourself |
 | [09-interview](09-interview/) | Resume bullets, talking points, demo script | Interviews |
 | [10-production-plan](10-production-plan/) | Build-only work plan for agents (Codex / Claude): phases A-D, tracker, deferred testing and sign-off list | Deciding what to build next |
+| [11-platform](11-platform/) | The multi-organisation platform: tenancy, agents, API, data sets, scaling, design system, feature status | Seeing how one engine serves hospitals, clinics, labs and insurers |
 
 ## One-paragraph architecture
 

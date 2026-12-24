@@ -27,3 +27,4 @@ Format: Context → Decision → Alternatives → Consequences. Status: Accepted
 | [0021](ADR-0021-threat-rule-pack.md) | Prompt-injection detection as a versioned rule pack with executable examples |
 | [0022](ADR-0022-otlp-export-privacy-allowlist.md) | OTLP export with GenAI semantic conventions and a privacy allow-list |
 | [0023](ADR-0023-build-first-plan.md) | Build-first plan: tests, evals, runtime checks and sign-offs deferred; they block no phase |
+| [0024](ADR-0024-multi-tenant-platform.md) | One engine for many organisations: tenant in the signed session, code catalogue, no new infrastructure |
