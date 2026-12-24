@@ -1,6 +1,9 @@
 .top { max-width: 1400px; margin: 0 auto; padding: 34px 28px 22px; }
 .top h1 { margin: 0; font-size: clamp(32px, 3.6vw, 46px); font-weight: 650; letter-spacing: -.03em; line-height: 1.08; }
 .top p { margin-top: 8px; color: var(--soft); font-size: 18px; }
+.walk { max-width: 1400px; margin: 0 auto; padding: 0 28px; }
+.walk:not(:empty) { padding-bottom: 22px; }
+.start { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin-top: 6px; border-radius: 8px; background: var(--act); color: #fff; font-weight: 650; text-decoration: none; }
 .studio { display: grid; grid-template-columns: 250px minmax(0, 1fr) 290px; gap: 28px; align-items: start; max-width: 1400px; margin: 0 auto; padding: 0 28px 72px; }
 .picker { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .picker legend, .trace h2 { margin: 0 0 12px; padding: 0; font-size: 18px; font-weight: 650; }
@@ -29,6 +32,8 @@
 @media (max-width: 1180px) { .studio { grid-template-columns: 220px minmax(0, 1fr); } .trace { grid-column: 2; } }
 @media (max-width: 800px) {
   .top { padding: 26px 16px 16px; }
+  .walk { padding: 0 16px; }
+  .start { grid-column: 1 / -1; }
   .studio { grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 0 16px 48px; }
   .picker { grid-template-columns: 1fr 1fr; }
   .picker legend { grid-column: 1 / -1; }

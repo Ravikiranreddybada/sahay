@@ -7,6 +7,7 @@ import { Check } from "@/components/Icons";
 import { sourceName } from "@/lib/answer";
 import { KIND_LABEL, ORGS, orgById, type Org } from "@/lib/orgs";
 import { useOrg } from "@/lib/useOrg";
+import { walkFor } from "@/lib/walk";
 import s from "./demo.module.css";
 
 const NODE_NAMES: Record<string, string> = {
@@ -33,6 +34,7 @@ export function DemoStudio({ orgId, question }: { orgId?: string; question?: str
             <span>{KIND_LABEL[o.kind]}</span><b>{o.name}</b>
           </label>
         ))}
+        <Link className={s.start} href={walkFor(id)[0].href}>Show me around</Link>
         <p>Change its colour, greeting and agents in the <Link href={`/console?org=${id}`}>admin console</Link>.</p>
       </fieldset>
       <div className={s.chat}><Assistant key={id} org={org} firstMessage={first} onTurn={setTurn} /></div>

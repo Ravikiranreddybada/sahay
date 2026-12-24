@@ -67,11 +67,17 @@ async def turn_context(sql: SqlBackend | None, account: str, org_id: str) -> dic
             "agents": on, "tools": sorted(tools_of(on))}
 
 
+async def report_template(sql: SqlBackend | None, account: str) -> dict[str, Any] | None:
+    """The saved report choices of this visitor, or None for the default."""
+    return (await _saved(sql, scope_of(account))).get("report")
+
+
 async def save(sql: SqlBackend, account: str, org_id: str, changes: dict[str, Any]) -> dict[str, Any]:
+    """Merge the changes into the saved choices. A value of None removes that choice."""
     scope = scope_of(account)
     if scope is None:
         raise ValueError("this session has no organisation to configure")
-    body = {**await _saved(sql, scope), **changes}
+    body = {k: v for k, v in {**await _saved(sql, scope), **changes}.items() if v is not None}
     await sql.execute(
         "domain",
         "INSERT INTO org_settings (scope, org_id, body, updated_at) VALUES (?,?,?,?) "
