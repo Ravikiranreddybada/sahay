@@ -5,9 +5,9 @@ from fastapi import APIRouter
 from .. import (
     _handlers,
     brief_share_routes,
-    connection_routes,
     med_reminder_routes,
     memory_routes,
+    org_connection_routes,
     org_routes,
     report_routes,
 )
@@ -27,7 +27,7 @@ ROUTERS: tuple[APIRouter, ...] = (
     memory_routes.router,
     org_routes.router,
     report_routes.router,
-    connection_routes.router,
+    org_connection_routes.router,
 )
 
 
