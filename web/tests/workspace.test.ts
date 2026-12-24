@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ORGS, type Org } from "@/lib/orgs";
 import { attention } from "@/lib/labs";
 import { liveDestination } from "@/lib/live";
-import { blankForm, consoleAs, joinLink, missingField, readJoinToken, viewsFor, WORKSPACE, type Option } from "@/lib/workspace";
+import { blankForm, consoleAs, joinLink, missingField, readJoinToken, reasonText, savedKey, viewsFor, WORKSPACE, type Option } from "@/lib/workspace";
 
 const fhir: Option = {
   id: "fhir", name: "Hospital", what: "", sign_in: "signed_token", state: "ready", note: "", key_optional: false, models: [], secret_name: "Private key (PEM)",
@@ -19,6 +19,21 @@ describe("who sees which page", () => {
     expect(viewsFor("patient")).toEqual([]);
     expect(viewsFor(undefined)).toEqual([]);
     expect(viewsFor("toString")).toEqual([]);
+  });
+});
+
+describe("a care request", () => {
+  it("shows its reason in words", () => {
+    expect(reasonText("emergency:cardiac")).toBe("Emergency: cardiac");
+    expect(reasonText("asked_for_a_person")).toBe("Asked for a person");
+  });
+});
+
+describe("a saved key", () => {
+  it("is never called missing when it has no visible ending", () => {
+    expect(savedKey({ last4: "", has_key: true })).toBe("The key is saved.");
+    expect(savedKey({ last4: "ab12", has_key: true })).toBe("Key ends in ab12.");
+    expect(savedKey({ last4: "", has_key: false })).toBe("No key.");
   });
 });
 

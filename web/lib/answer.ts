@@ -1,5 +1,5 @@
 // Turns an answer's source marks into readable names, and finds the times a person can book.
-const MARK = /\[((?:[a-z0-9_]+#[a-z0-9-]+)|(?:tool:[a-z_]+))\]/g;
+const MARK = /\[((?:[a-z0-9_-]+#[a-z0-9-]+)|(?:tool:[a-z_]+))\]/g;
 const TOOL_SOURCES: [RegExp, string][] = [
   [/claim|network/, "Claim records"], [/slot|appointment|consult/, "Appointment book"], [/lab/, "Lab records"],
   [/medic|refill|brief/, "Medicine records"], [/vaccin|surgery|reminder/, "Care plan"], [/order/, "Order records"],

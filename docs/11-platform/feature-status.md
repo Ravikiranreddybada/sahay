@@ -1,6 +1,6 @@
 # Feature status
 
-Status date: 2026-12-24. **Works** = in the code and covered by a test. **Planned** = not built.
+Status date: 2026-12-25. **Works** = in the code and covered by a test. **Planned** = not built.
 
 | Service | Works | Planned |
 |---|---|---|
@@ -17,7 +17,8 @@ Status date: 2026-12-24. **Works** = in the code and covered by a test. **Planne
 | Integrations | MCP (5 servers and an outside gateway), FHIR R4 import and export, OpenID Connect, OpenTelemetry | EHR, CRM, contact centre, payment systems |
 | WhatsApp | Adapter for the Cloud API, and a simulator in the demo | Live number |
 | Safety | Emergency rules, confirmation, grounding check, consent, erasure | Clinical review of content and rules |
-| Admin console | Brand, agents, knowledge search, queue, analytics | Staff accounts and roles, document upload |
+| Admin console | Brand, agents, reports, connections, knowledge search, queue, analytics | none |
+| Client workspace (built, not deployed) | Staff accounts and roles, own AI key, own documents, hospital records (FHIR R4, read only), medicine source, limits and usage. Tested with made-up services only | A first real client, ABDM |
 | Voice calls | none | Phone agent |
 
 ## What we do not claim

@@ -92,7 +92,9 @@ async def list_orgs() -> dict[str, Any]:
 
 @router.get("/org")
 async def get_org(req: Request, p: Principal = Depends(org_session)) -> dict[str, Any]:
-    return {**await settings.load(req.app.state.agent.deps.sql, p.sub, p.org), "role": p.role}
+    org = await settings.load(req.app.state.agent.deps.sql, p.sub, p.org)
+    # Inside the engine a patient is a "member"; the web opens the patient's page for the name in the invitation.
+    return {**org, "role": "patient" if org.get("live") and p.role == "member" else p.role}
 
 
 @router.post("/org/settings")

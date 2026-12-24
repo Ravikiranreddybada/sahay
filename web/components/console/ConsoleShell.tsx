@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Clover, { type Check } from "@/components/Icons";
 import type { Org } from "@/lib/orgs";
 import { said } from "@/lib/workspace";
@@ -44,13 +44,20 @@ type Props<V extends string> = {
 /** The frame that the demo console and the workspace of a live client share. */
 export function ConsoleShell<V extends string>({ state, groups, view, open, title, waiting, top, foot, banner, action, children }: Props<V>) {
   const { org, message, ready, error, reload } = state;
+  const menu = useRef<HTMLElement>(null);
+  useEffect(() => { // on a phone the menu is one row that scrolls: keep the open page in sight, and do not move the page itself
+    const row = menu.current, item = row?.querySelector("[aria-current]");
+    if (!row || !item) return;
+    const [r, i] = [row.getBoundingClientRect(), item.getBoundingClientRect()];
+    if (i.left < r.left || i.right > r.right) row.scrollBy({ left: i.left - r.left - (r.width - i.width) / 2 });
+  }, [view]);
   return (
     <div className={s.root} style={{ "--org": org.accent_hex } as React.CSSProperties}>
       <a href="#console-main" className={s.skip}>Skip to content</a>
       <aside className={s.side}>
         <Link href="/" className={s.logo} aria-label="Sahay home"><Clover size={24} /> Sahay <span>console</span></Link>
         {top}
-        <nav aria-label="Console">
+        <nav aria-label="Console" ref={menu}>
           {groups.map((g) => (
             <div key={g.title}><h2>{g.title}</h2>
               <ul>{g.items.map(({ id, label, icon: Icon }) => <li key={id}><button type="button" aria-current={view === id ? "page" : undefined} onClick={() => open(id)}><Icon size={18} /> {label}</button></li>)}</ul></div>
