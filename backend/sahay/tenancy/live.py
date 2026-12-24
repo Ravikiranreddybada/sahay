@@ -6,6 +6,7 @@ kind and city reach the model prompt, so only the platform operator sets them (`
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import time
@@ -64,6 +65,16 @@ async def settings(sql: SqlBackend, org_id: str) -> tuple[dict[str, Any], int]:
     """The saved choices of this client, and a number that grows with every change."""
     rows = await sql.fetch("domain", "SELECT body, version FROM live_settings WHERE org_id=?", (org_id,))
     return (json.loads(rows[0]["body"]), rows[0]["version"]) if rows else ({}, 0)
+
+
+async def setup_version(sql: SqlBackend, org_id: str) -> str:
+    """A short name for the current settings, connections and approved documents. Any change gives a new one."""
+    rows = await sql.fetch("domain", "SELECT connection_id AS part, version FROM org_connections WHERE org_id=? AND enabled=1 "
+                           "UNION ALL SELECT 'settings', version FROM live_settings WHERE org_id=? "
+                           "UNION ALL SELECT doc_id, version FROM org_documents WHERE org_id=? AND status='approved'",
+                           (org_id, org_id, org_id))
+    parts = sorted(f"{row['part']}.{row['version']}" for row in rows)
+    return hashlib.sha256("|".join(parts).encode()).hexdigest()[:12]
 
 
 async def save(sql: SqlBackend, org_id: str, actor: str, body: dict[str, Any]) -> None:

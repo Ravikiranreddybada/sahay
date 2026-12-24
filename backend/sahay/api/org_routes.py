@@ -7,6 +7,7 @@ a tenant's data; the public catalogue is the only list of them.
 from __future__ import annotations
 
 import asyncio
+from datetime import date
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -122,7 +123,14 @@ async def list_doctors(req: Request, p: Principal = Depends(org_session)) -> dic
 
 @router.get("/org/knowledge")
 async def list_knowledge(req: Request, p: Principal = Depends(org_console)) -> dict[str, Any]:
-    index = req.app.state.agent.deps.index_for(p.org)
+    deps = req.app.state.agent.deps
+    if live.is_live(p.org):
+        saved = [d for d in await deps.documents.everything(p.org) if d["status"] == "approved"]
+        today = date.today().isoformat()
+        return {"version": str(len(saved)), "chunks": len(saved), "documents": [
+            {"doc_id": d["doc_id"], "title": d["title"], "version": str(d["version"]), "review_by": d["review_by"], "stale": d["review_by"] < today,
+             "shared": False, "sections": [{"id": d["doc_id"], "heading": d["title"], "text": d["body"]}]} for d in saved]}
+    index = deps.index_for(p.org)
     return {"documents": knowledge.documents(index), "version": index.kb_version, "chunks": len(index.chunks)}
 
 
@@ -130,7 +138,7 @@ async def list_knowledge(req: Request, p: Principal = Depends(org_console)) -> d
 async def search_knowledge(req: Request, q: str = Query(min_length=2, max_length=200),
                            p: Principal = Depends(org_console)) -> dict[str, Any]:
     """What the retriever returns for a question, with the rank from each side of the hybrid search."""
-    hits = await asyncio.to_thread(req.app.state.agent.deps.index_for(p.org).search, q, top_k=5)
+    hits = await req.app.state.agent.deps.search(p.org, q, top_k=5)
     return {"hits": [{"id": h.chunk.id, "title": h.chunk.title, "heading": h.chunk.heading_path, "text": h.chunk.text,
                       "score": h.score, "keyword_rank": h.bm25_rank, "vector_rank": h.dense_rank} for h in hits]}
 

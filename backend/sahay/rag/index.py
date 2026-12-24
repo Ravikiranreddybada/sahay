@@ -76,6 +76,14 @@ class HybridIndex:
         self._build_lock = threading.Lock()
         self._snapshot_lock = threading.Lock()
 
+    @classmethod
+    def of(cls, chunks: list[Chunk], vectors: np.ndarray, embedder: Embedder, reranker=None) -> HybridIndex:
+        """An index over rows that already have vectors, for example the best candidates from a database."""
+        index = cls(embedder, reranker=reranker)
+        if chunks:
+            index.chunks, index.vectors, index.bm25 = chunks, vectors, BM25([normalize_terms(c.embed_text) for c in chunks])
+        return index
+
     @property
     def kb_version(self) -> str:
         with self._snapshot_lock:

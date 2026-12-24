@@ -12,15 +12,15 @@ from typing import Any
 
 import httpx
 
-from .base import LLMError, LLMResponse, ToolCall, ToolSpec
+from .base import LLMError, LLMResponse, ToolCall, ToolSpec, error_kind
 
 
 class GeminiLLM:
     name = "gemini"
     _endpoint = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
-    def __init__(self, timeout_s: float = 20.0, *, client: httpx.AsyncClient | None = None) -> None:
-        api_key = os.environ.get("GEMINI_API_KEY")
+    def __init__(self, timeout_s: float = 20.0, *, client: httpx.AsyncClient | None = None, api_key: str | None = None) -> None:
+        api_key = api_key or os.environ.get("GEMINI_API_KEY")
         if not api_key:
             raise RuntimeError("GEMINI_API_KEY is required when SAHAY_LLM_PROVIDER=gemini")
         self._api_key = api_key
@@ -105,7 +105,8 @@ class GeminiLLM:
         if response.is_error:
             # Do not let a provider-side validation or model-availability problem turn
             # into a 500. The router will record it and use the safe offline fallback.
-            raise LLMError(f"Gemini API {response.status_code}: {response.text[:400]}")
+            raise LLMError(f"Gemini API {response.status_code}: {response.text[:400]}",
+                           kind=error_kind(response.status_code, response.text))
         data = response.json()
         candidates = data.get("candidates", [])
         if not candidates:

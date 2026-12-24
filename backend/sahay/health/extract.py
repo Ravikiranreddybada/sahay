@@ -63,7 +63,7 @@ class ExtractionUnavailable(Exception):
 
 
 def can_read_photos(router: ModelRouter) -> bool:
-    return router.provider.name != "offline"
+    return router.mode != "offline"
 
 
 async def extract(router: ModelRouter, *, image: tuple[str, bytes] | None = None, text: str = "") -> Extraction:

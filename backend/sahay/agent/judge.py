@@ -33,7 +33,7 @@ class Verdict(BaseModel):
 
 async def judge(router: ModelRouter, context: str, answer: str) -> Verdict | None:
     """None when no model could judge: the offline engine, a spent budget or an unusable reply."""
-    if router.provider.name == "offline":
+    if router.mode == "offline":
         return None
     content: list[dict[str, Any]] = [{"role": "user", "content": f"CONTEXT:\n{context[:12_000]}\n\nANSWER:\n{answer}"}]
     try:

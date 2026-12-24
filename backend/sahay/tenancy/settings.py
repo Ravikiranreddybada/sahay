@@ -82,7 +82,8 @@ async def turn_context(sql: SqlBackend | None, account: str, org_id: str) -> dic
         return None
     profile = await load(sql, account, org_id)
     on = [a["id"] for a in profile["agents"] if a["enabled"]]
-    return {"id": org_id, "name": profile["name"], "kind": profile["kind"], "city": profile["city"],
+    setup = {"setup": await live.setup_version(sql, org_id)} if sql is not None and live.is_live(org_id) else {}
+    return {**setup, "id": org_id, "name": profile["name"], "kind": profile["kind"], "city": profile["city"],
             "agents": on, "tools": sorted(tools_of(on) & live.LIVE_TOOLS if live.is_live(org_id) else tools_of(on))}
 
 

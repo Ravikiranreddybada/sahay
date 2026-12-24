@@ -24,6 +24,7 @@ class Provider:
     state: State
     note: str = ""
     key_optional: bool = False
+    models: tuple[str, ...] = ()  # each one has a price in llm/models.yaml; the first is the default
 
 
 @dataclass(frozen=True)
@@ -42,8 +43,10 @@ GROUPS: tuple[Group, ...] = (
 )
 
 PROVIDERS: dict[str, Provider] = {p.id: p for p in (
-    Provider("gemini", "ai", "Google Gemini", "Gemini models with your own Google key.", "api_key", "ready"),
-    Provider("anthropic", "ai", "Anthropic Claude", "Claude models with your own Anthropic key.", "api_key", "ready"),
+    Provider("gemini", "ai", "Google Gemini", "Gemini models with your own Google key.", "api_key", "ready",
+             models=("gemini-3.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro")),
+    Provider("anthropic", "ai", "Anthropic Claude", "Claude models with your own Anthropic key.", "api_key", "ready",
+             models=("claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6")),
     Provider("fhir", "records", "Hospital record system (FHIR R4)", "Reads records from your FHIR server. It never writes.",
              "signed_token", "ready", "Your hospital must register Sahay first."),
     Provider("openfda", "medicines", "openFDA", "US medicine labels: ingredients and warnings.", "api_key", "ready",
@@ -58,4 +61,4 @@ PROVIDERS: dict[str, Provider] = {p.id: p for p in (
 def catalogue() -> list[dict[str, Any]]:
     return [{"id": g.kind, "title": g.title, "what": g.what, "demo": g.demo,
              "options": [{"id": p.id, "name": p.name, "what": p.what, "sign_in": p.sign_in, "state": p.state, "note": p.note,
-                          "key_optional": p.key_optional} for p in PROVIDERS.values() if p.kind == g.kind]} for g in GROUPS]
+                          "key_optional": p.key_optional, "models": list(p.models)} for p in PROVIDERS.values() if p.kind == g.kind]} for g in GROUPS]
