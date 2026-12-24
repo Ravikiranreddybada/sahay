@@ -19,6 +19,7 @@ Status date: 2026-12-25. **Works** = in the code and covered by a test. **Planne
 | Safety | Emergency rules, confirmation, grounding check, consent, erasure | Clinical review of content and rules |
 | Admin console | Brand, agents, reports, connections, knowledge search, queue, analytics | none |
 | Client workspace (built, not deployed) | Staff accounts and roles, own AI key, own documents, hospital records (FHIR R4, read only), medicine source, limits and usage. Tested with made-up services only | A first real client, ABDM |
+| Reports | One standard format for each organisation: letterhead, patient box, report number, tables, sign-off line, A4 print in English and Hindi ([format](report-format.md)) | Electronic signature, stored copies, e-mail |
 | Voice calls | none | Phone agent |
 
 ## What we do not claim

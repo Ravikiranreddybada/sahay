@@ -76,11 +76,21 @@
   .sheet { padding: 0; border: 0; font-size: 10pt; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .sheet thead { display: table-header-group; }
   /* Paper is tighter than the screen, so the sign-off does not fall alone on a new page. */
-  .sheet section { padding-top: 13pt; }
+  .sheet { line-height: 1.35; }
+  .head { padding-bottom: 8pt; }
+  .mark { width: 34pt; height: 34pt; font-size: 14pt; }
+  .name b { font-size: 16pt; }
+  .title h2 { font-size: 17pt; }
+  .identity div { padding: 4pt 8pt; }
+  .basis { padding-top: 5pt; }
+  .marks { margin-top: 8pt; padding: 5pt 8pt; }
+  .sheet h3 { margin-bottom: 4pt; font-size: 11.5pt; }
+  .note { margin-top: 5pt !important; padding: 5pt 8pt; }
+  .sheet section { padding-top: 11pt; }
   .sheet tbody th, .sheet td { padding: 4.5pt 6pt; }
   .sheet thead th { padding: 4.5pt 6pt; font-size: 9pt; }
   .sheet .under td { padding: 0 6pt 5pt; font-size: 9pt; }
-  .title { margin: 12pt 0 8pt; }
+  .title { margin: 10pt 0 7pt; }
   .close { break-inside: avoid; }
   .sign { margin-top: 12pt; }
   .rule { margin-top: 30pt; }
