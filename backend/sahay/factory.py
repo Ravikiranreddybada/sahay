@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 
 from .agent.graph import Deps, load_prompts
 from .agent.runner import Agent
+from .channels.email import EmailChannel
 from .channels.otp import build_otp_sender
 from .channels.outbox import Outbox, PostgresOutbox
 from .channels.ownership import WhatsAppOwnership
@@ -93,17 +94,14 @@ async def build_agent(settings: Settings | None = None, *, provider: LLM | None 
                              "handoffs": d / "handoffs.sqlite", "channels": d / "channels.sqlite",
                              "checkpoints": s.checkpoint_db})
         servers.set_store(domain)
+        from .rag.choose import dense_embedder
         from .rag.rerank import TEIReranker
-        from .rag.tei_client import TEIEmbedder
 
         reranker = TEIReranker(s.reranker_endpoint, timeout_s=s.reranker_timeout_s) if s.reranker_endpoint else None
-        index: Any = HybridIndex(
-            TEIEmbedder(s.tei_endpoint, model=s.tei_model, timeout_s=s.tei_timeout_s, hashing_fallback=False)
-            if s.tei_endpoint else None,
-            reranker=reranker,
-        )
+        neural = dense_embedder(s)
+        index: Any = HybridIndex(neural, reranker=reranker)
         index.load_dir(s.kb_dir)
-        if s.tei_endpoint and not index.vectors.any(axis=1).all():
+        if neural and not index.vectors.any(axis=1).all():
             log.warning("embedding server unavailable at startup; the index uses the hashing embedder")
             index = HybridIndex(reranker=reranker)
             index.load_dir(s.kb_dir)
@@ -187,6 +185,7 @@ class Channels:
     outbox: Any
     whatsapp: WhatsAppChannel
     reminders: ReminderService
+    email: EmailChannel
 
 
 def build_channels(agent: Agent, settings: Settings, data_dir: Path) -> Channels:
@@ -196,4 +195,5 @@ def build_channels(agent: Agent, settings: Settings, data_dir: Path) -> Channels
         outbox = Outbox(str(data_dir / "channels.sqlite"), max_attempts=settings.outbox_max_attempts)
         cast(Any, agent.deps.sql).paths["channels"] = data_dir / "channels.sqlite"
     wa = WhatsAppChannel(settings, agent, outbox, ownership=agent.whatsapp_ownership)
-    return Channels(outbox=outbox, whatsapp=wa, reminders=ReminderService(servers.store(), outbox, wa))
+    return Channels(outbox=outbox, whatsapp=wa, reminders=ReminderService(servers.store(), outbox, wa),
+                    email=EmailChannel(settings, outbox))

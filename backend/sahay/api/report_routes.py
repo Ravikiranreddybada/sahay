@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import re
 import uuid
 from datetime import datetime
@@ -34,7 +33,7 @@ INDIA = ZoneInfo("Asia/Kolkata")
 SAMPLE = "SAMPLE"
 
 
-def _number(org_name: str) -> str:
+def report_number(org_name: str) -> str:
     """For example CH-20261225-7F3A2C1B. It is stored with the access record, so a printed report can be traced."""
     initials = "".join(word[0] for word in re.findall(r"[A-Za-z]+", org_name))[:3].upper() or "R"
     return f"{initials}-{datetime.now(INDIA):%Y%m%d}-{uuid.uuid4().hex[:8].upper()}"
@@ -64,7 +63,7 @@ async def _patient(req: Request, p: Principal, patient: str, number: str) -> tup
     return account, rows[0]["name"] if rows else PATIENTS[patient], patient
 
 
-async def _identity(req: Request, p: Principal, account: str, record_id: str) -> dict[str, Any]:
+async def read_identity(req: Request, p: Principal, account: str, record_id: str) -> dict[str, Any]:
     """What tells two people with one name apart. It is read here and not by a tool, so no model sees it."""
     if live.is_live(p.org):
         try:
@@ -124,21 +123,30 @@ async def save_letterhead(body: Letterhead, req: Request, p: Principal = Depends
     return {"letterhead": body}
 
 
-@router.post("/build")
-async def build(body: BuildIn, req: Request, p: Principal = Depends(org_console)) -> dict[str, Any]:
-    await _limit(req, p.sub)
+async def current_template(req: Request, p: Principal, kind: str) -> Template:
+    saved = await settings.report_template(req.app.state.agent.deps.sql, p.sub, p.org)
+    return chosen(kind, saved, live.LIVE_TOOLS if live.is_live(p.org) else None)
+
+
+async def make_report(req: Request, p: Principal, *, account: str, name: str, identity: dict[str, Any], template: Template,
+                      org: dict[str, Any], number: str) -> dict[str, Any]:
+    """Read the records and lay out one report. The caller has checked the patient and written the access record."""
     deps = req.app.state.agent.deps
-    org = await settings.turn_context(deps.sql, p.sub, p.org)
-    assert org is not None
-    kind = org["kind"]
-    is_live = live.is_live(p.org)
-    number = _number(org["name"]) if is_live else SAMPLE  # a demo report is stored nowhere, so it has no number
-    account, name, record_id = await _patient(req, p, body.patient, number)
-    template = body.template or chosen(kind, await settings.report_template(deps.sql, p.sub, p.org), live.LIVE_TOOLS if is_live else None)
 
     async def call(tool: str, args: dict[str, Any]) -> Any:
         return await deps.hub.call(tool, args, user_id=account, thread_id="report", org=org)
 
-    identity, head = await asyncio.gather(_identity(req, p, account, record_id), settings.letterhead(deps.sql, p.sub, p.org))
-    report = await build_report(call, org=org, title=title_for(kind), template=template, patient=name, identity=identity, number=number)
-    return {**report, "letterhead": heads.read(head), "data": "live" if is_live else "demo"}
+    head = await settings.letterhead(deps.sql, p.sub, p.org)
+    report = await build_report(call, org=org, title=title_for(org["kind"]), template=template, patient=name, identity=identity, number=number)
+    return {**report, "letterhead": heads.read(head), "data": "live" if live.is_live(p.org) else "demo"}
+
+
+@router.post("/build")
+async def build(body: BuildIn, req: Request, p: Principal = Depends(org_console)) -> dict[str, Any]:
+    await _limit(req, p.sub)
+    org = await settings.turn_context(req.app.state.agent.deps.sql, p.sub, p.org)
+    assert org is not None
+    number = report_number(org["name"]) if live.is_live(p.org) else SAMPLE  # a demo report is stored nowhere, so it has no number
+    account, name, record_id = await _patient(req, p, body.patient, number)
+    return await make_report(req, p, account=account, name=name, identity=await read_identity(req, p, account, record_id),
+                             template=body.template or await current_template(req, p, org["kind"]), org=org, number=number)

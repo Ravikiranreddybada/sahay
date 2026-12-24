@@ -20,6 +20,14 @@ export const consoleAs = (org: Org): As => (org.live ? WORKSPACE : inOrg("ops", 
 // The token follows the "#", so it is never sent to a server and never stands in an access log.
 export const joinLink = (origin: string, token: string): string => `${origin}/join#${token}`;
 export const readJoinToken = (hash: string): string | null => /^#([\w-]{20,100})$/.exec(hash)?.[1] ?? null;
+export const reportLink = (origin: string, token: string): string => `${origin}/report#${token}`;
+
+/** What happened to an e-mail. "queued" means that the worker sends it; it does not mean that it arrived. */
+export type MailState = "queued" | "simulated" | "failed" | "off";
+export const mailText = (state: MailState): string => ({
+  queued: "Sahay sends it now. You can also copy the link.", failed: "The e-mail could not be queued. Send the link yourself.",
+  simulated: "E-mail is not set up on this server, so nothing was sent. Send the link yourself.", off: "Sahay did not send an e-mail. Send the link yourself.",
+})[state];
 
 export type FormField = { id: string; label: string; hint: string; choices: { id: string; name: string }[] };
 export type Option = {

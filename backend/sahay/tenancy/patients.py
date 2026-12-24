@@ -56,6 +56,7 @@ async def unlink(sql: SqlBackend, org_id: str, actor: str, patient_id: str) -> b
     await sql.transaction("domain", [
         ("DELETE FROM org_people WHERE org_id=? AND patient_id=?", (org_id, patient_id)),
         ("DELETE FROM org_invites WHERE org_id=? AND patient_id=?", (org_id, patient_id)),
+        ("DELETE FROM report_links WHERE org_id=? AND patient_id=?", (org_id, patient_id)),
         ("DELETE FROM org_patients WHERE org_id=? AND patient_id=?", (org_id, patient_id)),
         (access_audit.INSERT, access_audit.event(actor=actor, subject=patient_id, action="patient.unlink", scope="patients",
                                                  outcome="allowed")),

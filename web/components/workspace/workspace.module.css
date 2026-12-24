@@ -43,3 +43,7 @@
 .file { position: relative; display: inline-flex; align-items: center; min-height: 44px; color: var(--act); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 .file:has(:focus-visible) { outline: 2.5px solid var(--act); outline-offset: 2px; }
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; }
+.check input { width: 20px; height: 20px; accent-color: var(--act); }
+.opened { --paper: #fbfcfa; --ink: #13211d; --soft: #4a5953; --line: #dfe6e1; --act: #0f5c55; --act-deep: #0a4640; --act-soft: #e4efec; display: grid; gap: 18px; max-width: 900px; min-height: 100dvh; margin: 0 auto; padding: 24px 20px 48px; background: var(--paper); color: var(--ink); font-size: 17px; }
+@media print { .opened { display: block; max-width: none; padding: 0; background: #fff; } .opened [data-noprint] { display: none; } }

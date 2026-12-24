@@ -2,9 +2,9 @@
 import { useState } from "react";
 import { delJSON, postJSON, WORKSPACE } from "@/lib/api";
 import type { Org } from "@/lib/orgs";
-import { canManage } from "@/lib/workspace";
+import { canManage, type MailState } from "@/lib/workspace";
 import { useLoad } from "@/components/console/useLoad";
-import { Field, type Invitation, InviteLink, Remove, Say } from "./Parts";
+import { Field, type Invitation, InviteLink, Remove, Say, SendChoice } from "./Parts";
 import { useAction } from "./useAction";
 import c from "@/components/console/console.module.css";
 import s from "./workspace.module.css";
@@ -15,7 +15,7 @@ const ACCESS: Record<Patient["access"], string> = { joined: "Has a sign-in", inv
 
 /** A person compares the record and confirms it. Nothing is matched by name, and nothing is matched by itself. */
 export function PatientsPage({ org }: { org: Org }) {
-  const { data, error, reload } = useLoad<{ patients: Patient[] }>("v1/org/patients", WORKSPACE);
+  const { data, error, reload } = useLoad<{ patients: Patient[]; email_ready: boolean }>("v1/org/patients", WORKSPACE);
   const [number, setNumber] = useState("");
   const [found, setFound] = useState<Match[] | null>(null);
   const [inviting, setInviting] = useState<string | null>(null);
@@ -29,10 +29,10 @@ export function PatientsPage({ org }: { org: Org }) {
     setNumber("");
     reload();
   }
-  async function invite(patient: Patient, email: string) {
+  async function invite(patient: Patient, email: string, send: boolean) {
     const ok = await action.run(async () => {
-      const { token } = await postJSON<{ token: string }>(`v1/org/patients/${patient.patient_id}/invitation`, { email }, WORKSPACE);
-      setMade({ token, email });
+      const made = await postJSON<{ token: string; email: MailState }>(`v1/org/patients/${patient.patient_id}/invitation`, { email, send }, WORKSPACE);
+      setMade({ token: made.token, email, sent: made.email });
     }, `The invitation for ${patient.name} is ready.`);
     if (ok) { setInviting(null); reload(); }
   }
@@ -64,7 +64,7 @@ export function PatientsPage({ org }: { org: Org }) {
         <ul className={s.list} aria-label="Patients">{data.patients.map((p) => (
           <li key={p.patient_id}>
             <div><b>{p.name}</b><p>Record {p.record_ref} · {ACCESS[p.access]}</p>
-              {inviting === p.patient_id && <InviteForm name={p.name} busy={action.busy} onInvite={(email) => void invite(p, email)} onCancel={() => setInviting(null)} />}</div>
+              {inviting === p.patient_id && <InviteForm name={p.name} busy={action.busy} ready={data.email_ready} onInvite={(email, send) => void invite(p, email, send)} onCancel={() => setInviting(null)} />}</div>
             <div className={s.row}>
               {p.access !== "joined" && inviting !== p.patient_id && <button type="button" className={c.quiet} aria-label={`Invite ${p.name}`} onClick={() => setInviting(p.patient_id)}>{p.access === "invited" ? "New invitation" : "Invite"}</button>}
               {canManage(org) && <Remove label="Remove" what={p.name} busy={action.busy} onRemove={() => void action.run(() => delJSON(`v1/org/patients/${p.patient_id}`, WORKSPACE), `${p.name} is removed. The hospital's own record did not change.`).then((ok) => { if (ok) reload(); })} />}
@@ -75,12 +75,14 @@ export function PatientsPage({ org }: { org: Org }) {
   );
 }
 
-function InviteForm({ name, busy, onInvite, onCancel }: { name: string; busy: boolean; onInvite: (email: string) => void; onCancel: () => void }) {
+function InviteForm({ name, busy, ready, onInvite, onCancel }: { name: string; busy: boolean; ready: boolean; onInvite: (email: string, send: boolean) => void; onCancel: () => void }) {
   const [email, setEmail] = useState("");
+  const [send, setSend] = useState(true);
   return (
-    <form className={s.inline} onSubmit={(e) => { e.preventDefault(); onInvite(email.trim()); }}>
+    <form className={s.inline} onSubmit={(e) => { e.preventDefault(); onInvite(email.trim(), ready && send); }}>
       <Field label={`E-mail of ${name}`} type="email" hint="Check the address with the patient. It gives access to the records." value={email} required maxLength={200} autoFocus onChange={(e) => setEmail(e.target.value)} />
-      <div className={s.row}><button type="submit" className={c.primary} disabled={busy}>Make the link</button><button type="button" className={c.quiet} onClick={onCancel}>Cancel</button></div>
+      <SendChoice ready={ready} on={send} onChange={setSend} />
+      <div className={s.row}><button type="submit" className={c.primary} disabled={busy}>{ready && send ? "Send the invitation" : "Make the link"}</button><button type="button" className={c.quiet} onClick={onCancel}>Cancel</button></div>
     </form>
   );
 }

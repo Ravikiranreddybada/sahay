@@ -70,8 +70,8 @@ describe("which session a console uses", () => {
 
 describe("the live web address", () => {
   it("sends every demo page to the workspace, and keeps the pages that sign-in needs", () => {
-    for (const path of ["/", "/app", "/console", "/demo", "/login", "/signup", "/workspaces", "/brief/abc"]) expect(liveDestination(path), path).toBe("/workspace");
-    for (const path of ["/workspace", "/join", "/auth/callback", "/icon-192.png", "/offline.html", "/sw.js", "/_next/x"]) expect(liveDestination(path), path).toBeNull();
+    for (const path of ["/", "/app", "/console", "/demo", "/login", "/signup", "/workspaces", "/reports", "/brief/abc"]) expect(liveDestination(path), path).toBe("/workspace");
+    for (const path of ["/workspace", "/join", "/report", "/auth/callback", "/icon-192.png", "/offline.html", "/sw.js", "/_next/x"]) expect(liveDestination(path), path).toBeNull();
   });
 });
 

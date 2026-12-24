@@ -12,6 +12,7 @@ from .. import auth
 from ..auth import Principal
 from ..tenancy import live, people
 from ._handlers import _limit
+from .mail import send_invitation
 from .org_routes import org_console
 
 router = APIRouter(prefix="/v1")
@@ -21,6 +22,7 @@ class InviteIn(BaseModel):
     email: str = Field(min_length=3, max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
     name: str = Field(min_length=2, max_length=80)
     role: Literal["owner", "admin", "staff"]
+    send: bool = False  # also send the link by e-mail
 
     @field_validator("email")
     @classmethod
@@ -55,16 +57,17 @@ async def list_people(req: Request, p: Principal = Depends(live_admin)) -> dict[
     found = await people.everyone(sql, p.org)
     return {"people": [{"person_id": x.person_id, "name": x.name, "email": x.email, "role": x.role, "joined_at": x.joined_at,
                         "you": x.sub == p.sub} for x in found],
-            "invitations": await people.invitations(sql, p.org)}
+            "invitations": await people.invitations(sql, p.org), "email_ready": req.app.state.channels.email.ready}
 
 
 @router.post("/org/people/invitations", status_code=201)
 async def invite(body: InviteIn, req: Request, p: Principal = Depends(live_admin)) -> dict[str, Any]:
-    """Returns the link token once. Sahay does not send the e-mail: the client sends the link itself."""
+    """Returns the link token once. Sahay sends it by e-mail only when `send` is set."""
     await _limit(req, p.sub)
     _may_manage(p, body.role)
-    return await people.invite(req.app.state.agent.deps.sql, org_id=p.org, actor=p.sub, email=body.email, name=body.name,
+    made = await people.invite(req.app.state.agent.deps.sql, org_id=p.org, actor=p.sub, email=body.email, name=body.name,
                                role=body.role, patient_id=None, ttl_s=req.app.state.settings.invite_ttl_s)
+    return {**made, "email": await send_invitation(req, p, made, body.email) if body.send else "off"}
 
 
 @router.delete("/org/people/invitations/{invite_id}")

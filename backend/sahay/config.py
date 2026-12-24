@@ -69,6 +69,7 @@ class Settings(BaseSettings):
     retrieval_candidates: int = 20
     tei_endpoint: str | None = None
     tei_model: str = "bge-m3"
+    gemini_embedding_model: str | None = None  # for example gemini-embedding-2; sends the documents and each question to Google
     reranker_endpoint: str | None = None
     tei_timeout_s: float = 3.0  # one query embedding; past it, keyword search answers alone
     reranker_timeout_s: float = 3.0  # past it, the fused order is kept
@@ -185,6 +186,10 @@ class Settings(BaseSettings):
     whatsapp_access_token: str | None = None  # Graph API token; unset = outbox only (no network)
     whatsapp_phone_number_id: str | None = None
     outbox_encryption_key: str | None = None
+    # E-mail through Resend. Without a key, a sender address and the outbox key above, an e-mail is only simulated.
+    email_api_key: str | None = None
+    email_from: str | None = None  # for example "Sahay <no-reply@example.org>"; the domain must be verified at the provider
+    report_link_ttl_s: int = Field(7 * 86_400, ge=3600)
     reminder_interval_s: int = 3600  # background vaccine-reminder sweep; 0 disables
     outbox_lease_s: float = Field(30.0, gt=0)
     outbox_max_attempts: int = Field(8, ge=1)  # after this many tries a message is `dead`
