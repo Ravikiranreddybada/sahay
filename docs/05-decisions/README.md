@@ -28,3 +28,4 @@ Format: Context → Decision → Alternatives → Consequences. Status: Accepted
 | [0022](ADR-0022-otlp-export-privacy-allowlist.md) | OTLP export with GenAI semantic conventions and a privacy allow-list |
 | [0023](ADR-0023-build-first-plan.md) | Build-first plan: tests, evals, runtime checks and sign-offs deferred; they block no phase |
 | [0024](ADR-0024-multi-tenant-platform.md) | One engine for many organisations: tenant in the signed session, code catalogue, no new infrastructure |
+| [0025](ADR-0025-client-connections-and-reports.md) | Proposed: clients bring their own API keys and report templates; the demo accepts no secrets |
