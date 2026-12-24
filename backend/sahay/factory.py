@@ -39,6 +39,7 @@ from .store.demo_accounts import DemoAccounts
 from .store.handoff import AsyncPostgresHandoffQueue, HandoffQueue
 from .store.sql import PostgresSql, SqliteSql
 from .store.usage import CallQuota
+from .tenancy.knowledge import build_indexes
 
 log = logging.getLogger(__name__)
 
@@ -137,6 +138,7 @@ async def build_agent(settings: Settings | None = None, *, provider: LLM | None 
             handoffs=handoffs,
             prompts=load_prompts(),
             sql=sql,
+            org_indexes=build_indexes(s.kb_dir, index.embedder, reranker),
         )
         if s.llm_daily_call_limit or s.llm_daily_call_limit_per_user:
             deps.router.quota = CallQuota(sql, total=s.llm_daily_call_limit, per_user=s.llm_daily_call_limit_per_user)

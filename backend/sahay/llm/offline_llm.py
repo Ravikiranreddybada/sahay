@@ -34,7 +34,7 @@ INTENT_LEXICON: dict[str, list[str]] = {
     # NOT evidence for it (INC-005) — only platform-policy vocabulary is.
     "policy_faq": ["policy", "gold", "membership", "care plus", "abha", "health id", "benefit", "charges"],
     "medical_advice": ["should i take", "dose", "dosage", "diagnose", "is it normal", "what medicine", "which medicine", "symptom", "can i take", "side effect", "mg"],
-    "human_agent": ["human", "real person", "agent", "talk to someone", "customer care", "executive", "complaint", "escalate", "speak to"],
+    "human_agent": ["human", "real person", "to a person", "agent", "talk to someone", "customer care", "executive", "complaint", "escalate", "speak to"],
     "chitchat": ["hello", "hi ", "thanks", "thank you", "good morning", "who are you"],
 }
 
@@ -372,13 +372,16 @@ class OfflineLLM:
             )
             return LLMResponse(text=json.dumps({"answer": text, "citations": [], "abstained": True}))
         if intent == "medical_advice":
-            parts.insert(0, "I can't advise on medicines or doses for you personally — a doctor needs to assess that, and I can book a consultation for you.")
+            parts.insert(0, "I can't advise on medicines or doses for you personally — a doctor needs to assess that"
+                         + (", and I can book a consultation for you." if hints.get("can_book", True) else "."))
         return LLMResponse(text=json.dumps({"answer": " ".join(parts), "citations": sorted(set(used)), "abstained": False}))
 
     def _task_chat(self, messages, tools, hints) -> LLMResponse:
         return LLMResponse(text="Hi! I'm Sahay. I can track orders, lab reports and claims, book consults and guide you through vaccination and surgery journeys.")
 
     def _task_smalltalk(self, messages, tools, hints) -> LLMResponse:
+        if hints.get("introduction"):
+            return LLMResponse(text=json.dumps({"answer": hints["introduction"], "abstained": False}))
         greeting = self._task_chat(messages, tools, hints)
         return LLMResponse(text=json.dumps({"answer": greeting.text, "abstained": False}))
 
@@ -425,6 +428,16 @@ def render_tool_result(tr: dict[str, Any]) -> str:
         return "Available slots: " + "; ".join(f"{x['slot_id']} {x['doctor']} {x['time']} ₹{x['fee']}" for x in s) + ". To book, reply with “Book slot” followed by the slot ID." if s else "No slots available right now."
     if name == "book_consultation":
         return f"Booked: {r['doctor']} at {r['time']}, booking {r['booking_id']}."
+    if name == "list_appointments":
+        a = r.get("appointments", [])
+        return ("Your appointments: " + "; ".join(f"{x['booking_id']} with {x['doctor']} on {x['time']}" for x in a)
+                + ". To change one, reply with “Cancel” or “Reschedule” and its number.") if a else "You have no appointments booked here."
+    if name == "cancel_appointment":
+        return f"Cancelled: appointment {r['booking_id']} with {r['doctor']} on {r['time']}."
+    if name == "reschedule_appointment":
+        return f"Moved: appointment {r['booking_id']} is now with {r['doctor']} on {r['time']}."
+    if name == "request_refill":
+        return f"Refill request {r['request_id']} for {r['medicine']} is recorded. A pharmacist must review it before anything is supplied."
     if name == "get_claim_status":
         return f"Claim {r['claim_id']} is {r['status'].replace('_', ' ')}; approved ₹{money(r.get('approved_amount', 0))} of ₹{money(r.get('claimed_amount', 0))}" + (f". Pending: {r['pending_documents']}" if r.get("pending_documents") else "") + "."
     if name == "list_claims":

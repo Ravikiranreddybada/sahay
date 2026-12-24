@@ -13,7 +13,7 @@ import logging
 import re
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, cast
 
@@ -49,6 +49,8 @@ from ..safety.triage import EMERGENCY_MESSAGES, UNSUPPORTED_LANGUAGE_MESSAGE, tr
 from ..safety.urgency import model_raises_urgency
 from ..store.handoff import HandoffQueue
 from ..store.sql import SqlBackend
+from ..tenancy import routing as org_routing
+from ..tenancy.catalog import DEFAULT_ORG
 from . import memory_notes
 from .judge import judge
 from .schemas import AnswerOut, IntentResult, SmallTalkOut
@@ -130,6 +132,11 @@ class Deps:
     handoffs: HandoffQueue
     prompts: dict[str, str]
     sql: SqlBackend | None = None  # cross-store services: privacy, consent, channel ownership
+    org_indexes: dict[str, HybridIndex] = field(default_factory=dict)
+
+    def index_for(self, org_id: str) -> HybridIndex:
+        """An organisation without its own index is an error, never the default organisation's documents."""
+        return self.index if org_id == DEFAULT_ORG else self.org_indexes[org_id]
 
     @property
     def kb_version(self) -> str:
@@ -151,6 +158,12 @@ def direct_request(query: str, entities: dict[str, str]) -> tuple[str, str, dict
     if cancel := CANCEL_ORDER.search(query):
         return "refund_cancel", "cancel_order", {"order_id": f"ORD-{cancel[1]}", "reason": "customer_request"}
     return None
+
+
+def direct_for(state: AgentState, entities: dict[str, str]) -> tuple[str, str, dict[str, Any]] | None:
+    query = state["query"]
+    return (direct_request(query, entities) or org_routing.appointment_request(query)
+            or org_routing.org_request(query, entities, state.get("org")))
 
 
 def selected_consultation_slot(query: str, slot_id: object) -> bool:
@@ -261,7 +274,7 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
                 return {}
             # Personalisation (city for doctor search, children's names, plan) comes from the
             # member profile, fetched through the same scoped MCP gateway.
-            tr = await hub.call("get_member_profile", {}, user_id=state["user_id"], thread_id=state["thread_id"])
+            tr = await hub.call("get_member_profile", {}, user_id=state["user_id"], thread_id=state["thread_id"], org=state.get("org"))
             return {"profile": tr.result} if tr.result else {}
 
         saved, member = await asyncio.gather(notes(), profile())
@@ -362,7 +375,7 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         said = extract_entities(query)
         low = query.lower()
         if not state.get("read_only"):
-            if direct := direct_request(query, said):
+            if direct := direct_for(state, said):
                 return {"intent": direct[0], "confidence": 1.0, "entities": said, "search_query": query, "route": "plan_tools"}
             intent, reply = "", ""
             if re.search(r"\bblood (group|type)\b", low):
@@ -388,7 +401,8 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
                 intent = "policy_faq"
             elif CAPABILITIES.fullmatch(query.strip()):
                 return {"intent": "chitchat", "confidence": 1.0, "search_query": query, "route": "finalize",
-                        "draft": {"answer": CAPABILITIES_TEXT, "citations": [], "abstained": False}}
+                        "draft": {"answer": org_routing.introduction(org) if (org := state.get("org")) else CAPABILITIES_TEXT,
+                                  "citations": [], "abstained": False}}
             elif GREETING.fullmatch(query.strip()):
                 return {"intent": "chitchat", "confidence": 1.0, "search_query": query, "route": "smalltalk"}
             if reply:
@@ -433,10 +447,30 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         return {"intent": intent, "confidence": conf, "entities": entities, "search_query": sq, "route": route}
 
     async def _exec(state: AgentState, name: str, args: dict[str, Any]) -> dict[str, Any]:
-        tr = await hub.call(name, args, user_id=state["user_id"], thread_id=state["thread_id"])
+        tr = await hub.call(name, args, user_id=state["user_id"], thread_id=state["thread_id"], org=state.get("org"))
         return tr.to_dict()
 
-    def system_for(intent: str, task: str) -> str:
+    async def _appointment_summary(state: AgentState, name: str, args: dict[str, Any]) -> str | None:
+        """What will change, read from the records; None when there is nothing to change."""
+        mine = (await _exec(state, "list_appointments", {})).get("result") or {}
+        wanted = str(args.get("booking_id", "")).upper()
+        found = next((a for a in mine.get("appointments", []) if a["booking_id"] == wanted), None)
+        if found is None:
+            return None
+        now = f"{found['booking_id']} with {found['doctor']} on {found['time']} IST"
+        if name == "cancel_appointment":
+            return f"Cancel appointment {now}?"
+        slot = (await _exec(state, "get_consultation_preview", {"slot_id": args.get("slot_id", "")})).get("result")
+        return f"Move appointment {now} to {slot['doctor']} on {slot['time']} IST, fee ₹{slot['fee']}?" if slot else None
+
+    def not_offered(state: AgentState, tools: list[str]) -> dict[str, Any]:
+        return {"draft": {"answer": org_routing.not_offered(state["org"] or {}, tools), "citations": [], "abstained": True,
+                          "follow_up": "Connect me to a person"},
+                "verify": {"ok": True, "problems": [], "deterministic": True}, "route": "finalize"}
+
+    def system_for(intent: str, task: str, org: dict[str, Any] | None = None) -> str:
+        if org:
+            return system_for(intent, task) + "\n\n" + org_routing.persona(org)
         name = specialist_for(intent) if s.specialists else None
         if name is None:
             return P["system"] + "\n\n" + P[task]
@@ -450,15 +484,23 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         steps = state.get("tool_steps", 0)
         results = list(state.get("tool_results", []))
         intent = state["intent"]
-        allowed = hub.tools_for(intent, read_only=state.get("read_only", False))
+        org = state.get("org")
+        allowed = hub.tools_for(intent, read_only=state.get("read_only", False), org=org)
         allowed_names = {t.name for t in allowed}
+        if org and not state.get("read_only") and not allowed:
+            return not_offered(state, INTENT_TOOLS.get(intent, []))
         if steps >= s.max_tool_steps or not allowed:
             return {"route": "retrieve"}
 
         query = state["query"]
-        direct = direct_request(query, extract_entities(query)) if steps == 0 and not state.get("read_only") else None
+        direct = direct_for(state, extract_entities(query)) if steps == 0 and not state.get("read_only") else None
+        if org and direct and direct[1] not in allowed_names:
+            return not_offered(state, [direct[1]])
         if steps == 0 and direct is None:
-            fp = [(n, a) for n, a in fast_path(intent, state.get("entities", {}), state["query"]) if n in allowed_names]
+            planned = fast_path(intent, state.get("entities", {}), state["query"])
+            fp = [(n, a) for n, a in planned if n in allowed_names]
+            if org and planned and not fp and not state.get("read_only"):
+                return not_offered(state, [n for n, _ in planned])
             if fp:
                 with span("plan.fast_path", kind="node", calls=[n for n, _ in fp]):
                     pass
@@ -477,7 +519,7 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
             )
             try:
                 resp = await router.generate(
-                    tier="smart", system=system_for(intent, "plan"), messages=[{"role": "user", "content": content}],
+                    tier="smart", system=system_for(intent, "plan", org), messages=[{"role": "user", "content": content}],
                     task="plan_tools", tools=allowed, max_tokens=400,
                     hints={"intent": intent, "entities": state.get("entities", {}), "called_tools": [r["tool"] for r in results],
                            "query": query, "profile": state.get("profile") or {}},
@@ -511,6 +553,11 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
                     f"Book {slot['mode'].replace('_', ' ')} consultation with {slot['doctor']} "
                     f"on {slot['time']} IST for {slot['patient']} (account holder), fee ₹{slot['fee']}?"
                 )
+            if name in {"cancel_appointment", "reschedule_appointment"}:
+                if not (summary := await _appointment_summary(state, name, args)):
+                    return {"draft": {"answer": "I couldn't find that appointment, or the new slot is not open. Ask me to show your appointments, "
+                                                "then try again.", "citations": [], "abstained": True}, "route": "finalize"}
+                pending["summary"] = summary
             return {"pending_action": pending, "route": "confirm"}
         results.append(await _exec(state, name, args))
         return {"tool_results": results, "tool_steps": steps + 1, "route": "retrieve" if direct else "plan_tools"}
@@ -543,7 +590,9 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         intent = state["intent"]
         results = state.get("tool_results", [])
         search_query = state["search_query"]
-        direct = direct_request(state["query"], extract_entities(state["query"]))
+        direct = direct_for(state, extract_entities(state["query"]))
+        org_id = (state.get("org") or {}).get("id", DEFAULT_ORG)
+        index = deps.index_for(org_id)
         last_tool = results[-1]["tool"] if results else None
         direct_render = len(results) == 1 and (
             last_tool in {"check_medication_safety", "get_medication_list", "get_lab_trends", "get_visit_brief"}
@@ -577,18 +626,19 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
 
             search_query = await QueryNormalizer(s.query_normalizer_endpoint).normalize(search_query)
         if not state.get("tool_results") and not state.get("read_only") and not state.get("saved_notes"):
-            hit = await deps.cache.get(search_query, intent, s.prompt_version, deps.kb_version)
+            hit = await deps.cache.get(search_query, intent, s.prompt_version, index.kb_version, tenant=org_id)
             if hit:
                 return {"draft": hit["draft"], "evidence": hit["evidence"], "cache_hit": True,
                         "verify": {"ok": True, "problems": [], "cached": True}, "route": "finalize"}
-        hits = await asyncio.to_thread(deps.index.search, search_query, top_k=s.retrieval_top_k,
+        hits = await asyncio.to_thread(index.search, search_query, top_k=s.retrieval_top_k,
                                        candidates=s.retrieval_candidates, intent=intent)
         evidence = [{**h.chunk.to_evidence(), "score": h.score} for h in hits if h.score >= s.min_retrieval_score]
         pinned_ids = PINNED_CHUNKS.get(intent, [])
         if pinned_ids:
-            by_id = {c.id: c for c in deps.index.chunks}
+            by_id = {c.id: c for c in index.chunks}
             pinned = [{**by_id[i].to_evidence(), "score": 1.0, "pinned": True} for i in pinned_ids if i in by_id]
-            evidence = pinned + [e for e in evidence if e["id"] not in pinned_ids]
+            # an organisation's index also holds general health topics: a dose question gets the rule and nothing else
+            evidence = pinned if org_id != DEFAULT_ORG else pinned + [e for e in evidence if e["id"] not in pinned_ids]
         return {"evidence": evidence, "route": "answer"}
 
     # ------------------------------------------------------------------ answer
@@ -618,12 +668,13 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         if attempts and state.get("verify", {}).get("problems"):
             feedback = "\n\nYOUR PREVIOUS DRAFT WAS REJECTED BY THE VERIFIER: " + "; ".join(state["verify"]["problems"]) + ". Fix these issues."
         msgs = [{"role": "user", "content": f"CONTEXT:\n{ctx.text}\n\nUSER MESSAGE:\n{state['query']}{feedback}"}]
-        included = set(ctx.included)
+        included, org = set(ctx.included), state.get("org")
         tier = "fast" if tools_used and state["intent"] in FAST_ANSWER_INTENTS else "smart"
         try:
             out = await structured(
-                router, AnswerOut, tier=cast(Literal["fast", "smart"], tier), system=system_for(state["intent"], "answer"), messages=msgs, task="answer", max_tokens=600,
-                hints={"query": state["query"], "intent": state["intent"], "read_only": state.get("read_only", False), "evidence": [e for e in evidence if e["id"] in included], "tool_results": tools_used},
+                router, AnswerOut, tier=cast(Literal["fast", "smart"], tier), system=system_for(state["intent"], "answer", org), messages=msgs, task="answer", max_tokens=600,
+                hints={"query": state["query"], "intent": state["intent"], "read_only": state.get("read_only", False), "evidence": [e for e in evidence if e["id"] in included], "tool_results": tools_used,
+                       "can_book": org is None or "appointments" in org["agents"]},
             )
             draft = out.model_dump()
         except BudgetExceeded:
@@ -680,11 +731,15 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
 
     @node("smalltalk")
     async def smalltalk(state: AgentState) -> dict[str, Any]:
+        org = state.get("org")
         if state.get("read_only"):
             reply = SmallTalkOut(answer=REFUSAL_TEXT, abstained=True)
+        elif org and GREETING.fullmatch(state["query"].strip()):
+            reply = SmallTalkOut(answer=org_routing.introduction(org), abstained=False)
         else:
             try:
-                reply = await structured(router, SmallTalkOut, tier="fast", system=P["system"],
+                reply = await structured(router, SmallTalkOut, tier="fast", system=P["system"] + ("\n\n" + org_routing.persona(org) if org else ""),
+                                         hints={"introduction": org_routing.introduction(org)} if org else None,
                                          messages=[{"role": "user", "content": state["query"]}],
                                          task="smalltalk", max_tokens=250)
             except BudgetExceeded:
@@ -715,8 +770,9 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         if (not state.get("tool_results") and not state.get("saved_notes") and not state.get("cache_hit") and state.get("verify", {}).get("ok")
                 and not draft.get("abstained") and not state.get("read_only") and not degraded
                 and intent not in {"emergency", "chitchat", "human_agent", "medical_advice"}):
-            await deps.cache.put(state["search_query"], intent, s.prompt_version, deps.kb_version,
-                           {"draft": draft, "evidence": state.get("evidence", [])}, shared=True)
+            org_id = (state.get("org") or {}).get("id", DEFAULT_ORG)
+            await deps.cache.put(state["search_query"], intent, s.prompt_version, deps.index_for(org_id).kb_version,
+                           {"draft": draft, "evidence": state.get("evidence", [])}, shared=True, tenant=org_id)
         final = {
             "answer": text, "citations": sorted(cited), "intent": intent, "confidence": state.get("confidence"),
             "abstained": bool(draft.get("abstained")), "follow_up": draft.get("follow_up"), "grounded": grounded,
@@ -734,7 +790,7 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
             # rolling summary: keep the facts later turns depend on (intents + entities), not prose
             summary = f"Earlier topics: {state.get('previous_intent')}, {intent}. Known entities: {json.dumps(state.get('entities', {}))}."
         if trace:
-            trace.meta.update(intent=intent, grounded=grounded, cache_hit=final["cache_hit"], abstained=final["abstained"],
+            trace.meta.update(intent=intent, org=(state.get("org") or {}).get("id", DEFAULT_ORG), grounded=grounded, cache_hit=final["cache_hit"], abstained=final["abstained"],
                               answer=redact(text).text[:800])  # so a reviewer can judge a thumbs-down
         return {"final": final, "messages": new_msgs, "previous_intent": intent if intent not in {"chitchat", "emergency"} else state.get("previous_intent"),
                 "summary": summary, "route": "end"}
@@ -767,6 +823,8 @@ def describe_action(pa: dict[str, Any]) -> str:
         return f"Cancel order {a.get('order_id')}?"
     if pa.get("tool") == "book_consultation":
         return "Select the consultation slot again to review the booking details."
+    if pa.get("tool") == "request_refill":
+        return f"Send a refill request for {a.get('medicine')}? A pharmacist must review it before anything is supplied."
     if pa.get("tool") == "revoke_care_access":
         m = str(a.get("member", ""))
         who = f"your {m}" if m.lower() in {"father", "mother"} else m
