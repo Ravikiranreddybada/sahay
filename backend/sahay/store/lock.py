@@ -40,7 +40,7 @@ _TABLES = ("SELECT c.relname, c.relrowsecurity AND c.relforcerowsecurity, "
            "WHERE n.nspname = current_schema() AND c.relkind IN ('r', 'p') ORDER BY c.relname")
 
 
-async def _client_tables(conn: Any) -> dict[str, bool]:
+async def client_tables(conn: Any) -> dict[str, bool]:
     """Each table that must be locked, and whether it is."""
     rows = await (await conn.execute(_TABLES)).fetchall()
     return {name: bool(forced and policy) for name, forced, policy in rows if name not in OPEN_TABLES}
@@ -52,7 +52,7 @@ async def apply_lock(database_url: str) -> list[str]:
     from psycopg import sql
 
     async with await psycopg.AsyncConnection.connect(database_url) as conn:
-        todo = [name for name, locked in (await _client_tables(conn)).items() if not locked]
+        todo = [name for name, locked in (await client_tables(conn)).items() if not locked]
         for name in todo:
             table = sql.Identifier(name)
             await conn.execute(sql.SQL("ALTER TABLE {} ADD COLUMN IF NOT EXISTS org_id TEXT").format(table))
@@ -70,7 +70,7 @@ async def problems(conn: Any) -> list[str]:
     """Why this connection must not serve clients. Empty when the lock holds."""
     role = await (await conn.execute("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user")).fetchone()
     found = ["the database role ignores row-level security; use a role without SUPERUSER and BYPASSRLS"] if role[0] else []
-    unlocked = [name for name, locked in (await _client_tables(conn)).items() if not locked]
+    unlocked = [name for name, locked in (await client_tables(conn)).items() if not locked]
     return [*found, *([f"tables without a lock: {', '.join(unlocked)}; run python -m sahay.store.lock"] if unlocked else [])]
 
 

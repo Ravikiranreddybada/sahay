@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..config import Settings
+from ..obs.metrics import CLIENT_REFUSED
 from ..reliability.admission import AdmissionController
 from ..reliability.ratelimit import TokenBucket
 from ..reliability.redis_backends import RedisAdmissionController, RedisTokenBucket
@@ -64,9 +65,12 @@ class ClientGate:
         gate = await self._for(org_id)
         allowed, _ = await gate.rate.acquire(org_id)
         if not allowed:
+            CLIENT_REFUSED.labels(limit="rate").inc()
             yield False
             return
         async with gate.running.slot(on_lease_lost=on_lease_lost) as admitted:
             if admitted:
                 await usage.add(self.sql, org_id, turns=1)
+            else:
+                CLIENT_REFUSED.labels(limit="at_once").inc()
             yield admitted

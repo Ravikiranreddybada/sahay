@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import os
+import shutil
 import tempfile
 import uuid
 from urllib.parse import urlsplit, urlunsplit
@@ -196,3 +197,119 @@ def test_hospital_records_work_on_a_locked_database(app_client, hospital):  # no
     from tests.test_client_records import check_records
 
     check_records(app_client, "Locked Hospital")
+
+
+def test_the_usage_page_counts_only_its_own_client(app_client, hospital):  # noqa: F811
+    from tests.test_client_connections import say
+    from tests.test_client_records import linked
+
+    _, one, patient, _ = linked(app_client, "Usage Hospital")
+    _, two, _, _ = linked(app_client, "Quietuse Hospital")
+    say(app_client, patient, "What medicines am I taking?")
+    used, none = (app_client.get("/v1/org/usage", headers=h).json() for h in (one, two))
+    assert used["total"]["turns"] == 1 and none["total"]["turns"] == 0
+    assert used["limits"]["turns_per_min"] == 120 and "Plavix" not in str(used)
+    assert app_client.get("/v1/org/usage", headers=patient).status_code == 403
+
+
+def _everything(url, org_id, words):
+    """Each table that still has a row of this client, or any row that holds one of the words."""
+    import psycopg
+
+    found = set()
+    with psycopg.connect(url) as conn:
+        names = [n for (n,) in conn.execute("SELECT relname FROM pg_class WHERE relkind='r' AND relnamespace=current_schema()::regnamespace")]
+        for name in names:
+            for (row,) in conn.execute(f'SELECT t::text FROM "{name}" t').fetchall():
+                if any(word in row for word in (org_id, *words)):
+                    found.add(name)
+    return found
+
+
+def _wait_for(ready, seconds=10):
+    import time
+
+    end = time.monotonic() + seconds
+    while not ready():
+        assert time.monotonic() < end, "it did not happen in time"
+        time.sleep(0.1)
+
+
+def _admin(url):
+    admin = urlsplit(PG)
+    return urlunsplit(urlsplit(url)._replace(netloc=admin.netloc))
+
+
+@pytest.mark.skipif(not shutil.which("pg_dump"), reason="needs the PostgreSQL command line tools")
+def test_a_backup_can_be_restored_and_a_client_can_be_deleted_completely(app_client, locked, hospital):  # noqa: F811
+    """One proof for both: back up, delete one client, and see its rows only in the restored copy."""
+    import subprocess
+
+    import psycopg
+
+    from sahay.connections.vault import Vault
+    from sahay.store.restore_check import differences
+    from sahay.tenancy import remove_org
+    from tests.test_client_connections import say
+    from tests.test_client_records import linked
+    from tests.test_live_people import sign_in
+
+    c, admin = app_client, _admin(locked)
+    org_id, owner, patient, _ = linked(c, "Leaving Hospital")
+    other, _, other_patient, _ = linked(c, "Staying Hospital", "MRN-2")
+    for who, text in ((patient, "What medicines am I taking?"), (other_patient, "What medicines am I taking?")):
+        assert say(c, who, text)["status"] == "answered"
+    _wait_for(lambda: "traces" in _everything(admin, org_id, []))  # the trace writer runs behind the answer
+    words = [sign_in_sub(sign_in(c, "o@leaving.test")), sign_in_sub(patient)]
+    before = _everything(admin, org_id, words)
+    assert {"live_orgs", "org_people", "org_patients", "org_connections", "checkpoints", "access_audit"} <= before, before
+
+    copy = f"copy_{uuid.uuid4().hex[:8]}"
+    role = urlsplit(locked).username
+    with psycopg.connect(PG, autocommit=True) as conn:
+        conn.execute(f"CREATE DATABASE {copy} OWNER {role}")
+    copy_admin, copy_app = (urlunsplit(urlsplit(u)._replace(path=f"/{copy}")) for u in (admin, locked))
+    try:
+        ordinary = subprocess.run(["pg_dump", "-Fc", "-f", os.devnull, locked], capture_output=True, text=True)
+        assert ordinary.returncode != 0 and "row-level security" in ordinary.stderr  # the documented reason for a second role
+        dump = subprocess.run(["pg_dump", admin], capture_output=True, check=True).stdout
+        dump = dump.replace(b"SET transaction_timeout = 0;\n", b"")  # written by version 17 tools, unknown to a version 16 server
+        restored = subprocess.run(["psql", "-q", "-v", "ON_ERROR_STOP=1", copy_admin], input=dump, capture_output=True)
+        assert restored.returncode == 0, restored.stderr[-500:]
+        assert asyncio.run(differences(admin, copy_admin, copy_app)) == []
+
+        async def leave(_sql, pool):
+            return await remove_org.remove(pool, org_id, settle_s=0.2)
+
+        gone = with_sql(locked, leave)
+        assert gone["live_orgs"] == 1 and gone["access_audit"] >= 1
+        assert _everything(admin, org_id, words) == set()
+        assert _everything(copy_admin, org_id, words) == before
+        assert any("live_orgs" in d for d in asyncio.run(differences(admin, copy_admin, copy_app)))  # the check does see a difference
+        with psycopg.connect(copy_admin) as conn:  # the key in the backup still opens, so the restored client works
+            row = conn.execute("SELECT connection_id, secret FROM org_connections WHERE org_id=%s", (org_id,)).fetchone()
+        assert "PRIVATE KEY" in Vault.from_settings(get_settings()).open(org_id, *row)
+    finally:
+        with psycopg.connect(PG, autocommit=True) as conn:
+            conn.execute(f"DROP DATABASE {copy} WITH (FORCE)")
+    assert c.get("/v1/org", headers=owner).status_code == 404
+    assert say(c, other_patient, "What medicines am I taking?", "t9")["status"] == "answered" and _everything(admin, other, [])
+
+
+def sign_in_sub(headers):
+    import base64
+    import json
+
+    body = headers["Authorization"].split()[1].split(".")
+    part = next(p for p in body if b'"sub"' in base64.urlsafe_b64decode(p + "=" * (-len(p) % 4)))
+    return json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))["sub"]
+
+
+def test_only_a_named_live_client_can_be_deleted(locked):
+    from sahay.tenancy import remove_org
+
+    settings = Settings(database_url=locked, platform_live=True)
+    with pytest.raises(SystemExit, match="Nothing was deleted"):
+        asyncio.run(remove_org.run(settings, "c-000000000000", "City Hospital"))
+    with pytest.raises(ValueError, match="live client"):
+        asyncio.run(remove_org.remove(None, "sunrise", settle_s=0))

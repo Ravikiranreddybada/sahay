@@ -77,6 +77,46 @@ def test_a_dead_record_system_is_shown_as_unread_and_not_as_empty(client, hospit
     assert hub._breakers["health_records"].state == "closed"  # the other clients keep their tools
 
 
+@pytest.mark.parametrize("text", ["What medicines am I taking?", "Show my HbA1c over time", "Show my appointments"])
+def test_one_turn_asks_a_dead_system_once(client, hospital, text):  # noqa: F811
+    """Each read of a dead system can take 8 seconds, so a second read in the same turn doubles the wait."""
+    _, _, patient, _ = linked(client, f"Once{len(text)} Hospital")
+    fhir._tokens.clear()
+    hospital.asked.clear()
+    hospital.down = True
+    assert "did not answer" in say(client, patient, text)["answer"]
+    assert len(hospital.asked) == 1
+
+
+def test_one_client_cannot_take_all_the_call_places(client):  # noqa: F811
+    from sahay.mcp_servers.hub import CLIENT_CALLS
+    from sahay.store.tenant import org_scope
+    hub = client.app.state.agent.deps.hub
+
+    class Slow:
+        running = most = 0
+
+        async def call_tool(self, *_, **__):
+            Slow.running += 1
+            Slow.most = max(Slow.most, Slow.running)
+            try:
+                await asyncio.sleep(0.05)
+            finally:
+                Slow.running -= 1
+
+    async def run():
+        real, hub.clients = hub.clients, {"health_records": Slow()}
+        try:
+            with org_scope("c-slow"):
+                _, own = hub._guards("health_records")
+                await asyncio.gather(*(hub._send("health_records", "t", {}, own) for _ in range(40)))
+        finally:
+            hub.clients = real
+
+    client.portal.call(run)
+    assert Slow.most == CLIENT_CALLS
+
+
 def test_a_record_of_another_person_is_not_shown(client, hospital):  # noqa: F811
     _, _, patient, _ = linked(client, "Leak Hospital")
     hospital.leak = [medicine("m9", "Digoxin 0.25 mg", patient="p2")]

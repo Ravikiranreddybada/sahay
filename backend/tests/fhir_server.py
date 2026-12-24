@@ -1,6 +1,7 @@
 """A small FHIR R4 server for tests. It checks the signed sign-in with the public key, as a hospital does."""
 
 import json
+import os
 import threading
 from urllib.parse import parse_qs
 
@@ -10,7 +11,8 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
 BASE, TOKEN = "https://records.test/r4", "https://sign-in.test/token"
-_KEY = ec.generate_private_key(ec.SECP384R1())
+_SHARED = os.environ.get("SAHAY_TEST_FHIR_PEM", "")  # the load test has more than one process
+_KEY = serialization.load_pem_private_key(_SHARED.encode(), None) if _SHARED else ec.generate_private_key(ec.SECP384R1())
 PEM = _KEY.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
 CONFIG = {"base_url": BASE, "token_url": TOKEN, "client_id": "sahay", "key_id": "k1"}
 

@@ -23,9 +23,11 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from ..obs.metrics import OUTSIDE_ERRORS
 from ..reliability.breaker import CircuitBreaker
 
 log = logging.getLogger("sahay.connections")
+logging.getLogger("httpx").setLevel(logging.WARNING)  # it writes each address, and an address can hold a patient number
 PORTS = frozenset({443, 8443, 9443})
 MAX_BYTES = 4_000_000
 CONNECT_S = 3.0
@@ -122,6 +124,7 @@ class Outbound:
         try:
             answer = self._send(method, url, deadline, params, headers, form)
         except OutboundError as exc:
+            OUTSIDE_ERRORS.labels(kind=exc.kind).inc()
             if exc.kind == "unavailable":
                 breaker.record_failure()
             else:

@@ -13,6 +13,7 @@ from .. import (
     patient_routes,
     people_routes,
     report_routes,
+    usage_routes,
 )
 from . import auth, channels, chat, consents, health_records, meta, ops, rights
 
@@ -33,6 +34,7 @@ ROUTERS: tuple[APIRouter, ...] = (
     people_routes.router,
     patient_routes.router,
     report_routes.router,
+    usage_routes.router,
     org_connection_routes.router,
 )
 

@@ -1,5 +1,6 @@
 """A client can type any address. Sahay must not be used to reach a private network."""
 
+import logging
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -119,3 +120,11 @@ def test_the_certificate_must_belong_to_the_name(monkeypatch):
         server.shutdown()
         server.server_close()
     assert served == []
+
+
+def test_the_log_never_holds_an_address(caplog):
+    """A record system is asked with the patient's number in the address."""
+    caplog.set_level(logging.DEBUG)
+    ask(out(lambda r: httpx.Response(200, json={})), url="https://records.test/r4/Patient/MRN-77")
+    kind(out(lambda r: httpx.Response(503)), url="https://records.test/r4/Patient/MRN-77")
+    assert "MRN-77" not in caplog.text

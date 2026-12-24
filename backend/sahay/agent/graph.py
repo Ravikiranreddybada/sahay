@@ -37,6 +37,7 @@ from ..llm.offline_llm import (
 )
 from ..llm.router import BudgetExceeded, ModelRouter
 from ..llm.structured import StructuredOutputError, structured
+from ..mcp_servers.client_records import NO_ANSWER
 from ..mcp_servers.hub import INTENT_TOOLS, MCPHub
 from ..obs import metrics
 from ..obs.tracing import TraceStore, current_trace, span, trace_call
@@ -514,7 +515,8 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         allowed_names = {t.name for t in allowed}
         if org and not state.get("read_only") and not allowed:
             return not_offered(state, INTENT_TOOLS.get(intent, []))
-        if steps >= s.max_tool_steps or not allowed:
+        no_answer = any(r.get("error") == NO_ANSWER for r in results)
+        if steps >= s.max_tool_steps or not allowed or no_answer:
             return {"route": "retrieve"}
 
         query = state["query"]
@@ -531,6 +533,8 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
                     pass
                 for n, a in fp:
                     results.append(await _exec(state, n, a))
+                    if results[-1].get("error") == NO_ANSWER:  # the next read of the same system would wait again
+                        break
                 return {"tool_results": results, "tool_steps": steps + len(fp), "route": "retrieve"}
 
         if direct is not None:
