@@ -27,7 +27,8 @@ for (const [org, patient, name, heading] of [
     }
     await expect(sheet(page).getByRole("columnheader", { name: heading }).first()).toBeVisible();
     await sheet(page).screenshot({ path: `${OUT}/${org}.png` });
-    await pdf(page, org);
+    const paper = (await pdf(page, org)).toString("latin1");
+    expect(paper.match(/\/Type\s*\/Page\b/g), "the sign-off stays on the first page").toHaveLength(1);
     await page.setViewportSize({ width: 390, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
     await sheet(page).screenshot({ path: `${OUT}/${org}-phone.png` });
