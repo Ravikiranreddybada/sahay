@@ -30,82 +30,82 @@ async function noHorizontalScroll(page: Page) {
 test.beforeEach(async ({ page }) => { await acceptNotice(page); });
 
 test.describe("landing", () => {
-  test("nav anchors scroll to their sections and highlight", async ({ page }) => {
+  test("every page in the menus opens, with one heading and no sideways scroll", async ({ page }) => {
     const errors = watchErrors(page);
     await openLanding(page);
-    const nav = page.getByRole("navigation", { name: "Main" });
-    for (const [label, id] of [["Assistant", "assistant"], ["Check-up", "checkup"], ["App", "app"], ["Safety", "safety"], ["Home", "top"]]) {
-      await nav.getByRole("link", { name: label, exact: true }).click();
-      await expect(page).toHaveURL(new RegExp(`#${id}$`));
-      await expect(page.locator(`#${id}`)).toBeInViewport();
+    const links = await page.locator("#site-menu a").evaluateAll((all) => all.map((a) => a.getAttribute("href")!));
+    expect(links.length).toBeGreaterThan(9);
+    for (const href of links) {
+      await page.goto(href);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+      await noHorizontalScroll(page);
     }
-    await noHorizontalScroll(page);
     expect(errors).toEqual([]);
   });
 
-  test("sign up, log in and demo buttons go to the right pages", async ({ page }) => {
+  test("menus, sign up, log in and demo buttons go to the right pages", async ({ page }) => {
     await openLanding(page);
     const nav = page.getByRole("navigation", { name: "Main" });
-    await nav.getByRole("link", { name: /Sign up/ }).click();
-    await expect(page).toHaveURL(/\/signup$/);
-    await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+    await nav.getByRole("button", { name: "Platform" }).click();
+    await nav.getByRole("link", { name: /AI agents/ }).click();
+    await expect(page).toHaveURL(/\/agents$/);
+    await expect(nav.getByRole("button", { name: "Platform" })).toHaveAttribute("aria-expanded", "false");
 
     await openLanding(page);
-    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /Log in/ }).click();
+    await page.getByRole("banner").getByRole("link", { name: "Log in" }).click();
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
 
     await openLanding(page);
-    await page.getByRole("link", { name: "Try the demo" }).click();
+    const footer = page.locator("footer");
+    await footer.getByRole("link", { name: "Create an account" }).click();
+    await expect(page).toHaveURL(/\/signup$/);
+    await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+
+    await openLanding(page);
+    await footer.getByRole("link", { name: "Open Sahay" }).click();
     await expect(page).toHaveURL(/\/app$/);
     await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
 
     await openLanding(page);
-    await page.getByRole("link", { name: /Web app/ }).click();
-    await expect(page).toHaveURL(/\/app$/);
-
-    await openLanding(page);
-    const footer = page.locator("footer");
-    await footer.getByRole("link", { name: "Log in" }).click();
-    await expect(page).toHaveURL(/\/login$/);
-
-    await openLanding(page);
-    await page.locator("footer").getByRole("link", { name: "Open Sahay" }).click();
-    await expect(page).toHaveURL(/\/app$/);
+    await page.getByRole("link", { name: "Explore live demo" }).click();
+    await expect(page).toHaveURL(/\/demo$/);
   });
 
-  test("example carousel moves both ways", async ({ page }) => {
+  test("organisation tabs move with the arrow keys", async ({ page }) => {
     await openLanding(page);
-    const counter = page.locator("#assistant").getByText(/0\d\/0\d/);
-    await expect(counter).toContainText("01/03");
-    await page.getByRole("button", { name: "Next example" }).click();
-    await expect(counter).toContainText("02/03");
-    await page.getByRole("button", { name: "Previous example" }).click();
-    await page.getByRole("button", { name: "Previous example" }).click();
-    await expect(counter).toContainText("03/03");
+    const tabs = page.getByRole("tablist", { name: "Demo organisations" });
+    await tabs.getByRole("tab", { name: /Sunrise Hospital/ }).press("ArrowDown");
+    await expect(tabs.getByRole("tab", { name: /Greenleaf/ })).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator("#org-panel")).toContainText("Family clinic for adults and children");
+    await tabs.getByRole("tab", { name: /Greenleaf/ }).press("ArrowUp");
+    await tabs.getByRole("tab", { name: /Sunrise/ }).press("ArrowUp");
+    await expect(tabs.getByRole("tab", { name: /Harborline/ })).toBeFocused();
   });
 
-  test("care check-up scores and links to the app", async ({ page }) => {
+  test("the engine picture shows the steps of each kind of message", async ({ page }) => {
     await openLanding(page);
-    const form = page.locator("#checkup");
-    await form.getByRole("button", { name: /See my score/ }).click();
-    await expect(form.getByRole("status")).toContainText("Answer all four");
-    for (const group of await form.getByRole("radiogroup").all()) await group.getByRole("radio").first().click();
-    await form.getByRole("button", { name: /See my score/ }).click();
-    await expect(page.getByText("Final score:")).toBeVisible();
-    await page.locator("#score").getByRole("link").filter({ hasText: /./ }).first().click();
-    await expect(page).toHaveURL(/\/app$|#checkup$/);
+    const engine = page.getByRole("group", { name: "Kind of message" });
+    await engine.getByRole("button", { name: "An emergency" }).click();
+    await expect(page.getByText("No model runs.", { exact: false }).first()).toBeVisible();
+    await expect(page.locator("ol li[data-on='true']")).toHaveCount(2);
+    await engine.getByRole("button", { name: "A booking" }).click();
+    await expect(page.locator("ol li[data-on='true']")).toHaveCount(5);
   });
 
   test("mobile menu opens, links and closes", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openLanding(page);
     await page.getByRole("button", { name: "Open menu" }).click();
-    const menu = page.locator("#landing-menu");
+    const menu = page.locator("#site-menu");
     await expect(menu).toBeVisible();
-    await menu.getByRole("link", { name: "Check-up" }).click();
+    await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
-    await expect(page).toHaveURL(/#checkup$/);
+    await expect(page.getByRole("button", { name: "Open menu" })).toBeFocused();
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await menu.getByRole("link", { name: "Security" }).click();
+    await expect(page).toHaveURL(/\/security$/);
+    await expect(menu).toBeHidden();
     await page.getByRole("button", { name: "Open menu" }).click();
     await menu.getByRole("link", { name: /Log in/ }).click();
     await expect(page).toHaveURL(/\/login$/);
@@ -359,7 +359,7 @@ test.describe("app", () => {
 });
 
 test.describe("accessibility of the public pages", () => {
-  for (const path of ["/", "/login", "/signup"]) {
+  for (const path of ["/", "/platform", "/solutions", "/agents", "/demo", "/demos", "/integrations", "/analytics", "/console", "/architecture", "/security", "/developers", "/login", "/signup"]) {
     test(`no serious or critical axe findings on ${path}`, async ({ page }) => {
       const { default: AxeBuilder } = await import("@axe-core/playwright");
       for (const width of [390, 1440]) {

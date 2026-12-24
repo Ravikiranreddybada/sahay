@@ -1,0 +1,75 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { Assistant } from "@/components/assistant/Assistant";
+import type { Turn } from "@/components/assistant/useAssistant";
+import { Check } from "@/components/Icons";
+import { getJSON, inOrg } from "@/lib/api";
+import { sourceName } from "@/lib/answer";
+import { KIND_LABEL, ORGS, orgById, type Org } from "@/lib/orgs";
+import s from "./demo.module.css";
+
+const NODE_NAMES: Record<string, string> = {
+  guard_in: "Checked for private data and emergencies", emergency: "Used the fixed emergency guidance", classify: "Understood the question",
+  smalltalk: "Replied to a greeting", handoff: "Recorded a care request", plan_tools: "Chose which records to read", confirm: "Handled your confirmation",
+  retrieve: "Searched the documents", answer: "Wrote the answer", verify: "Checked the answer with its sources", finalize: "Saved the trace",
+};
+const EMPTY: Turn = { steps: [], result: null };
+
+/** The live demo: choose an organisation, talk to it, and see what the engine did. */
+export function DemoStudio({ orgId, question }: { orgId?: string; question?: string }) {
+  const [id, setId] = useState(orgById(orgId).id);
+  const [first, setFirst] = useState(question);
+  const [turn, setTurn] = useState<Turn>(EMPTY);
+  const [saved, setSaved] = useState<Record<string, Org>>({});
+
+  // The visitor may have changed this organisation in the console.
+  useEffect(() => {
+    let left = false;
+    getJSON<Org>("v1/org", inOrg("U1001", id)).then((org) => { if (!left) setSaved((all) => ({ ...all, [id]: org })); })
+      .catch(() => undefined); // the page already shows the start values; the chat reports a real failure
+    return () => { left = true; };
+  }, [id]);
+
+  const org = saved[id] ?? orgById(id);
+  const choose = (next: string) => { setId(next); setFirst(undefined); setTurn(EMPTY); };
+  return (
+    <div className={s.studio} style={{ "--org": org.accent_hex } as React.CSSProperties}>
+      <fieldset className={s.picker}>
+        <legend>Choose an organisation</legend>
+        {ORGS.map((o) => (
+          <label key={o.id} style={{ "--own": (saved[o.id] ?? o).accent_hex } as React.CSSProperties}>
+            <input type="radio" name="org" value={o.id} checked={o.id === id} onChange={() => choose(o.id)} />
+            <span>{KIND_LABEL[o.kind]}</span><b>{o.name}</b>
+          </label>
+        ))}
+        <p>Change its colour, greeting and agents in the <Link href={`/console?org=${id}`}>admin console</Link>.</p>
+      </fieldset>
+      <div className={s.chat}><Assistant key={id} org={org} firstMessage={first} onTurn={setTurn} /></div>
+      <Trace turn={turn} org={org} />
+    </div>
+  );
+}
+
+function Trace({ turn, org }: { turn: Turn; org: Org }) {
+  const { steps, result } = turn;
+  const tools = [...new Set(result?.tools?.map((t) => t.tool) ?? [])];
+  return (
+    <aside className={s.trace} aria-labelledby="trace">
+      <h2 id="trace">What the engine did</h2>
+      {!steps.length && !result && <p>Ask a question. The steps appear here while it works.</p>}
+      {!!steps.length && <ol>{steps.map((n, i) => <li key={i}><Check size={16} /> {NODE_NAMES[n] ?? n.replaceAll("_", " ")}</li>)}</ol>}
+      {result && (
+        <dl>
+          <div><dt>Tools used</dt><dd>{tools.length ? tools.map((t) => <code key={t}>{t}</code>) : "None"}</dd></div>
+          <div><dt>Sources</dt><dd>{result.citations.length ? [...new Set(result.citations.map(sourceName))].join(", ") : "None"}</dd></div>
+          <div><dt>Time</dt><dd>{(result.totals.latency_ms / 1000).toFixed(1)} s</dd></div>
+          <div><dt>Model calls</dt><dd>{result.totals.llm_calls}</dd></div>
+          <div><dt>Engine</dt><dd>{result.mode}</dd></div>
+        </dl>
+      )}
+      <h3>Agents switched on</h3>
+      <ul>{org.agents.filter((a) => a.enabled).map((a) => <li key={a.id}>{a.name}</li>)}</ul>
+    </aside>
+  );
+}
