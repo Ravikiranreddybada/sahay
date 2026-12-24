@@ -24,6 +24,7 @@ export default defineConfig({
   use: {
     baseURL: web,
     browserName: "chromium",
+    channel: process.env.PW_CHANNEL, // "chrome" uses the installed browser in place of a download
     headless: true,
     screenshot: "only-on-failure",
     trace: "retain-on-failure",

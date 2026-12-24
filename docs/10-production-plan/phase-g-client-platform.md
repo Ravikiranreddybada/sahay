@@ -1,6 +1,6 @@
 # Phase G: Client platform
 
-Plan date: 2026-12-24. **Nothing in this file is built yet.** Decision record:
+Plan date: 2026-12-24. **In progress on branch `feat/platform-b2b`, not deployed.** The backend and the web pages are written and unit tested. Items that a user can see are not `BUILT` until the browser tests (`web/e2e/walk.spec.ts`, `web/e2e-live/workspace.spec.ts`) pass. G-17 is blocked. Decision record:
 [ADR-0025](../05-decisions/ADR-0025-client-connections-and-reports.md). Status of each item: [tracker.md](tracker.md).
 
 ## Goal
@@ -110,7 +110,7 @@ Background: [scalability.md](../11-platform/scalability.md).
 | G-22 | Live operations | Always-on hosting, backups with a restore test, alerts, usage page for each client, full delete when a client leaves (keys too) | A restore and a client delete are both proven | L |
 
 Known numbers (2026-12-11, offline engine, **before** organisations): 4 workers served 50 turns a second with p95 of 119 ms.
-At 150 offered, they served 129 with p95 of 15 s. There is no load number for many clients yet.
+At 150 offered, they served 129 with p95 of 15 s. For many clients, see the dated G-21 results in [load-testing.md](../04-system-design/load-testing.md).
 
 ## Order
 G1, then G2, then G3, then G4, then G5. Two exceptions: G-19 comes before the second live client, and G-22 before the first one.

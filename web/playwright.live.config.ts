@@ -27,7 +27,7 @@ export default defineConfig({
   expect: { timeout: 20_000 },
   workers: 1,
   reporter: "list",
-  use: { baseURL: web, browserName: "chromium", headless: true, screenshot: "only-on-failure", trace: "retain-on-failure" },
+  use: { baseURL: web, browserName: "chromium", channel: process.env.PW_CHANNEL, headless: true, screenshot: "only-on-failure", trace: "retain-on-failure" },
   webServer: [
     {
       command: `${process.env.PW_PYTHON} -m uvicorn loadtest.clients_app:app --host 127.0.0.1 --port ${apiPort}`,
