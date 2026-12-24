@@ -14,7 +14,7 @@ export const NAV: NavGroup[] = [
   { label: "Demos", href: "/demos", items: [
     { href: "/demo", label: "Live demo", note: "Talk to four organisations" },
     { href: "/demos", label: "Demo hub", note: "Six tasks, ready to run" },
-    { href: "/console", label: "Admin console", note: "Change the brand and the agents" },
+    { href: "/console", label: "Admin console", note: "Change the brand, the agents and the report" },
     { href: "/analytics", label: "Analytics", note: "Numbers from your own chat" },
   ] },
   { label: "Developers", href: "/developers" },
@@ -66,6 +66,7 @@ export const FEATURES: Feature[] = [
   { name: "Appointments", works: "Find, book, list, move and cancel", planned: "Real calendar systems" },
   { name: "Medical knowledge", works: "Ten MedlinePlus topics and each organisation's documents", planned: "WHO, DailyMed, ICMR and PubMed" },
   { name: "Documents", works: "Upload and check a report or prescription in the family app", planned: "Upload inside an organisation's assistant" },
+  { name: "Reports", works: "One report for each organisation type; you choose the sections, language and reader", planned: "Email delivery" },
   { name: "Medicines", works: "List, recorded interactions and refill requests", planned: "Sending a refill to a pharmacy system" },
   { name: "Billing and insurance", works: "Claims, missing documents and network hospitals", planned: "Eligibility checks" },
   { name: "Languages", works: "English, Hindi and Hinglish in the family app", planned: "Telugu and more" },

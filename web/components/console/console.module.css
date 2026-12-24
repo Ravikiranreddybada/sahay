@@ -18,6 +18,7 @@
 
 .main { width: 100%; max-width: 1080px; padding: 34px 40px 80px; }
 .main > header { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 16px 24px; margin-bottom: 30px; }
+.walk { margin-bottom: 26px; }
 .main h1 { margin: 0; font-size: 34px; font-weight: 650; letter-spacing: -.025em; line-height: 1.15; }
 .main header p { margin-top: 4px; color: var(--soft); font-size: 17px; }
 .main h3 { margin: 0; font-size: 18px; font-weight: 650; }
@@ -134,3 +135,8 @@
   .setup button, .setup a { grid-column: 2; justify-self: start; }
 }
 @media (prefers-reduced-motion: reduce) { .root * { transition: none !important; } }
+@media print {
+  .side, .skip, .walk, .main > header, .main > p, .main > .quiet { display: none; }
+  .root { display: block; min-height: 0; background: #fff; }
+  .main { max-width: none; padding: 0; }
+}

@@ -1,0 +1,214 @@
+"""The blocks a report can be made of. An organisation chooses blocks; it cannot write its own.
+
+A block returns facts in one shape, so the page and the printed copy need one renderer. It states what a
+record says and never interprets it.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from datetime import date
+from typing import Any
+
+from .facts import Facts, NoFact
+from .words import WORDS, Language, Reader, day
+
+MAX_CLAIMS = 5
+MAX_QUESTIONS = 6
+ATTENTION = {"high", "low", "overdue", "major", "rising"}
+
+
+@dataclass(frozen=True)
+class Part:
+    items: list[dict[str, Any]]
+    tools: tuple[str, ...]
+    notes: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class View:
+    """The choices that change how a fact is shown."""
+
+    language: Language
+    reader: Reader
+    chosen: frozenset[str]
+
+    def __getitem__(self, key: str) -> str:
+        return WORDS[self.language].get(key, key.replace("_", " "))
+
+    def day(self, value: object) -> str:
+        return day(value, self.language)
+
+    @property
+    def doctor(self) -> bool:
+        return self.reader == "doctor"
+
+
+Build = Callable[[Facts, View], Awaitable[Part]]
+
+
+@dataclass(frozen=True)
+class Section:
+    id: str
+    summary: str
+    tools: tuple[str, ...]  # any one of these is enough
+    build: Build
+
+
+def item(label: str, value: str = "", details: list[str] | None = None, flag: str = "", flag_text: str = "",
+         points: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    return {"label": label, "value": value, "details": details or [], "flag": flag, "flag_text": flag_text,
+            "attention": flag in ATTENTION, "points": points or []}
+
+
+async def _appointment(facts: Facts, view: View) -> Part:
+    """The soonest visit from today, from the bookings made here and from the record."""
+    found: list[dict[str, Any]] = []
+    used: list[str] = []
+    failed: NoFact | None = None
+    for tool in ("list_appointments", "get_visit_brief"):
+        if not facts.on(tool):
+            continue
+        try:
+            data = await facts.get(tool)
+        except NoFact as exc:
+            failed = exc if exc.reason == "unavailable" else failed
+            continue
+        used.append(tool)
+        found += data["appointments"] if tool == "list_appointments" else [data["appointment"]] if data["appointment"] else []
+    if not used:
+        raise failed or NoFact("none")
+    ahead = sorted((a for a in found if str(a["time"]) >= date.today().isoformat()), key=lambda a: str(a["time"]))
+    notes = [view["partial"]] if failed else []
+    return Part([item(a["doctor"], view.day(a["time"]), [a["specialty"].capitalize(), view[a["mode"]]])
+                 for a in ahead[:1]], tuple(used), notes)
+
+
+async def _medicines(facts: Facts, view: View) -> Part:
+    data = await facts.get("get_medication_list")
+    items = []
+    for m in data["medications"]:
+        details = [f"{view['prescriber']}: {m['prescriber']}"]
+        if view.doctor:
+            details = [f"{view['contains']}: {', '.join(m['molecules']) or '?'} ({m['strength'] or '?'})", *details,
+                       f"{view['since']}: {view.day(m['started_on'])}"]
+        items.append(item(m["name"], m["instructions"], details))
+    # A reader must not take a missing section for "no interactions".
+    notes = [view["no_interactions_section"]] if items and "interactions" not in view.chosen else []
+    return Part(items, ("get_medication_list",), notes)
+
+
+async def _interactions(facts: Facts, view: View) -> Part:
+    data = await facts.get("get_medication_list")
+    items = [item(" + ".join(i["products"]), i["effect"], [f"{view['source']}: {i['source']}"] if view.doctor else [],
+                  i["severity"], view[i["severity"]]) for i in data["interactions"]]
+    items += [item(" + ".join(d["products"]), d["molecule"], [f"{view['prescriber']}: {', '.join(d['prescribers'])}"],
+                   "major", view["same_molecule"]) for d in data["duplicates"]]
+    return Part(items, ("get_medication_list",), [view["coverage"]] if data.get("coverage_note") else [])
+
+
+def _trend(t: dict[str, Any], view: View) -> dict[str, Any]:
+    last = t["points"][-1]
+    details = [f"{view['range']}: {t['reference_range']}"] if t.get("reference_range") else []
+    if t.get("change"):
+        first = t["points"][0]
+        details.append(f"{view['change']}: {first['value']:g} → {last['value']:g} {t['unit']} "
+                       f"({view.day(first['date'])} – {view.day(last['date'])})")
+    if view.doctor:
+        details += [f"{view['reported_as']}: {p['reported_as']} ({p['conversion']})" for p in t["points"] if p.get("reported_as")]
+        details.append(f"{view['source']}: {', '.join(t['labs'])}")
+    flag = t["latest_flag"]
+    if flag == "in_range" and t.get("steady_rise"):
+        flag = "rising"
+    return item(t["analyte"], f"{last['value']:g} {t['unit']}", details, flag, view[flag],
+                [{"date": view.day(p["date"]), "value": p["value"], "lab": p["lab"], "flag": p["flag"]} for p in t["points"]])
+
+
+async def _labs(facts: Facts, view: View) -> Part:
+    if facts.on("get_lab_trends"):
+        trends, used = (await facts.get("get_lab_trends"))["trends"], "get_lab_trends"
+    else:
+        trends, used = (await facts.get("get_visit_brief"))["labs_to_discuss"], "get_visit_brief"
+    shown = [t for t in trends if t["latest_flag"] != "in_range" or t.get("steady_rise")]
+    return Part([_trend(t, view) for t in shown], (used,))
+
+
+async def _results(facts: Facts, view: View) -> Part:
+    return Part([_trend(t, view) for t in (await facts.get("get_lab_trends"))["trends"]], ("get_lab_trends",))
+
+
+async def _vaccines(facts: Facts, view: View) -> Part:
+    data = await facts.get("get_vaccination_schedule")
+    child, coming = data["child_name"], data["next_due"]
+    items = [item(f"{child}: {v['vaccine']}", view.day(v["due_date"]), flag="overdue", flag_text=view["overdue"])
+             for v in data["overdue"]]
+    if coming:
+        items += [item(f"{child}: {name}", view.day(coming["due_date"]), flag="due", flag_text=view["due"])
+                  for name in (coming["vaccine"], *data["also_due_same_day"])]
+    return Part(items, ("get_vaccination_schedule",), [f"{view['given']}: {', '.join(data['completed'])}"] if data["completed"] else [])
+
+
+async def _questions(facts: Facts, view: View) -> Part:
+    data = await facts.get("get_visit_brief")
+    asks = [view["q_duplicate"].format(molecule=d["molecule"], products=" + ".join(d["products"])) for d in data["duplicates"]]
+    asks += [view["q_interaction"].format(products=" + ".join(i["products"]), severity=view[i["severity"]].lower())
+             for i in data["interactions"]]
+    for t in data["labs_to_discuss"]:
+        key = t["latest_flag"] if t["latest_flag"] in {"high", "low"} else "rising"
+        asks.append(view[f"q_{key}"].format(analyte=t["analyte"], value=f"{t['points'][-1]['value']:g} {t['unit']}"))
+    return Part([item(q) for q in asks[:MAX_QUESTIONS]], ("get_visit_brief",))
+
+
+async def _each_claim(facts: Facts, view: View) -> tuple[list[dict[str, Any]], list[str]]:
+    claims, failed = [], 0
+    listed = (await facts.get("list_claims"))["claims"]
+    for row in listed[:MAX_CLAIMS]:
+        try:
+            claims.append(await facts.get("get_claim_status", claim_id=row["claim_id"]))
+        except NoFact:
+            failed += 1
+    if listed and not claims:
+        raise NoFact("unavailable")
+    return claims, [view["partial"]] if failed or len(listed) > MAX_CLAIMS else []
+
+
+def _status(claim: dict[str, Any], view: View) -> str:
+    return view["approved_status" if claim["status"] == "approved" else claim["status"]]
+
+
+async def _claims(facts: Facts, view: View) -> Part:
+    claims, notes = await _each_claim(facts, view)
+    items = []
+    for c in claims:
+        details = [c["hospital"], f"{view['claimed']}: ₹{c['claimed_amount']:,}"]
+        if c["approved_amount"]:
+            details.append(f"{view['approved']}: ₹{c['approved_amount']:,}")
+        items.append(item(c["claim_id"], _status(c, view), [*details, f"{view['updated']}: {view.day(c['updated_at'])}"]))
+    return Part(items, ("list_claims", "get_claim_status"), notes)
+
+
+async def _documents(facts: Facts, view: View) -> Part:
+    claims, notes = await _each_claim(facts, view)
+    items = [item(name.strip(), c["claim_id"]) for c in claims for name in (c["pending_documents"] or "").split(";") if name.strip()]
+    return Part(items, ("get_claim_status",), notes)
+
+
+async def _next_steps(facts: Facts, view: View) -> Part:
+    claims, notes = await _each_claim(facts, view)
+    return Part([item(c["claim_id"], view[f"step_{c['status']}" if f"step_{c['status']}" in WORDS["en"] else "step_other"])
+                 for c in claims], ("get_claim_status",), notes)
+
+
+SECTIONS: dict[str, Section] = {s.id: s for s in (
+    Section("appointment", "The next visit from today.", ("list_appointments", "get_visit_brief"), _appointment),
+    Section("medicines", "Each current medicine and how to take it.", ("get_medication_list",), _medicines),
+    Section("interactions", "Interactions and duplicates that a source records.", ("get_medication_list",), _interactions),
+    Section("labs", "Only results that are out of range or rising.", ("get_lab_trends", "get_visit_brief"), _labs),
+    Section("results", "Every result, with the range and the change.", ("get_lab_trends",), _results),
+    Section("vaccines", "Overdue doses and the next dose.", ("get_vaccination_schedule",), _vaccines),
+    Section("questions", "Questions made from the flags in the record.", ("get_visit_brief",), _questions),
+    Section("claims", "Each claim with its status and amounts.", ("get_claim_status",), _claims),
+    Section("documents", "What the insurer still needs.", ("get_claim_status",), _documents),
+    Section("next_steps", "One plain next step for each claim.", ("get_claim_status",), _next_steps),
+)}
