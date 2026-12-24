@@ -127,9 +127,10 @@ async def kb(req: Request) -> dict[str, Any]:
     docs: dict[str, dict[str, Any]] = {}
     for c in deps.index.chunks:
         d = docs.setdefault(c.doc_id, {"doc_id": c.doc_id, "title": c.title, "version": c.doc_version, "review_by": c.review_by,
-                                       "effective_date": c.effective_date, "stale": c.is_stale(), "chunks": 0, "sections": []})
+                                       "effective_date": c.effective_date, "stale": c.is_stale(), "chunks": 0, "sections": [], "passages": []})
         d["chunks"] += 1
         d["sections"].append(c.heading_path)
+        d["passages"].append({"id": c.id, "section": c.heading_path, "text": c.text})
     files = sorted(p.name for p in deps.settings.kb_dir.glob("*.md"))
     return {"kb_version": deps.kb_version, "embedder": deps.index.embedder.id, "files": files, "indexed_docs": list(docs.values()),
             "scheduled": deps.index.scheduled}

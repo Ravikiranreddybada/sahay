@@ -1854,6 +1854,50 @@
         "summary": "Chat Confirm Stream"
       }
     },
+    "/v1/chat/sources": {
+      "get": {
+        "description": "The text behind a citation. The session chooses the organisation, so a caller cannot read another one's documents.",
+        "operationId": "chat_source_v1_chat_sources_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "pattern": "^[A-Za-z0-9_-]+#[A-Za-z0-9_-]+$",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Chat Source V1 Chat Sources Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Chat Source"
+      }
+    },
     "/v1/chat/stream": {
       "post": {
         "operationId": "chat_stream_v1_chat_stream_post",
