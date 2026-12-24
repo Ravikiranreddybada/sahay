@@ -30,12 +30,14 @@ def linked(client, name, number="MRN-1"):  # noqa: F811
     """A client with its record system, one confirmed patient, and that patient's own sign-in."""
     short = name.split()[0].lower()
     org_id, owner = new_client(client, name, f"o@{short}.test")
-    connect(client, owner, "fhir", PEM, **CONFIG)
+    made = connect(client, owner, "fhir", PEM, **CONFIG)
+    assert made["last4"] == "" and made["has_key"] is True  # a private key is saved without a visible ending
     found = client.post("/v1/org/patients/find", headers=owner, json={"number": number}).json()["matches"]
     made = client.post("/v1/org/patients", headers=owner, json={"record_ref": found[0]["record_ref"], "confirm": True}).json()
     link = client.post(f"/v1/org/patients/{made['patient_id']}/invitation", headers=owner, json={"email": f"p@{short}.test"}).json()
     patient = sign_in(client, f"p@{short}.test")
     assert client.post("/v1/join", headers=patient, json={"token": link["token"]}).status_code == 200
+    assert client.get("/v1/org", headers=patient).json()["role"] == "patient"  # the web opens the patient's page by this name
     return org_id, owner, patient, made["patient_id"]
 
 

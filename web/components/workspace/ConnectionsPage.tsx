@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { delJSON, postJSON, WORKSPACE } from "@/lib/api";
-import { blankForm, type Connection, type Connections, type Group, missingField, type Option, when } from "@/lib/workspace";
+import { blankForm, type Connection, type Connections, type Group, missingField, type Option, savedKey, when } from "@/lib/workspace";
 import { useLoad } from "@/components/console/useLoad";
 import { Field, Remove, Say } from "./Parts";
 import { useAction } from "./useAction";
@@ -75,7 +75,7 @@ function Section({ group, saved, children }: { group: Group; saved: Connection[]
       {saved.map((conn) => (
         <div key={conn.id} className={s.saved} role="group" aria-label={conn.name}>
           <div><b>{conn.name}</b> <span className={s.tag} data-state={conn.enabled ? "on" : conn.test_status}>{conn.enabled ? "On" : conn.test_status === "failed" ? "Test failed" : "Off"}</span>
-            <p>{conn.last4 ? `Key ends in ${conn.last4}. ` : "No key. "}{conn.test_detail}{conn.tested_at ? ` Tested ${when(conn.tested_at)}.` : ""}</p>
+            <p>{savedKey(conn)} {conn.test_detail}{conn.tested_at ? ` Tested ${when(conn.tested_at)}.` : ""}</p>
             {!!Object.keys(conn.config).length && <p className={s.config}>{Object.values(conn.config).join(" · ")}</p>}</div>
           {actions(conn)}
         </div>

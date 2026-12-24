@@ -36,6 +36,10 @@ describe("answers", () => {
     expect(sourceName("tool:get_member_profile")).toBe("Your records");
   });
 
+  it("hides the mark of a document that a client added", () => {
+    expect(readAnswer("From 16:00 to 18:30. [doc-e0bb3adb694a#visiting-hours]")).toEqual({ paragraphs: ["From 16:00 to 18:30."], sources: ["Visiting hours"] });
+  });
+
   it("finds each slot once", () => expect(slotsIn("S-201 at 10, S-202 at 11, S-201")).toEqual(["S-201", "S-202"]));
 });
 

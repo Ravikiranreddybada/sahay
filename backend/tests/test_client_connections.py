@@ -168,6 +168,7 @@ def test_a_key_that_stops_working_gives_a_safe_answer_and_a_visible_status(clien
     assert all(b.state == "closed" and b._failures == 0 for b in router.breakers.values())
     shown = client.get("/v1/org/connections", headers=owner).json()["connections"][0]
     assert shown["test_status"] == "failed"
+    assert shown["has_key"] is True and "sealed" not in shown
 
 
 def test_an_outage_of_one_client_does_not_slow_another(client, providers):  # noqa: F811

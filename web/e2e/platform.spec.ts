@@ -45,8 +45,11 @@ test("a visit is booked only after a yes, and the steps are shown", async ({ pag
   await page.screenshot({ path: `${SHOTS}/demo-booked.png` });
 
   // Another organisation starts clean and does not know this booking.
+  // It is another account, so it shows its own notice.
+  const next = acceptIfAsked(page);
   await page.getByRole("radio", { name: /Greenleaf/ }).check();
   await expect(log(page)).not.toContainText(/booked/i);
+  await next;
   await page.getByRole("textbox", { name: "Message Greenleaf Family Clinic" }).fill("Show my appointments");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(log(page)).toContainText("no appointments", { timeout: 30_000 });
