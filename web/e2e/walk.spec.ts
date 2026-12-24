@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { walkFor } from "../lib/walk";
 
 /** The guided demo of each organisation, from the first question to the numbers, on a wide and on a narrow screen. */
 const SHOTS = process.env.SHOTS_DIR ?? "test-results/walk";
@@ -63,8 +64,6 @@ for (const [size, width] of [["wide", 1440], ["narrow", 390]] as const) {
         await page.screenshot({ path: `${SHOTS}/${path.org}-${size}-${name}.png`, fullPage: true });
       };
 
-      await open(page, () => page.goto("/demo"));
-      const { walkFor } = await import("../lib/walk");
       await open(page, () => page.goto(walkFor(path.org)[0].href));
       await expect(log(page)).toContainText(path.ask, { timeout: 30_000 });
       await fits("1-ask");
