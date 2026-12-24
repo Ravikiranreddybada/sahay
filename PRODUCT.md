@@ -8,8 +8,9 @@ web
 
 ## Users
 
-Two audiences, equal weight:
+Three audiences:
 
+- **Healthcare organisations.** Operations leads at a hospital, clinic, laboratory or insurer who want their own assistant: their documents, agents and colours, with a console to run it. Shown with four fictional organisations at `/demo` and `/console` ([docs/11-platform](docs/11-platform/README.md)).
 - **Members and caregivers in India.** Adults who handle health admin for themselves and their family: a parent tracking a child's vaccines, an adult child managing an elderly father's medicines and lab reports, a patient before cataract surgery. They write in English, Hinglish or Devanagari, and some use voice. They come with a concrete job: where is my order, is this refund coming, is papa's HbA1c going up, can he take this with his other medicines.
 - **Reviewers of the system.** Engineers, interviewers and ops staff who want to see how an answer was made: which graph nodes ran, which MCP tools were called, what was retrieved, what the verifier checked, how the eval gates hold.
 
