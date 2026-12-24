@@ -1,7 +1,7 @@
 # Tracker
 
 Rules: [agent-protocol.md](agent-protocol.md). `TODO` -> `BUILT` (written and wired, **not** a test or approval claim), or `SKIPPED` with a reason.
-Phases E and F are stricter (owner rule, 2026-12-11): `BUILT` there means wired in, a passing test, and used in a real
+Phases E and F are stricter (owner rule, 2026-12-11), and G follows the same rule: `BUILT` there means wired in, a passing test, and used in a real
 browser if a user can see it. `BLOCKED` names the key, account or person needed.
 `DEFERRED` rows block nothing ([deferred.md](deferred.md)). History up to 2026-11-28: [archive/tracker-2026-11-28.md](archive/tracker-2026-11-28.md).
 
@@ -16,7 +16,8 @@ browser if a user can see it. `BLOCKED` names the key, account or person needed.
 | No build work | 0 | 0 | 0 | 8 |
 | E Next level | 0 | 26 | 8 | 0 |
 | F Standout | 0 | 10 | 4 | 0 |
-| **Total work items** | **0** | **166** | **12** | **8** |
+| G Client platform (planned 2026-12-24) | 21 | 0 | 1 | 0 |
+| **Total work items** | **21** | **166** | **13** | **8** |
 
 Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 
@@ -294,3 +295,32 @@ Areas: [phase-built.md](phase-built.md).
 - Chat refresh restores saved server history using a thread pointer scoped to the selected account in the current browser tab. Incomplete turns are never automatically resubmitted. Sign-out and chat erasure remove the local pointer.
 - Vercel marked the chat and contrast fixes current in production on `3172fdf`. Render auto-deployed the backend changes from `47c20fe`. The live browser showed the new emergency copy, saved transcript after reload, message-length validation, and updated helper-text color.
 - External verification still needs a dedicated email and Google test account, a Meta app with a registered number and approved template, an authorized OTLP collector, and sufficient provider quota for a complete model run. Resets for demo passwords require a verified email and reset-delivery configuration. AWS deployment and repository license selection remain owner decisions.
+
+## Phase G: Client platform
+
+Plan: [phase-g-client-platform.md](phase-g-client-platform.md).
+
+| ID | Item | Status |
+|---|---|---|
+| G-1 | Report engine | TODO |
+| G-2 | Report screen | TODO |
+| G-3 | Connections screen | TODO |
+| G-4 | Demo walk | TODO |
+| G-5 | Organisation tables | TODO |
+| G-6 | Staff accounts | TODO |
+| G-7 | Database lock | TODO |
+| G-8 | Split demo and live | TODO |
+| G-9 | Key vault | TODO |
+| G-10 | Connect screen | TODO |
+| G-11 | Provider per client | TODO |
+| G-12 | Fault isolation | TODO |
+| G-13 | Cache by setup | TODO |
+| G-14 | Connector contract | TODO |
+| G-15 | Hospital records (FHIR R4), read only | TODO |
+| G-16 | Medicine data | TODO |
+| G-17 | ABDM (India) | BLOCKED: ABDM sandbox registration |
+| G-18 | Live reports | TODO |
+| G-19 | Limits per client | TODO |
+| G-20 | Search per client | TODO |
+| G-21 | Load test | TODO |
+| G-22 | Live operations | TODO |
