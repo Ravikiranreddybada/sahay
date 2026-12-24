@@ -4,6 +4,7 @@ import { delJSON, postJSON } from "@/lib/api";
 import type { Org } from "@/lib/orgs";
 import { moved, sameTemplate, toggled, type Report, type ReportSetup, type Template } from "@/lib/reports";
 import { canManage, consoleAs, said } from "@/lib/workspace";
+import { LetterheadForm } from "./LetterheadForm";
 import { ReportSheet } from "./ReportSheet";
 import { useLoad } from "./useLoad";
 import c from "./console.module.css";
@@ -22,6 +23,7 @@ function Editor({ org, setup }: { org: Org; setup: ReportSetup }) {
   const as = consoleAs(org), maySave = !org.live || canManage(org);
   const [template, setTemplate] = useState(setup.template);
   const [saved, setSaved] = useState(setup.template);
+  const [head, setHead] = useState(setup.letterhead); // the sheet shows each change at once, before it is saved
   const [patient, setPatient] = useState(setup.patients[0]?.id ?? "");
   const [message, setMessage] = useState<{ bad: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -50,12 +52,13 @@ function Editor({ org, setup }: { org: Org; setup: ReportSetup }) {
   }
 
   return (
-    <div className={s.editor}>
+    <div className={s.editor} data-wide>
+      <div className={s.tools}>
       <form className={s.choices} onSubmit={(e) => { e.preventDefault(); void store(() => postJSON("v1/org/reports/template", template, as), "Saved. The next report uses it."); }}>
         <Sections setup={setup} chosen={template.sections} onChange={(sections) => change({ sections })} />
         <Pick label="Language" value={template.language} options={setup.languages} onPick={(v) => change({ language: v as Template["language"] })} />
         <Pick label="Reader" value={template.reader} options={setup.readers} onPick={(v) => change({ reader: v as Template["reader"] })} />
-        <p className={c.muted}>Always on: {setup.locked.join(", ").toLowerCase()}.</p>
+        <p className={c.muted}>Always on: {setup.locked.join(", ")}.</p>
         {!maySave && <p className={c.muted}>You can try other choices here. An owner or an admin saves them.</p>}
         {maySave && <div className={s.actions}>
           <button type="submit" className={c.primary} disabled={busy || !changed}>{busy ? "Saving…" : "Save the report"}</button>
@@ -64,6 +67,8 @@ function Editor({ org, setup }: { org: Org; setup: ReportSetup }) {
         </div>}
         <p role="status" className={message ? (message.bad ? c.error : c.saved) : "sr-only"}>{message?.text}</p>
       </form>
+      <LetterheadForm as={as} head={head} maySave={maySave} onChange={setHead} />
+      </div>
       <div className={s.preview}>
         <div className={s.bar}>
           <Pick label={org.live ? "Patient" : "Demo patient"} value={patient} options={Object.fromEntries(setup.patients.map((p) => [p.id, p.name]))} onPick={setPatient} />
@@ -74,7 +79,7 @@ function Editor({ org, setup }: { org: Org; setup: ReportSetup }) {
         {org.live && !patient && <p className={c.empty}>No patients yet. Add one under Patients first.</p>}
         {org.live && patient && !shown && <p className={c.empty}>Choose a patient, then make the report. Each report you open is written in the access record.</p>}
         {old && preview.report && <p className={c.sample} role="status">The choices changed. Make the report again to see them.</p>}
-        <div aria-busy={preview.busy}>{shown && preview.report ? <ReportSheet report={preview.report} /> : preview.busy && <p className={c.muted} role="status">Making the report…</p>}</div>
+        <div aria-busy={preview.busy}>{shown && preview.report ? <ReportSheet report={preview.report} head={head} /> : preview.busy && <p className={c.muted} role="status">Making the report…</p>}</div>
       </div>
     </div>
   );
@@ -118,7 +123,7 @@ function Sections({ setup, chosen, onChange }: { setup: ReportSetup; chosen: str
           return (
             <li key={x.id} data-on={on}>
               <label><input type="checkbox" checked={on} disabled={on ? chosen.length === 1 : !x.available} onChange={() => onChange(toggled(chosen, x.id))} />
-                <span><b>{x.title}</b><small>{x.available ? x.summary : "Needs an agent that is off."}</small></span></label>
+                <span><b>{x.title}</b><small>{x.available ? x.summary : x.has_source ? "Needs an agent that is off." : "No data source for this can be connected yet."}</small></span></label>
               {on && (
                 <span className={s.move}>
                   <button type="button" aria-label={`Move ${x.title} up`} disabled={at === 0} onClick={() => onChange(moved(chosen, x.id, -1))}>↑</button>

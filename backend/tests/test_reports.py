@@ -143,12 +143,12 @@ def test_only_the_console_can_open_reports_and_only_for_demo_patients(client):  
 
 
 # ---------------------------------------------------------------- a failed read
-async def _report(answers, sections, tools=None):
+async def _report(answers, sections, tools=None, org_id="sunrise"):
     async def call(tool, args):
         value = answers.get(tool)
         ok = isinstance(value, dict)
         return ToolResult(tool, "s", args, value if ok else None, None if ok else value or "the service is temporarily unavailable", 0.0, "")
-    org = {"id": "sunrise", "name": "Sunrise", "city": "Bangalore", "tools": tools or list(tools_of(tuple(AGENTS)))}
+    org = {"id": org_id, "name": "Sunrise", "city": "Bangalore", "tools": tools or list(tools_of(tuple(AGENTS)))}
     return await build_report(call, org=org, title="visit_summary", template=Template(sections=sections), patient="A")
 
 

@@ -74,7 +74,10 @@ test("a hospital sets itself up, and its patient gets answers from its records",
   await page.getByLabel("Client ID").fill("sahay");
   await expect(page.getByRole("button", { name: "Save and test" })).toBeDisabled();
   await page.getByLabel("Key ID").fill("k1");
-  await page.getByLabel("Private key (PEM)").fill(PEM);
+  await page.getByLabel("Or load the key from a file").setInputFiles({ name: "empty.pem", mimeType: "text/plain", buffer: Buffer.from("two words") });
+  await expect(page.getByText("There is no key in this file.")).toBeVisible();
+  await page.getByLabel("Or load the key from a file").setInputFiles({ name: "hospital.pem", mimeType: "text/plain", buffer: Buffer.from(`Bag\n${PEM}`) });
+  await expect(page.getByLabel("Private key (PEM)")).toHaveValue(PEM.trim());
   await page.getByRole("button", { name: "Save and test" }).click();
   const records = page.getByRole("group", { name: "Hospital record system (FHIR R4)" });
   await records.getByRole("button", { name: "Switch on" }).click();
@@ -117,6 +120,13 @@ test("a hospital sets itself up, and its patient gets answers from its records",
   await page.getByRole("button", { name: "Make the report" }).click();
   await expect(page.getByRole("article")).toContainText("Suresh Iyer");
   await expect(page.getByRole("article")).toContainText("Read from:");
+  await expect(page.getByRole("article")).toContainText(/CH-\d{8}-[0-9A-F]{8}/);
+  await expect(page.getByRole("article")).toContainText("3 Feb 1960");
+  await page.getByText("Letterhead and sign-off").click();
+  await page.getByLabel("Address").fill("1 Test Road, Pune");
+  await page.getByRole("button", { name: "Save the letterhead" }).click();
+  await expect(page.getByText("Saved. Each report uses it.")).toBeVisible();
+  await expect(page.getByRole("article")).toContainText("1 Test Road, Pune");
   await expect(page.getByRole("article")).not.toContainText("Synthetic");
   await page.getByLabel("Reader").selectOption("doctor");
   await expect(page.getByText("The choices changed.")).toBeVisible();

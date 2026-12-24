@@ -4,10 +4,16 @@ import { delJSON, postJSON, WORKSPACE } from "@/lib/api";
 import { blankForm, type Connection, type Connections, type Group, missingField, type Option, when } from "@/lib/workspace";
 import { useLoad } from "@/components/console/useLoad";
 import { Field, Remove, Say } from "./Parts";
+import { KeyFile } from "./KeyFile";
 import { useAction } from "./useAction";
 import c from "@/components/console/console.module.css";
 import g from "@/components/console/connections.module.css";
 import s from "./workspace.module.css";
+
+// The page of each service where its owner makes a key.
+const KEY_PAGE: Record<string, string> = {
+  gemini: "https://aistudio.google.com/apikey", anthropic: "https://platform.claude.com/settings/keys", openfda: "https://open.fda.gov/apis/authentication/",
+};
 
 // What a live client gets while nothing is switched on. It never falls back to demo data.
 const OFF: Record<string, string> = {
@@ -38,6 +44,7 @@ export function ConnectionsPage() {
   return (
     <>
       <Say message={action.message} />
+      {data.can_change && !!data.connections.length && <p className={c.muted}>To change a key: connect the service again, switch the new one on, then delete the old one.</p>}
       {!data.can_change && <p className={c.sample}>Only an owner can change connections. You can see what is in use.</p>}
       {data.groups.map((group) => (
         <Section key={group.id} group={group} saved={data.connections.filter((x) => x.kind === group.id)}>
@@ -107,6 +114,8 @@ function Form({ option, busy, onSave, onCancel }: { option: Option; busy: boolea
       {option.sign_in === "signed_token"
         ? <label className={c.field}>{label}<textarea rows={5} {...key} onChange={(e) => setSecret(e.target.value)} /><span>Sahay encrypts it. Nobody can read it back, also not you.</span></label>
         : <Field label={label} type="password" hint="Sahay encrypts it. Nobody can read it back, also not you." {...key} onChange={(e) => setSecret(e.target.value)} />}
+      <KeyFile onKey={setSecret} />
+      {KEY_PAGE[option.id] && <p className={c.muted}>No key yet? <a href={KEY_PAGE[option.id]} target="_blank" rel="noreferrer">Make one at {option.name}</a>.</p>}
       <p className={c.muted}>The test sends no patient data. The connection stays off until you switch it on.</p>
       <div className={s.row}>
         <button type="submit" className={c.primary} disabled={busy || !!missing}>{busy ? "Testing…" : "Save and test"}</button>

@@ -92,6 +92,11 @@ async def report_template(sql: SqlBackend | None, account: str, org_id: str) -> 
     return (await _saved(sql, account, org_id)).get("report")
 
 
+async def letterhead(sql: SqlBackend | None, account: str, org_id: str) -> dict[str, Any] | None:
+    """What the organisation prints on its reports. It is never part of `load` or `turn_context`, so no model reads it."""
+    return (await _saved(sql, account, org_id)).get("letterhead")
+
+
 async def save(sql: SqlBackend, account: str, org_id: str, changes: dict[str, Any]) -> dict[str, Any]:
     """Merge the changes into the saved choices. A value of None removes that choice."""
     body = {k: v for k, v in {**await _saved(sql, account, org_id), **changes}.items() if v is not None}

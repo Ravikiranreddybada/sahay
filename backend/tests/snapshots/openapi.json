@@ -1167,6 +1167,73 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "Letterhead": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Address",
+            "type": "string"
+          },
+          "email": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Email",
+            "type": "string"
+          },
+          "footer": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Footer",
+            "type": "string"
+          },
+          "logo": {
+            "default": "",
+            "maxLength": 64040,
+            "title": "Logo",
+            "type": "string"
+          },
+          "phone": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Phone",
+            "type": "string"
+          },
+          "registration": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Registration",
+            "type": "string"
+          },
+          "signatory": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Signatory",
+            "type": "string"
+          },
+          "signatory_registration": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Signatory Registration",
+            "type": "string"
+          },
+          "signatory_title": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Signatory Title",
+            "type": "string"
+          },
+          "website": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Website",
+            "type": "string"
+          }
+        },
+        "title": "Letterhead",
+        "type": "object"
       }
     }
   },
@@ -5199,6 +5266,47 @@
           }
         },
         "summary": "Get Trace Otlp"
+      }
+    },
+    "/v1/org/reports/letterhead": {
+      "post": {
+        "description": "The address, the registration, the person who signs and the logo. Sahay prints them and does not check them.",
+        "operationId": "save_letterhead_v1_org_reports_letterhead_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Letterhead"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Save Letterhead V1 Org Reports Letterhead Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Letterhead"
       }
     }
   }
