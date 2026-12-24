@@ -88,7 +88,7 @@ async def build_agent(settings: Settings | None = None, *, provider: LLM | None 
             domain.bind(pool, asyncio.get_running_loop())
             sql: Any = PostgresSql(pool)
         else:
-            domain = DomainStore(d / "domain.sqlite", reseed_stale=s.env == "dev")
+            domain = DomainStore(d / "domain.sqlite", reseed_stale=s.env == "dev" and not s.platform_live)
             sql = SqliteSql({"domain": d / "domain.sqlite", "traces": d / "traces.sqlite",
                              "handoffs": d / "handoffs.sqlite", "channels": d / "channels.sqlite",
                              "checkpoints": s.checkpoint_db})

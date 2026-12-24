@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import hmac
 import json
 import logging
@@ -31,9 +32,10 @@ from ..obs.logging import configure_logging, request_context
 from ..obs.sse import SSEReplayBuffer
 from ..reliability.ratelimit import TokenBucket
 from ..store import sandbox
-from ..store.checkpoint import setup_checkpointer
+from ..store.checkpoint import open_checkpointer
 from ..store.demo_accounts import Account, DemoAccounts, EmailTaken
 from ..store.erasure import retry_pending
+from ..store.lock import verify as verify_lock
 from ..store.retention import run_if_enabled
 from ..store.sandbox import sweep_sandboxes
 from ..tenancy.catalog import DEFAULT_ORG, ORGS
@@ -101,7 +103,24 @@ class DocumentConfirmIn(BaseModel):
     results: list[LabValue] | None = Field(None, max_length=40)
 
 
+def check_platform(s: Settings) -> None:
+    """Rules for a deployment that serves real clients."""
+    if not s.platform_live:
+        return
+    if s.env == "demo":
+        raise RuntimeError("SAHAY_PLATFORM_LIVE needs its own deployment and database, not the public demo")
+    if s.mcp_public_url:
+        raise RuntimeError("SAHAY_MCP_PUBLIC_URL is not supported with SAHAY_PLATFORM_LIVE")
+    if s.env == "dev":
+        return
+    if not s.connection_keys:
+        raise RuntimeError("SAHAY_CONNECTION_KEYS is required with SAHAY_PLATFORM_LIVE")
+    if s.connection_keys == s.auth_secret or s.connection_keys == s.outbox_encryption_key:
+        raise RuntimeError("SAHAY_CONNECTION_KEYS must not reuse another secret")
+
+
 def check_settings(s: Settings) -> None:
+    check_platform(s)
     if s.env == "demo":
         if not s.dev_login:
             raise RuntimeError("demo requires the public demo login (SAHAY_DEV_LOGIN=true)")
@@ -158,14 +177,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             app.state.db_pool = create_pool(s)
             await app.state.db_pool.open()
             stack.push_async_callback(app.state.db_pool.close)
-            from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
-
-            cp: Any = await stack.enter_async_context(AsyncPostgresSaver.from_conn_string(s.database_url))
-            await setup_checkpointer(s.database_url, cp)
-        else:
-            from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
-
-            cp = await stack.enter_async_context(AsyncSqliteSaver.from_conn_string(str(s.checkpoint_db)))
+        cp = await stack.enter_async_context(open_checkpointer(s, getattr(app.state, "db_pool", None)))
+        if s.platform_live and s.database_url:
+            await verify_lock(app.state.db_pool)
         redis = None
         if s.redis_url:
             redis = create_redis_client(s)
@@ -414,11 +428,16 @@ def _sse(ev: dict[str, Any]) -> bytes:
 
 
 # ------------------------------------------------------------------------------- auth
+def _demo_only(s: Settings) -> None:
+    """The demo sign-ins exist on the demo and on a laptop, never on a platform that serves clients."""
+    if not s.dev_login or s.platform_live:
+        raise HTTPException(404, "Not found")
+
+
 async def dev_login(body: LoginIn, req: Request) -> dict[str, Any]:
     """Public demo sign-in. Members are synthetic families; "ops" is read-only without the ops key."""
     s: Settings = req.app.state.settings
-    if not s.dev_login:
-        raise HTTPException(404, "Not found")
+    _demo_only(s)
     await _limit(req, f"login:{client_ip(req)}")
     visitor, signed = sandbox.read_visitor(s.auth_secret, body.visitor)
 
@@ -476,8 +495,7 @@ def _account_session(s: Settings, a: Account) -> dict[str, Any]:
 
 async def dev_signup(body: SignupIn, req: Request) -> dict[str, Any]:
     s: Settings = req.app.state.settings
-    if not s.dev_login:
-        raise HTTPException(404, "Not found")
+    _demo_only(s)
     await _limit(req, f"login:{client_ip(req)}")
     try:
         account = await _demo_accounts(req).create(body.email, body.name, body.city, body.password)
@@ -488,8 +506,7 @@ async def dev_signup(body: SignupIn, req: Request) -> dict[str, Any]:
 
 async def dev_signin(body: SigninIn, req: Request) -> dict[str, Any]:
     s: Settings = req.app.state.settings
-    if not s.dev_login:
-        raise HTTPException(404, "Not found")
+    _demo_only(s)
     await _limit(req, f"login:{client_ip(req)}")
     account = await _demo_accounts(req).check(body.email, body.password)
     if account is None:
@@ -503,7 +520,8 @@ class NeonIn(BaseModel):
 
 async def neon_signin(body: NeonIn, req: Request) -> dict[str, Any]:
     s: Settings = req.app.state.settings
-    if not s.dev_login or not s.neon_auth_url:
+    _demo_only(s)
+    if not s.neon_auth_url:
         raise HTTPException(404, "Not found")
     await _limit(req, f"login:{client_ip(req)}")
     who = await asyncio.to_thread(auth.verify_neon, s.neon_auth_url, body.token)
@@ -514,6 +532,23 @@ async def neon_signin(body: NeonIn, req: Request) -> dict[str, Any]:
     return _account_session(s, account)
 
 
+class DevStaffIn(BaseModel):
+    email: str = Field(min_length=3, max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+async def dev_staff(body: DevStaffIn, req: Request) -> dict[str, Any]:
+    """Laptop only: stands in for the identity provider, so the live console can be used without one."""
+    s: Settings = req.app.state.settings
+    if s.env != "dev" or not s.dev_login or not s.platform_live:
+        raise HTTPException(404, "Not found")
+    await _limit(req, f"login:{client_ip(req)}")
+    email = body.email.casefold()
+    sub = "dev-" + hashlib.sha256(email.encode()).hexdigest()[:16]
+    return {"token": auth.issue(s.auth_secret, sub, "member", s.token_ttl_s, email=email), "role": "member", "sub": sub, "email": email}
+
+
+if Settings().env == "dev":
+    app.add_api_route("/v1/auth/dev-staff", dev_staff, methods=["POST"], dependencies=[Depends(public_rate_limit)])
 if Settings().env in {"dev", "demo"}:
     app.add_api_route("/v1/auth/neon", neon_signin, methods=["POST"], dependencies=[Depends(public_rate_limit)])
     app.add_api_route("/v1/auth/dev-login", dev_login, methods=["POST"], dependencies=[Depends(public_rate_limit)])

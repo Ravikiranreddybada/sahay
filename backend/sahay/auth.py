@@ -30,6 +30,7 @@ from http.cookies import SimpleCookie
 from fastapi import HTTPException, Request
 
 from .config import Settings
+from .tenancy import people
 
 ROLES = {"member", "ops", "viewer"}  # viewer: public demo, read-only, own sandbox only
 
@@ -41,7 +42,9 @@ class Principal:
     jti: str | None = None
     exp: float | None = None
     auth_time: float | None = None  # when the person last proved who they are
-    org: str = "default"  # the organisation, from the signed token only
+    org: str = "default"  # the organisation, from the signed token or the membership table only
+    email: str | None = None  # set only when the identity provider has verified it
+    mfa: bool = False  # signed in with a second factor
 
 
 def _b64(b: bytes) -> str:
@@ -56,13 +59,16 @@ def _number(value: object) -> float | None:
     return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
-def issue(secret: str, sub: str, role: str, ttl_s: int, org: str = "default") -> str:
+def issue(secret: str, sub: str, role: str, ttl_s: int, org: str = "default", email: str | None = None) -> str:
+    """`email` is for the laptop sign-in of a live client only: it stands for a verified address and a second factor."""
     if role not in ROLES:
         raise ValueError(role)
     now = int(time.time())
-    claims = {"sub": sub, "role": role, "jti": uuid.uuid4().hex, "exp": now + ttl_s, "auth_time": now}
+    claims: dict[str, object] = {"sub": sub, "role": role, "jti": uuid.uuid4().hex, "exp": now + ttl_s, "auth_time": now}
     if org != "default":
         claims["org"] = org
+    if email:
+        claims |= {"email": email.casefold(), "mfa": True}
     body = _b64(json.dumps(claims, separators=(",", ":")).encode())
     sig = _b64(hmac.new(secret.encode(), body.encode(), hashlib.sha256).digest())
     return f"{body}.{sig}"
@@ -80,7 +86,8 @@ def verify(secret: str, token: str) -> Principal:
         if claims["role"] not in ROLES:
             raise ValueError("bad role")
         return Principal(sub=str(claims["sub"]), role=claims["role"], jti=str(claims["jti"]), exp=float(claims["exp"]),
-                         auth_time=_number(claims.get("auth_time")), org=str(claims.get("org", "default")))
+                         auth_time=_number(claims.get("auth_time")), org=str(claims.get("org", "default")),
+                         email=claims.get("email"), mfa=claims.get("mfa") is True)
     except (ValueError, KeyError, json.JSONDecodeError) as e:
         raise HTTPException(401, "Invalid session.", headers={"WWW-Authenticate": "Bearer"}) from e
 
@@ -108,15 +115,16 @@ def verify_oidc(settings: Settings, token: str) -> Principal:
         raw_roles = claims.get(settings.oidc_role_claim, claims.get("role", []))
         roles = {raw_roles} if isinstance(raw_roles, str) else set(raw_roles or [])
         role = "ops" if settings.oidc_ops_role in roles else "member"
-        if role == "ops":
-            raw_amr = claims.get("amr", [])
-            amr = {raw_amr} if isinstance(raw_amr, str) else set(raw_amr or [])
-            accepted = {value.strip() for value in settings.oidc_ops_mfa_values.split(",") if value.strip()}
-            if not amr.intersection(accepted):
-                raise ValueError("ops MFA assertion missing")
+        raw_amr = claims.get("amr", [])
+        amr = {raw_amr} if isinstance(raw_amr, str) else set(raw_amr or [])
+        accepted = {value.strip() for value in settings.oidc_ops_mfa_values.split(",") if value.strip()}
+        mfa = bool(amr.intersection(accepted))
+        if role == "ops" and not mfa:
+            raise ValueError("ops MFA assertion missing")
+        email = str(claims["email"]).casefold() if claims.get("email") and claims.get("email_verified") is True else None
         # `iat` is renewed by refresh tokens, so only `auth_time` shows a real sign-in.
         return Principal(sub=str(claims["sub"]), role=role, jti=str(claims["jti"]), exp=float(claims["exp"]),
-                         auth_time=_number(claims.get("auth_time")))
+                         auth_time=_number(claims.get("auth_time")), email=email, mfa=mfa)
     except Exception as e:  # PyJWT has several exception types; none should leak to callers.
         raise HTTPException(401, "Invalid identity token.", headers={"WWW-Authenticate": "Bearer"}) from e
 
@@ -233,6 +241,7 @@ async def member(req: Request) -> Principal:
         raise HTTPException(401, "Sign in required.", headers={"WWW-Authenticate": "Bearer"})
     p = verify_principal(_settings(req), tok)
     await check_session(getattr(req.app.state, "redis", None), p, req.app.state.agent.deps.sql)
+    p = await people.place(_settings(req), req.app.state.agent.deps.sql, p)
     if p.role != "member":
         raise HTTPException(403, "A member session is required for chat.")
     return p

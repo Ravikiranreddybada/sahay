@@ -16,7 +16,7 @@ from .. import auth
 from ..auth import Principal
 from ..obs.tracing import trace_call
 from ..store import sandbox
-from ..tenancy import analytics, knowledge, settings
+from ..tenancy import analytics, knowledge, live, people, settings
 from ..tenancy.catalog import ACCENTS, AGENTS, DEFAULT_ORG, ORGS, org_slots
 from ._handlers import DEMO_PERSONAS, _limit
 
@@ -50,15 +50,31 @@ async def org_session(req: Request) -> Principal:
         raise HTTPException(401, "Sign in required.", headers={"WWW-Authenticate": "Bearer"})
     p = await asyncio.to_thread(auth.verify_principal, req.app.state.settings, token)
     await auth.check_session(getattr(req.app.state, "redis", None), p, req.app.state.agent.deps.sql)
+    p = await people.place(req.app.state.settings, req.app.state.agent.deps.sql, p)
     if p.org == DEFAULT_ORG:
         raise HTTPException(404, "This session has no organisation.")
     return p
 
 
 async def org_console(p: Principal = Depends(org_session)) -> Principal:
-    if p.role not in {"viewer", "ops"}:
+    """The console: a demo viewer, or any staff member of a live client."""
+    if p.role not in {"viewer", "ops", *people.STAFF}:
         raise HTTPException(403, "This page is for the organisation's console.")
     return p
+
+
+async def org_admin(p: Principal = Depends(org_console)) -> Principal:
+    """Settings and templates. A demo viewer changes only their own copy."""
+    if p.role == "staff":
+        raise HTTPException(403, "Ask an owner or an admin of your organisation to change this.")
+    return p
+
+
+async def org_accounts(req: Request, p: Principal) -> list[str]:
+    """The patient accounts behind this console: the demo copies, or the client's own patients."""
+    if not live.is_live(p.org):
+        return _accounts(p)
+    return [person.sub for person in await people.everyone(req.app.state.agent.deps.sql, p.org) if person.role == "patient"]
 
 
 def _accounts(p: Principal) -> list[str]:
@@ -75,11 +91,11 @@ async def list_orgs() -> dict[str, Any]:
 
 @router.get("/org")
 async def get_org(req: Request, p: Principal = Depends(org_session)) -> dict[str, Any]:
-    return await settings.load(req.app.state.agent.deps.sql, p.sub, p.org)
+    return {**await settings.load(req.app.state.agent.deps.sql, p.sub, p.org), "role": p.role}
 
 
 @router.post("/org/settings")
-async def save_settings(body: SettingsIn, req: Request, p: Principal = Depends(org_console)) -> dict[str, Any]:
+async def save_settings(body: SettingsIn, req: Request, p: Principal = Depends(org_admin)) -> dict[str, Any]:
     """Change the look, the greeting and the running agents, for this visitor's copy only."""
     await _limit(req, p.sub)
     changes = body.model_dump(exclude_none=True)
@@ -89,18 +105,19 @@ async def save_settings(body: SettingsIn, req: Request, p: Principal = Depends(o
 
 
 @router.delete("/org/settings")
-async def reset_settings(req: Request, p: Principal = Depends(org_console)) -> dict[str, Any]:
+async def reset_settings(req: Request, p: Principal = Depends(org_admin)) -> dict[str, Any]:
     sql = req.app.state.agent.deps.sql
-    await settings.reset(sql, p.sub)
+    await settings.reset(sql, p.sub, p.org)
     return await settings.load(sql, p.sub, p.org)
 
 
 @router.get("/org/doctors")
-async def list_doctors(p: Principal = Depends(org_session)) -> dict[str, Any]:
-    slots = org_slots(ORGS[p.org])
+async def list_doctors(req: Request, p: Principal = Depends(org_session)) -> dict[str, Any]:
+    org = await settings.organisation(req.app.state.agent.deps.sql, p.org)
+    slots = org_slots(org)
     return {"doctors": [{"name": d.name, "specialty": d.specialty, "fee": d.fee,
                          "slots": [{k: s[k] for k in ("slot_id", "time", "mode")} for s in slots if s["doctor"] == d.name]}
-                        for d in ORGS[p.org].doctors]}
+                        for d in org.doctors]}
 
 
 @router.get("/org/knowledge")
@@ -121,7 +138,9 @@ async def search_knowledge(req: Request, q: str = Query(min_length=2, max_length
 @router.get("/org/queue")
 async def work_queue(req: Request, p: Principal = Depends(org_console)) -> dict[str, Any]:
     """Refill and care requests that wait for a person. Nobody staffs the demo."""
-    deps, accounts = req.app.state.agent.deps, _accounts(p)
+    deps, accounts = req.app.state.agent.deps, await org_accounts(req, p)
+    if not accounts:
+        return {"refills": [], "care_requests": []}
     marks = ",".join("?" for _ in accounts)
     refills = await deps.sql.fetch(
         "domain", f"SELECT request_id, medicine, status, created_at FROM refill_requests WHERE user_id IN ({marks}) "
@@ -135,6 +154,6 @@ async def work_queue(req: Request, p: Principal = Depends(org_console)) -> dict[
 @router.get("/org/analytics")
 async def get_analytics(req: Request, days: Annotated[int, Query(ge=1, le=30)] = 7,
                         source: Literal["live", "sample"] = "live", p: Principal = Depends(org_console)) -> dict[str, Any]:
-    if source == "sample":
+    if source == "sample" and not live.is_live(p.org):
         return analytics.sample(p.org, days)
-    return await analytics.live(req.app.state.agent.deps, _accounts(p), days)
+    return await analytics.live(req.app.state.agent.deps, await org_accounts(req, p), days)

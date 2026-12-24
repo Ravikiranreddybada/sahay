@@ -31,6 +31,7 @@ from ..obs.tracing import span
 from ..reliability.breaker import CircuitBreaker
 from ..reliability.bulkhead import Bulkhead
 from ..reliability.deadline import bounded_timeout, current_deadline
+from .scope import org_meta
 from .servers import SERVERS
 
 INJECTED = {"user_id", "idempotency_key", "org_id"}
@@ -217,7 +218,7 @@ class MCPHub:
                 if timeout is None:
                     raise TimeoutError("insufficient turn deadline for tool call")
                 async with self._bulkheads[spec.server]:
-                    res = await asyncio.wait_for(self.clients[spec.server].call_tool(tool, payload), timeout=timeout)
+                    res = await asyncio.wait_for(self.clients[spec.server].call_tool(tool, payload, meta=org_meta()), timeout=timeout)
             except TimeoutError:
                 breaker.record_failure()
                 metrics.TOOL_CALLS.labels(spec.server, tool, "timeout").inc()

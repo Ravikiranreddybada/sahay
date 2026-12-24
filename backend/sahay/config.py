@@ -153,6 +153,15 @@ class Settings(BaseSettings):
     # offline engine answers.
     llm_daily_call_limit: int = Field(0, ge=0)
     llm_daily_call_limit_per_user: int = Field(0, ge=0)
+    # Real clients: staff accounts, their own connections and a locked database. Needs its own deployment and database.
+    platform_live: bool = False
+    # Fernet keys for client secrets, newest first, comma separated. Never the session secret.
+    connection_keys: str | None = None
+    org_turns_per_min: int = Field(120, ge=1)  # defaults for a client; its own row can change them
+    org_max_inflight: int = Field(20, ge=1)
+    org_daily_tokens: int = Field(2_000_000, ge=0)
+    org_daily_cost_usd: float = Field(50.0, ge=0)
+    invite_ttl_s: int = Field(7 * 86_400, ge=60)
     ops_key: str | None = None  # optional static key for ops endpoints (CI, dashboards)
     mcp_public_url: str | None = None  # public base URL of this API; set to offer MCP to outside clients
     web_public_url: str = "http://127.0.0.1:3000"  # where a person approves such a connection
