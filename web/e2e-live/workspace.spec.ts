@@ -26,6 +26,8 @@ async function check(page: Page, name: string) {
   for (const [size, width] of [["wide", 1440], ["narrow", 390]] as const) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${name} ${size}`).toBeLessThanOrEqual(1);
+    // Colours are measured after a button has finished its colour change.
+    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished.catch(() => undefined))));
     const { violations } = await new AxeBuilder({ page }).setLegacyMode().withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes[0].target}`), `${name} ${size}`).toEqual([]);
     await page.screenshot({ path: `${SHOTS}/${name}-${size}.png`, fullPage: true });
@@ -79,6 +81,7 @@ test("a hospital sets itself up, and its patient gets answers from its records",
   const records = page.getByRole("group", { name: "Hospital record system (FHIR R4)" });
   await records.getByRole("button", { name: "Switch on" }).click();
   await expect(records).toContainText("On");
+  await expect(records).toContainText("The key is saved.");
   await expect(page.locator("body")).not.toContainText("BEGIN PRIVATE KEY");
   await check(page, "connections");
 
@@ -149,6 +152,8 @@ test("a hospital sets itself up, and its patient gets answers from its records",
   await expect(log).toContainText("Plavix", { timeout: 30_000 });
   await ask("What are the visiting hours?");
   await expect(log).toContainText("16:00 to 18:30", { timeout: 30_000 });
+  await expect(log).toContainText("From: Visiting hours");
+  await expect(log).not.toContainText("#visiting-hours");
   await ask("Please refill Plavix 75 mg tablet");
   await patient.getByRole("button", { name: "Yes, go ahead" }).click({ timeout: 30_000 });
   await expect(patient.getByRole("button", { name: "Yes, go ahead" })).toHaveCount(0);
@@ -168,6 +173,12 @@ test("a hospital sets itself up, and its patient gets answers from its records",
   await expect(refill).toContainText("supplied");
   await check(nurse, "requests");
 
+  await page.setViewportSize({ width: 390, height: 900 });
+  await nav(page, "Usage"); // on a phone the menu moves to the open page
+  await expect(page.getByRole("navigation", { name: "Console" }).getByRole("button", { name: "Usage" })).toBeInViewport({ ratio: 1 });
+  await nav(page, "Overview");
+  await expect(page.getByRole("navigation", { name: "Console" }).getByRole("button", { name: "Overview" })).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await nav(page, "Usage");
   await expect(page.getByText("Your limits")).toBeVisible();
   await check(page, "usage");

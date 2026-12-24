@@ -42,7 +42,7 @@ class Connection:
 
     def public(self) -> dict[str, Any]:
         return {"id": self.connection_id, "kind": self.kind, "provider": self.provider, "name": PROVIDERS[self.provider].name,
-                "config": self.config, "last4": self.last4, "enabled": self.enabled, "test_status": self.test_status,
+                "config": self.config, "last4": self.last4, "has_key": bool(self.sealed), "enabled": self.enabled, "test_status": self.test_status,
                 "test_detail": self.test_detail, "tested_at": self.tested_at, "created_at": self.created_at}
 
 
