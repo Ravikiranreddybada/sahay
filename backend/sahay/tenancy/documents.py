@@ -20,7 +20,7 @@ import numpy as np
 import yaml
 
 from ..rag.chunker import Chunk, chunk_document
-from ..rag.embed import Embedder, normalize_terms
+from ..rag.embed import Embedder, embed_query, normalize_terms
 from ..rag.index import Hit, HybridIndex
 from ..store import access_audit
 from ..store.sql import SqlBackend, Statement
@@ -116,7 +116,7 @@ class ClientDocuments:
         return await asyncio.to_thread(index.search, query, top_k=top_k, candidates=candidates, intent=intent)
 
     async def _candidates(self, org_id: str, query: str) -> HybridIndex:
-        vector = _vector((await asyncio.to_thread(self.embedder.embed, [query]))[0])
+        vector = _vector(await asyncio.to_thread(embed_query, self.embedder, query))
         words = " | ".join(sorted({"".join(ch for ch in w if ch.isalnum()) for w in normalize_terms(query)} - {""}))
         mine = "org_id=? AND embedder_id=?"
         rows = await self.sql.fetch(

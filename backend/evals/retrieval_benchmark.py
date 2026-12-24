@@ -2,6 +2,7 @@
 
     python -m evals.retrieval_benchmark                       # whatever the settings configure
     SAHAY_TEI_ENDPOINT=... SAHAY_RERANKER_ENDPOINT=... python -m evals.retrieval_benchmark
+    GEMINI_API_KEY=... SAHAY_GEMINI_EMBEDDING_MODEL=gemini-embedding-2 python -m evals.retrieval_benchmark
 
 Refuses to report a score when the configured embedder or reranker did not actually answer:
 the app falls back quietly, and a quiet fallback must not be published as a neural result.
@@ -19,9 +20,9 @@ from typing import Any
 import yaml
 
 from sahay.config import get_settings
+from sahay.rag.choose import dense_embedder
 from sahay.rag.index import HybridIndex
 from sahay.rag.rerank import TEIReranker
-from sahay.rag.tei_client import TEIEmbedder
 
 HERE = Path(__file__).parent
 
@@ -42,8 +43,7 @@ class Counting:
 def build(kb_dir: Path) -> tuple[HybridIndex, Counting | None]:
     s = get_settings()
     reranker = Counting(TEIReranker(s.reranker_endpoint, timeout_s=120)) if s.reranker_endpoint else None
-    embedder = (TEIEmbedder(s.tei_endpoint, model=s.tei_model, timeout_s=120, batch_timeout_s=600, hashing_fallback=False)
-                if s.tei_endpoint else None)
+    embedder = dense_embedder(s, timeout_s=120, batch_timeout_s=600)
     index = HybridIndex(embedder, reranker=reranker)
     index.load_dir(kb_dir)
     if embedder and not index.vectors.any(axis=1).all():
@@ -82,6 +82,8 @@ def main() -> int:
     table, rows = score(index, cases)
     if reranker and (reranker.failures or not reranker.calls):
         raise SystemExit(f"reranker failed {reranker.failures} of {reranker.calls} calls: no score")
+    if getattr(index.embedder, "failures", 0):
+        raise SystemExit(f"the hosted embedding failed for {index.embedder.failures} questions: no score")
     report = {"embedder": index.embedder.id, "reranker": get_settings().reranker_endpoint is not None,
               "chunks": len(index.chunks), "kb_version": index.kb_version, "results": table}
     print(json.dumps(report, indent=2))

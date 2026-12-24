@@ -24,7 +24,7 @@ from typing import Any
 import numpy as np
 
 from ..obs import metrics
-from ..rag.embed import Embedder
+from ..rag.embed import Embedder, embed_query
 from .cache import CACHEABLE_INTENTS
 from .ratelimit import REDIS_LUA, TokenBucket
 
@@ -220,7 +220,7 @@ class RedisSemanticCache:
         if not rows:
             metrics.CACHE.labels("miss").inc()
             return None
-        q = (await asyncio.get_running_loop().run_in_executor(None, self.e.embed, [query]))[0]
+        q = await asyncio.get_running_loop().run_in_executor(None, embed_query, self.e, query)
         sims = await asyncio.get_running_loop().run_in_executor(None, _score_cache_rows, rows, q)
         i = int(np.argmax(sims))
         if sims[i] >= self.threshold:
@@ -245,7 +245,7 @@ class RedisSemanticCache:
         if intent not in CACHEABLE_INTENTS or not shared:
             return
         key = self._key(intent, prompt_version, kb_version, language, tenant, channel)
-        vec = (await asyncio.get_running_loop().run_in_executor(None, self.e.embed, [query]))[0]
+        vec = await asyncio.get_running_loop().run_in_executor(None, embed_query, self.e, query)
         entry = {"vec": [round(float(x), 5) for x in vec], "value": value, "exp": time.time() + self.ttl}
         try:
             await self.r.eval("""
