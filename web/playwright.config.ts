@@ -36,6 +36,9 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 120_000,
       env: {
+        // backend/.env can point at a shared database; a test never uses it.
+        SAHAY_DATABASE_URL: "",
+        SAHAY_REDIS_URL: "",
         SAHAY_ENV: demoMode ? "demo" : "dev",
         SAHAY_FLAG_DISCLAIMER_GATE: demoMode ? "true" : "false",
         ...(demoMode ? { SAHAY_AUTH_SECRET: randomBytes(32).toString("hex") } : {}),

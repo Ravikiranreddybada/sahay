@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Check, Refresh, Send } from "@/components/Icons";
-import { inOrg, type TurnResult } from "@/lib/api";
+import { inOrg, WORKSPACE, type TurnResult } from "@/lib/api";
 import { readAnswer, slotsIn } from "@/lib/answer";
 import type { Org } from "@/lib/orgs";
 import { MESSAGE_LIMIT, useAssistant, type Turn } from "./useAssistant";
@@ -15,9 +15,10 @@ const STEP_TEXT: Record<string, string> = {
 
 type Props = { org: Org; firstMessage?: string; onTurn?: (turn: Turn) => void; focusOnOpen?: boolean };
 
-/** The working assistant of one organisation. It needs no login: every visitor gets a private demo copy. */
+/** The working assistant of one organisation. The demo needs no login: every visitor gets a private copy. A live
+ *  client's patient is signed in and sees their own records. */
 export function Assistant({ org, firstMessage, onTurn, focusOnOpen }: Props) {
-  const chat = useAssistant(inOrg(PATIENT, org.id), firstMessage);
+  const chat = useAssistant(org.live ? WORKSPACE : inOrg(PATIENT, org.id), firstMessage);
   const [text, setText] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -37,7 +38,7 @@ export function Assistant({ org, firstMessage, onTurn, focusOnOpen }: Props) {
         <span className={s.mark} aria-hidden>{org.name.charAt(0)}</span>
         <div className={s.who}>
           <h2>{org.name}</h2>
-          <p>AI assistant · demo · you are Ananya Rao</p>
+          <p>{org.live ? "AI assistant. It is not a doctor." : "AI assistant · demo · you are Ananya Rao"}</p>
         </div>
         <button type="button" className={s.restart} onClick={chat.restart} disabled={chat.busy || !chat.entries.length}>
           <Refresh size={16} /> New chat
@@ -48,7 +49,7 @@ export function Assistant({ org, firstMessage, onTurn, focusOnOpen }: Props) {
         <p className={s.sahay}>{org.greeting}</p>
         {chat.entries.map((entry, i) => entry.role === "you"
           ? <p key={entry.id} className={s.you}>{entry.text}</p>
-          : <Reply key={entry.id} result={entry.result} latest={i === chat.entries.length - 1 && !chat.busy} onPick={chat.send} />)}
+          : <Reply key={entry.id} result={entry.result} live={!!org.live} latest={i === chat.entries.length - 1 && !chat.busy} onPick={chat.send} />)}
         {chat.pending && <Confirm result={chat.pending} onDecide={chat.decide} />}
         {chat.busy && <p className={s.working}><span aria-hidden />{step}…</p>}
         {chat.error && <p className={s.error} role="alert"><Alert size={16} /> {chat.error}</p>}
@@ -76,12 +77,12 @@ export function Assistant({ org, firstMessage, onTurn, focusOnOpen }: Props) {
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }} />
         <button type="submit" className={s.send} aria-label="Send" disabled={chat.busy || !text.trim()}><Send size={18} /></button>
       </form>
-      <p className={s.foot}>Synthetic records. Do not enter real health details. In an emergency, call 112.</p>
+      <p className={s.foot}>{org.live ? "Answers come from your hospital's records and documents. " : "Synthetic records. Do not enter real health details. "}In an emergency, call 112.</p>
     </section>
   );
 }
 
-function Reply({ result, latest, onPick }: { result: TurnResult; latest: boolean; onPick: (text: string) => boolean }) {
+function Reply({ result, live, latest, onPick }: { result: TurnResult; live: boolean; latest: boolean; onPick: (text: string) => boolean }) {
   const { paragraphs, sources } = readAnswer(result.answer);
   const slots = latest && result.status === "answered" ? slotsIn(result.answer) : [];
   const urgent = result.intent === "emergency";
@@ -95,7 +96,7 @@ function Reply({ result, latest, onPick }: { result: TurnResult; latest: boolean
         </div>
       )}
       {!!sources.length && <p className={s.sources}><Check size={14} /> From: {sources.join(", ")}</p>}
-      {result.handoff_ticket && <p className={s.sources}>Care request {result.handoff_ticket}. Nobody staffs this demo.</p>}
+      {result.handoff_ticket && <p className={s.sources}>Care request {result.handoff_ticket}. {live ? "The team of your hospital can see it." : "Nobody staffs this demo."}</p>}
     </div>
   );
 }

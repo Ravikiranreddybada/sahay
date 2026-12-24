@@ -1,4 +1,5 @@
 "use client";
+import { attention } from "@/lib/labs";
 import { useEffect, useState } from "react";
 
 type Brief = {
@@ -39,7 +40,7 @@ export function SharedBrief() {
             <ul>{b.medications.map((m) => <li key={m}>{m}</li>)}</ul>
             <h3>Lab values to discuss</h3>
             {b.labs_to_discuss.length
-              ? <ul>{b.labs_to_discuss.map((l) => <li key={l.analyte}>{l.analyte}: {l.points.at(-1)?.value} {l.unit}{l.latest_flag !== "in_range" ? ` (${l.latest_flag})` : ""}{l.change ? ` · ${l.change}` : ""}</li>)}</ul>
+              ? <ul>{b.labs_to_discuss.map((l) => <li key={l.analyte}>{l.analyte}: {l.points.at(-1)?.value} {l.unit}{attention(l.latest_flag) ? ` (${l.latest_flag})` : ""}{l.change ? ` · ${l.change}` : ""}</li>)}</ul>
               : <p className="muted">None out of range or rising on every report.</p>}
             <h3>Questions worth asking</h3>
             {b.questions.length ? <ol>{b.questions.map((q) => <li key={q}>{q}</li>)}</ol> : <p className="muted">Nothing in the records is flagged.</p>}

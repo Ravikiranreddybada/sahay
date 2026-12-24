@@ -3,8 +3,8 @@ import type { Report, ReportItem, ReportSection } from "@/lib/reports";
 import s from "./report.module.css";
 
 const FIXED = {
-  en: { for: "For", made: "Made on", sources: "Sources", demo: "Synthetic demo data", partial: "This report is not complete. Some records could not be shown." },
-  hi: { for: "नाम", made: "तारीख", sources: "स्रोत", demo: "नकली डेमो डेटा", partial: "यह रिपोर्ट पूरी नहीं है। कुछ रिकॉर्ड नहीं दिखाए जा सके।" },
+  en: { for: "For", made: "Made on", sources: "Sources", from: "Read from", demo: "Synthetic demo data", partial: "This report is not complete. Some records could not be shown." },
+  hi: { for: "नाम", made: "तारीख", sources: "स्रोत", from: "यहाँ से पढ़ा गया", demo: "नकली डेमो डेटा", partial: "यह रिपोर्ट पूरी नहीं है। कुछ रिकॉर्ड नहीं दिखाए जा सके।" },
 };
 
 /** One report, on the screen and on paper. The name, the date, the sources and the safety note are always drawn. */
@@ -20,7 +20,7 @@ export function ReportSheet({ report }: { report: Report }) {
         {report.data === "demo" && <p className={s.demo}>{word.demo}</p>}
       </header>
       {!report.complete && <p className={s.warn}>{word.partial}</p>}
-      {report.sections.map((x) => <Section key={x.id} section={x} />)}
+      {report.sections.map((x) => <Section key={x.id} section={x} from={report.data === "live" ? word.from : null} />)}
       <footer>
         <p>{report.safety}</p>
         <p>{word.sources}: {report.sources.length ? [...new Set(report.sources.map(sourceName))].join(", ") : "–"}</p>
@@ -29,13 +29,14 @@ export function ReportSheet({ report }: { report: Report }) {
   );
 }
 
-function Section({ section }: { section: ReportSection }) {
+function Section({ section, from }: { section: ReportSection; from: string | null }) {
   return (
     <section>
       <h3>{section.title}</h3>
       {section.message && <p className={section.state === "empty" ? s.none : s.warn}>{section.message}</p>}
       {!!section.items.length && <ul>{section.items.map((x, i) => <Item key={`${x.label}-${i}`} item={x} />)}</ul>}
       {section.notes.map((n) => <p key={n} className={s.note}>{n}</p>)}
+      {from && !!section.read_from?.length && <p className={s.none}>{from}: {section.read_from.join(", ")}</p>}
     </section>
   );
 }

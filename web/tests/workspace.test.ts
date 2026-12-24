@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import { ORGS, type Org } from "@/lib/orgs";
+import { attention } from "@/lib/labs";
+import { liveDestination } from "@/lib/live";
+import { blankForm, consoleAs, joinLink, missingField, readJoinToken, viewsFor, WORKSPACE, type Option } from "@/lib/workspace";
+
+const fhir: Option = {
+  id: "fhir", name: "Hospital", what: "", sign_in: "signed_token", state: "ready", note: "", key_optional: false, models: [], secret_name: "Private key (PEM)",
+  fields: [{ id: "base_url", label: "FHIR address", hint: "", choices: [] }, { id: "scopes", label: "Permission style", hint: "", choices: [{ id: "v2", name: "v2" }, { id: "v1", name: "v1" }] }],
+};
+const ai: Option = { ...fhir, id: "gemini", sign_in: "api_key", models: ["small", "large"], fields: [], secret_name: "Key" };
+
+describe("who sees which page", () => {
+  it("gives keys and people to an owner, and only daily work to staff", () => {
+    expect(viewsFor("owner")).toEqual(expect.arrayContaining(["connections", "people", "usage", "documents", "patients"]));
+    expect(viewsFor("staff")).toEqual(["setup", "documents", "patients", "reports", "requests", "analytics"]);
+  });
+  it("shows nothing for a patient or an unknown role", () => {
+    expect(viewsFor("patient")).toEqual([]);
+    expect(viewsFor(undefined)).toEqual([]);
+    expect(viewsFor("toString")).toEqual([]);
+  });
+});
+
+describe("an invitation link", () => {
+  const token = "a".repeat(43);
+  it("keeps the token after the #, where no server sees it", () => {
+    expect(new URL(joinLink("https://x.example", token)).search).toBe("");
+    expect(readJoinToken(new URL(joinLink("https://x.example", token)).hash)).toBe(token);
+  });
+  it("refuses something that is not a token", () => {
+    for (const bad of ["", "#", "#short", `#${"a".repeat(101)}`, "#<script>alert(1)</script>aaaa"]) expect(readJoinToken(bad)).toBeNull();
+  });
+});
+
+describe("the connect form", () => {
+  it("starts with the first choice of each list", () => {
+    expect(blankForm(fhir)).toEqual({ base_url: "", scopes: "v2" });
+    expect(blankForm(ai)).toEqual({ fast: "small", smart: "small" });
+  });
+  it("names the first empty field, and the key last", () => {
+    expect(missingField(fhir, blankForm(fhir), "")).toBe("FHIR address");
+    expect(missingField(fhir, { base_url: "https://x", scopes: "v2" }, " ")).toBe("Private key (PEM)");
+    expect(missingField(fhir, { base_url: "https://x", scopes: "v2" }, "k")).toBeNull();
+    expect(missingField({ ...ai, key_optional: true }, blankForm(ai), "")).toBeNull();
+  });
+});
+
+describe("which session a console uses", () => {
+  it("never uses a demo session for a live client", () => {
+    expect(consoleAs({ ...ORGS[0], id: "c-1", live: true } as Org)).toBe(WORKSPACE);
+    expect(consoleAs(ORGS[0])).toBe("ops@sunrise");
+  });
+});
+
+describe("the live web address", () => {
+  it("sends every demo page to the workspace, and keeps the pages that sign-in needs", () => {
+    for (const path of ["/", "/app", "/console", "/demo", "/login", "/signup", "/workspaces", "/brief/abc"]) expect(liveDestination(path), path).toBe("/workspace");
+    for (const path of ["/workspace", "/join", "/auth/callback", "/icon-192.png", "/offline.html", "/sw.js", "/_next/x"]) expect(liveDestination(path), path).toBeNull();
+  });
+});
+
+describe("a lab value", () => {
+  it("asks for attention only when it is outside a known range", () => {
+    expect(["high", "low", "in_range", "no_range", "", null, undefined].map(attention)).toEqual([true, true, false, false, false, false, false]);
+  });
+});

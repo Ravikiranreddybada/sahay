@@ -3,7 +3,7 @@ export type ReportItem = {
   label: string; value: string; details: string[]; flag: string; flag_text: string; attention: boolean;
   points: { date: string; value: number; lab: string; flag: string }[];
 };
-export type ReportSection = { id: string; title: string; state: "ready" | "empty" | "off" | "unavailable"; message: string; items: ReportItem[]; notes: string[]; sources: string[] };
+export type ReportSection = { id: string; title: string; state: "ready" | "empty" | "off" | "unavailable"; message: string; items: ReportItem[]; notes: string[]; sources: string[]; read_from?: string[] };
 export type Report = {
   title: string; organisation: { id: string; name: string; city: string }; patient: string; language: "en" | "hi"; reader: string;
   made_at: string; sections: ReportSection[]; complete: boolean; sources: string[]; safety: string; data: "demo" | "live";
