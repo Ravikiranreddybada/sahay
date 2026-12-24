@@ -77,6 +77,30 @@ test("site: the hero field asks the real assistant, and the text is not in the a
   expect(bad).toEqual([]);
 });
 
+test("console: a change of workspace keeps the view, and Back returns to the workspace", async ({ page }) => {
+  await page.goto("/console?org=sunrise");
+  const workspace = page.getByLabel("Workspace");
+  await expect(page.getByRole("button", { name: "Choose agents" })).toBeVisible();
+  await page.getByRole("navigation", { name: "Console" }).getByRole("button", { name: "Knowledge" }).click();
+  await workspace.selectOption("bluebell");
+  await expect(page).toHaveURL(/org=bluebell/);
+  await expect(page).toHaveURL(/view=knowledge/);
+  await expect(page.getByRole("heading", { name: "Knowledge", exact: true }).first()).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/org=sunrise/);
+  await expect(workspace).toHaveValue("sunrise");
+  await expect(page.getByRole("heading", { name: "Knowledge", exact: true }).first()).toBeVisible();
+});
+
+test("site: Try product keeps an open conversation", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Ask Sahay" }).click();
+  const panel = page.getByRole("dialog", { name: "Try the assistant" });
+  await panel.getByPlaceholder("Type a question").fill("What are the visiting hours?");
+  await page.getByRole("main").getByRole("link", { name: "Explore live demo" }).click();
+  await expect(panel.getByPlaceholder("Type a question")).toHaveValue("What are the visiting hours?");
+});
+
 test("console: the address keeps the view, and a document opens", async ({ page }) => {
   const bad = watch(page);
   await page.goto("/console?org=sunrise");

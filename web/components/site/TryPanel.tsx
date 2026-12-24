@@ -29,12 +29,12 @@ export function TryPanel() {
       const { opener: from, question } = (e as CustomEvent<TryRequest>).detail;
       opener.current = from;
       if (question) setOrg(ORGS[0].id); // the questions on the page are for the first organisation
-      setAsked((now) => ({ n: now.n + 1, question }));
+      if (question || !open) setAsked((now) => ({ n: now.n + 1, question })); // an open chat stays, unless there is a new question
       setOpen(true);
     };
     window.addEventListener(TRY_EVENT, onTry);
     return () => window.removeEventListener(TRY_EVENT, onTry);
-  }, [hidden]);
+  }, [hidden, open]);
 
   const close = () => {
     setOpen(false);

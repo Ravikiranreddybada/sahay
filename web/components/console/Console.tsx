@@ -1,10 +1,10 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Activity, Arrow as Plug, Book, ChatIcon as Inbox, Check, Gauge, Panel as BrandIcon, Person, Sheet } from "@/components/Icons";
 import { delJSON, inOrg, postJSON } from "@/lib/api";
 import { demoLink, KIND_LABEL, ORGS, orgById, type Org } from "@/lib/orgs";
-import { writeParam } from "@/lib/urlState";
+import { readParam, writeParam } from "@/lib/urlState";
 import { useView } from "@/lib/useView";
 import { Walk } from "@/components/site/Walk";
 import { ConnectionsPanel } from "./ConnectionsPanel";
@@ -35,14 +35,21 @@ type Start = { view?: string; walk?: string };
 
 export function Console({ start, view, walk }: Start & { start?: string }) {
   const [orgId, setOrgId] = useState(orgById(start).id);
-  return <Workspace key={orgId} orgId={orgId} onSwitch={(id) => { setOrgId(id); writeParam("org", id); }} view={view} walk={walk} />;
+  const [open, setOpen] = useView(VIEWS, view, "setup"); // here, so a change of workspace keeps the view
+  useEffect(() => {
+    const onBack = () => setOrgId(orgById(readParam("org") ?? start).id);
+    window.addEventListener("popstate", onBack);
+    return () => window.removeEventListener("popstate", onBack);
+  }, [start]);
+  return <Workspace key={orgId} orgId={orgId} onSwitch={(id) => { setOrgId(id); writeParam("org", id); }} view={open} setView={setOpen} walk={walk} />;
 }
 
-function Workspace({ orgId, onSwitch, view: first, walk }: Start & { orgId: string; onSwitch: (id: string) => void }) {
+type WorkspaceProps = { orgId: string; onSwitch: (id: string) => void; view: View; setView: (next: View) => void; walk?: string };
+
+function Workspace({ orgId, onSwitch, view, setView, walk }: WorkspaceProps) {
   const as = inOrg("ops", orgId);
   const state = useOrgChange(as, orgById(orgId));
   const { org, busy, ready, change } = state;
-  const [view, setView] = useView(VIEWS, first, "setup");
   const save: Save = (changes) => change(() => postJSON<Org>("v1/org/settings", changes, as), "Saved. The assistant uses it now.");
   const open = (next: View) => { setView(next); state.clear(); };
 
