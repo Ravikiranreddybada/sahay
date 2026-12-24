@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Activity, Arrow as Plug, Book, ChatIcon as Inbox, Check, Gauge, Panel as BrandIcon, Person, Sheet } from "@/components/Icons";
 import { delJSON, inOrg, postJSON } from "@/lib/api";
 import { demoLink, KIND_LABEL, ORGS, orgById, type Org } from "@/lib/orgs";
+import { writeParam } from "@/lib/urlState";
+import { useView } from "@/lib/useView";
 import { Walk } from "@/components/site/Walk";
 import { ConnectionsPanel } from "./ConnectionsPanel";
 import { ConsoleShell, type NavGroup, useOrgChange } from "./ConsoleShell";
@@ -28,19 +30,19 @@ const TITLES: Record<View, [string, string]> = {
   analytics: ["Analytics", "Numbers from your own demo chats, or sample data."],
 };
 
-const isView = (v: string | undefined): v is View => !!v && v in TITLES;
+const VIEWS = Object.keys(TITLES) as View[];
 type Start = { view?: string; walk?: string };
 
 export function Console({ start, view, walk }: Start & { start?: string }) {
   const [orgId, setOrgId] = useState(orgById(start).id);
-  return <Workspace key={orgId} orgId={orgId} onSwitch={setOrgId} view={view} walk={walk} />;
+  return <Workspace key={orgId} orgId={orgId} onSwitch={(id) => { setOrgId(id); writeParam("org", id); }} view={view} walk={walk} />;
 }
 
 function Workspace({ orgId, onSwitch, view: first, walk }: Start & { orgId: string; onSwitch: (id: string) => void }) {
   const as = inOrg("ops", orgId);
   const state = useOrgChange(as, orgById(orgId));
   const { org, busy, ready, change } = state;
-  const [view, setView] = useState<View>(isView(first) ? first : "setup");
+  const [view, setView] = useView(VIEWS, first, "setup");
   const save: Save = (changes) => change(() => postJSON<Org>("v1/org/settings", changes, as), "Saved. The assistant uses it now.");
   const open = (next: View) => { setView(next); state.clear(); };
 

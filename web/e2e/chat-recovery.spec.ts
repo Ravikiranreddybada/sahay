@@ -64,7 +64,8 @@ test("downloads saved sample data and keeps erased history out of a reloaded cha
   await erase.click();
   await erase.click();
   await expect(page.getByRole("status").filter({ hasText: /Erased 1 conversation/ })).toBeVisible();
-  await page.reload();
+  await page.reload(); // the address keeps the open view
+  await nav.getByRole("tab", { name: "Chat" }).click();
   await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
   await expect(page.locator(".entry-a")).toHaveCount(0);
 });

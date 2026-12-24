@@ -23,7 +23,7 @@ export function ConnectedApps({ user }: { user: string }) {
 
   return (
     <section className="block" aria-label="Connected apps">
-      <h3>Connected apps</h3>
+      <h3 className="section-head">Connected apps</h3>
       <p className="muted">Another assistant, such as Claude Desktop, can read your records here if you approve it. It cannot book, cancel or change anything.</p>
       <p className="muted">Address to add in that app: <code>{data.url}</code></p>
       {err && <div className="err" role="alert">{err}</div>}
