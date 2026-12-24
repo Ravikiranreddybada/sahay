@@ -5,6 +5,8 @@ from __future__ import annotations
 import logging
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from .store.cursor import CursorError
@@ -58,7 +60,14 @@ async def _cursor_error(_request: Request, _exc: Exception) -> JSONResponse:
     return JSONResponse({"detail": "Invalid pagination cursor."}, status_code=422)
 
 
+async def _invalid_request(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Say which field is wrong. Never send back what was typed: it can be a key or a health detail."""
+    detail = [{k: v for k, v in error.items() if k in ("type", "loc", "msg")} for error in exc.errors()]
+    return JSONResponse({"detail": jsonable_encoder(detail)}, status_code=422)
+
+
 def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(CursorError, _cursor_error)
     app.add_exception_handler(SahayError, _sahay_error)  # type: ignore[arg-type]  # narrower exception type
+    app.add_exception_handler(RequestValidationError, _invalid_request)  # type: ignore[arg-type]
     app.add_exception_handler(Exception, _unknown_error)

@@ -14,7 +14,13 @@ from typing import Any
 
 import anthropic
 
-from .base import LLMError, LLMResponse, ToolCall, ToolSpec
+from .base import LLMError, LLMResponse, ToolCall, ToolSpec, error_kind
+
+# These models answer 400 to a forced tool, so the request asks for the call in words instead. They also
+# always think, and thinking counts toward max_tokens. Source, read 2026-12-24:
+# https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools#forcing-tool-use
+NO_FORCED_TOOL = ("claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-fable-5-1", "claude-fable-5-2")
+THINKING_ROOM = 1024
 
 
 def _native(message: dict[str, Any]) -> dict[str, Any]:
@@ -27,6 +33,15 @@ def _native(message: dict[str, Any]) -> dict[str, Any]:
         if b.get("type") == "image" else b for b in content]}
 
 
+def _ask_for_tool(messages: list[dict[str, Any]], tool: str) -> list[dict[str, Any]]:
+    """The same conversation, with a request for one tool at the end of the last user message."""
+    last = messages[-1]
+    content = last["content"]
+    blocks = content if isinstance(content, list) else [{"type": "text", "text": str(content)}]
+    ask = {"type": "text", "text": f"Give your result only by calling the {tool} tool. Do not answer in text."}
+    return [*messages[:-1], {**last, "content": [*blocks, ask]}]
+
+
 class AnthropicLLM:
     name = "anthropic"
     # The Messages API version this SDK sends (2026-10-21) rejects `temperature`, `top_p` and
@@ -34,8 +49,12 @@ class AnthropicLLM:
     # So the router's pinned value cannot be applied here; traces record it as not applied.
     applies_temperature = False
 
-    def __init__(self, timeout_s: float = 20.0) -> None:
+    def __init__(self, timeout_s: float = 20.0, *, api_key: str | None = None, http_client: Any = None) -> None:
         # Retries are owned by our router (it also handles fallback), so SDK retries are off.
+        if api_key:  # a client's own key: nothing from this process's environment may travel with it
+            self._client = anthropic.AsyncAnthropic(api_key=api_key, base_url="https://api.anthropic.com", timeout=timeout_s,
+                                                    max_retries=0, http_client=http_client)
+            return
         self._client = anthropic.AsyncAnthropic(
             api_key=os.environ.get("ANTHROPIC_API_KEY"), timeout=timeout_s, max_retries=0
         )
@@ -61,16 +80,17 @@ class AnthropicLLM:
         }
         if tools:
             kwargs["tools"] = [t.to_anthropic() for t in tools]
-        if tool_choice:
+        if tool_choice and tool_choice.get("type") == "tool" and model in NO_FORCED_TOOL:
+            kwargs |= {"messages": _ask_for_tool(kwargs["messages"], tool_choice["name"]), "max_tokens": max_tokens + THINKING_ROOM,
+                       "tool_choice": {"type": "auto"}, "output_config": {"effort": "low"}}
+        elif tool_choice:
             kwargs["tool_choice"] = tool_choice
         try:
             msg = await self._client.messages.create(**kwargs)
-        except (anthropic.APITimeoutError, anthropic.APIConnectionError, anthropic.RateLimitError) as e:
+        except (anthropic.APITimeoutError, anthropic.APIConnectionError) as e:
             raise LLMError(str(e)) from e
         except anthropic.APIStatusError as e:
-            if e.status_code >= 500 or e.status_code == 529:
-                raise LLMError(str(e)) from e
-            raise
+            raise LLMError(str(e), kind=error_kind(e.status_code)) from e
 
         out = LLMResponse(model=model, stop_reason=msg.stop_reason or "")
         for block in msg.content:

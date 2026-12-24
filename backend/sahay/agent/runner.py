@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager, suppress
 from typing import Any
 
@@ -21,14 +21,16 @@ from ..safety.consent import CONSENT_REQUIRED_TEXT
 from ..safety.pii import redact
 from ..safety.triage import EMERGENCY_MESSAGES, triage
 from ..tenancy.catalog import DEFAULT_ORG
+from ..tenancy.live import is_live
 from ..tenancy.settings import turn_context
-from .graph import DEGRADED_TEXT, Deps, build_graph, log
+from .graph import DEGRADED_TEXT, Deps, build_graph, cache_tenant, log
 
 
 class Agent:
     """Service facade used by the API and the eval runner."""
 
     consent_gate: Any | None = None  # DisclaimerGate; installed by the factory
+    client_gate: Any | None = None  # ClientGate on a live deployment
     # also installed by the factory
     db_pool: Any
     flags: Any
@@ -163,11 +165,8 @@ class Agent:
                 if active:
                     active[0].cancel()
 
-            from ..reliability.redis_backends import RedisAdmissionController
-
-            slot = (admission.slot(on_lease_lost=admission_lost)
-                    if isinstance(admission, RedisAdmissionController) else admission.slot())
-            async with slot as admitted:
+            emergency = bool(message) and triage(redact((message or "")[:2000]).text).emergency
+            async with self._slots(admission, None if emergency else org_id, admission_lost) as admitted:
                 if not admitted:
                     metrics.ADMISSION.labels("rejected").inc()
                     yield {"type": "final", "result": {"status": "busy", "answer": "Sahay is handling many requests. Please retry in a moment.",
@@ -220,6 +219,23 @@ class Agent:
                     metrics.set_inflight(max(0, metrics.IN_FLIGHT._value.get() - 1))
                     self.active_turns = max(0, getattr(self, "active_turns", 0) - 1)
 
+    @asynccontextmanager
+    async def _slots(self, admission: Any, org_id: str | None, lost: Callable[[], None]) -> AsyncIterator[bool]:
+        """A place for this turn: first in the client's own limit, then in the limit of the platform."""
+        from ..reliability.redis_backends import RedisAdmissionController
+
+        shared = admission.slot(on_lease_lost=lost) if isinstance(admission, RedisAdmissionController) else admission.slot()
+        if self.client_gate is None or org_id is None or not is_live(org_id):
+            async with shared as admitted:
+                yield admitted
+            return
+        async with self.client_gate.turn(org_id, on_lease_lost=lost) as allowed:
+            if not allowed:
+                yield False
+                return
+            async with shared as admitted:
+                yield admitted
+
     async def _stream_turn(self, *, user_id: str, thread_id: str, message: str | None,
                            resume: dict[str, Any] | None, org_id: str = DEFAULT_ORG) -> AsyncIterator[dict[str, Any]]:
         config = {"configurable": {"thread_id": self.thread_key(user_id, thread_id)}}
@@ -249,10 +265,15 @@ class Agent:
             t0 = time.perf_counter()
             interrupted: dict[str, Any] | None = None
             try:
-                async with self.deps.cache.single_flight(safe_input.text if org_id == DEFAULT_ORG else f"{org_id}: {safe_input.text}"):
+                org = None
+                if not emergency_turn:  # an emergency needs no settings and no provider
                     async with asyncio.timeout(timeout_s):
-                        # read every turn, so an agent that was just switched off cannot act; an emergency needs no settings
-                        org = None if emergency_turn else await turn_context(self.deps.sql, user_id, org_id)
+                        # read every turn, so an agent that was just switched off cannot act
+                        org = await turn_context(self.deps.sql, user_id, org_id)
+                        if self.deps.clients is not None:
+                            await self.deps.clients.enter(org_id)
+                async with self.deps.cache.single_flight(safe_input.text if org is None else f"{cache_tenant(org)}: {safe_input.text}"):
+                    async with asyncio.timeout(timeout_s):
                         payload: Any = (Command(resume=resume, update={"org": org} if org else None) if resume is not None else
                                         {"query": safe_input.text, "pii_found": safe_input.found, "user_id": user_id,
                                          "thread_id": thread_id, "deadline": deadline, "org": org})
@@ -298,7 +319,7 @@ class Agent:
         from .shadow import run_shadow, should_sample
 
         settings = self.deps.settings
-        if not settings.shadow_candidate_model or not should_sample(trace.trace_id, settings.shadow_sample_rate):
+        if settings.platform_live or not settings.shadow_candidate_model or not should_sample(trace.trace_id, settings.shadow_sample_rate):
             return
 
         async def candidate(query: str) -> str:

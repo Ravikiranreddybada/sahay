@@ -181,3 +181,10 @@ def test_the_whole_api_works_on_a_locked_database(app_client):
     assert c.post("/v1/org/settings", headers=owners["alpha"], json={"greeting": "Hello Alpha"}).status_code == 200
     assert c.get("/v1/org", headers=owners["beta"]).json()["greeting"] != "Hello Alpha"
     assert c.get("/v1/org/queue", headers=owners["beta"]).json() == {"refills": [], "care_requests": []}
+
+
+def test_documents_and_chat_work_on_a_locked_database(app_client):
+    """The whole path with the real saved state: PostgreSQL search, a chat turn, its checkpoint and the next turn."""
+    from tests.test_client_documents import check_documents
+
+    check_documents(app_client, "pg")

@@ -140,6 +140,14 @@ async def build_agent(settings: Settings | None = None, *, provider: LLM | None 
             sql=sql,
             org_indexes=build_indexes(s.kb_dir, index.embedder, reranker),
         )
+        if s.platform_live:
+            from .connections.ai import ClientRouters
+            from .connections.vault import Vault
+            from .tenancy.documents import ClientDocuments
+
+            deps.documents = ClientDocuments(sql, index.embedder, reranker)
+            deps.clients = ClientRouters(s, sql, Vault.from_settings(s), deps.router.budget, redis)
+            stack.push_async_callback(deps.clients.http.close)
         if s.llm_daily_call_limit or s.llm_daily_call_limit_per_user:
             deps.router.quota = CallQuota(sql, total=s.llm_daily_call_limit, per_user=s.llm_daily_call_limit_per_user)
         if s.otlp_endpoint:
@@ -167,6 +175,10 @@ async def build_agent(settings: Settings | None = None, *, provider: LLM | None 
             agent.admission = RedisAdmissionController(redis, s.max_inflight_turns)
         else:
             agent.admission = AdmissionController(s.max_inflight_turns)
+        if s.platform_live:
+            from .tenancy.gate import ClientGate
+
+            agent.client_gate = ClientGate(s, sql, redis)
         yield agent
 
 

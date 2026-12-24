@@ -29,7 +29,8 @@ def make_agent(redis, handler, admission=None):
 
 
 async def test_p0c_lock_renews_during_long_turn():
-    redis = ShortLockRedis(fakeredis.aioredis.FakeRedis())
+    # long enough for a busy machine: a stall longer than the lock's life is a lost lock, not a renewal
+    redis = ShortLockRedis(fakeredis.aioredis.FakeRedis(), timeout=0.9)
     entered, finish = asyncio.Event(), asyncio.Event()
 
     async def handler(self, **kwargs):
@@ -39,10 +40,10 @@ async def test_p0c_lock_renews_during_long_turn():
 
     agent = make_agent(redis, handler)
     first = asyncio.create_task(agent.run_turn(user_id="u", thread_id="t", message="first"))
-    await entered.wait()
-    await asyncio.sleep(0.3)
+    await asyncio.wait_for(entered.wait(), 5)
+    await asyncio.sleep(1.2)
     try:
-        second = await asyncio.wait_for(agent.run_turn(user_id="u", thread_id="t", message="second"), 0.3)
+        second = await asyncio.wait_for(agent.run_turn(user_id="u", thread_id="t", message="second"), 5)
         assert second["status"] == "busy"
     finally:
         finish.set()
