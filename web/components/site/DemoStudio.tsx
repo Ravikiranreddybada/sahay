@@ -1,12 +1,12 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Assistant } from "@/components/assistant/Assistant";
 import type { Turn } from "@/components/assistant/useAssistant";
 import { Check } from "@/components/Icons";
-import { getJSON, inOrg } from "@/lib/api";
 import { sourceName } from "@/lib/answer";
 import { KIND_LABEL, ORGS, orgById, type Org } from "@/lib/orgs";
+import { useOrg } from "@/lib/useOrg";
 import s from "./demo.module.css";
 
 const NODE_NAMES: Record<string, string> = {
@@ -21,24 +21,14 @@ export function DemoStudio({ orgId, question }: { orgId?: string; question?: str
   const [id, setId] = useState(orgById(orgId).id);
   const [first, setFirst] = useState(question);
   const [turn, setTurn] = useState<Turn>(EMPTY);
-  const [saved, setSaved] = useState<Record<string, Org>>({});
-
-  // The visitor may have changed this organisation in the console.
-  useEffect(() => {
-    let left = false;
-    getJSON<Org>("v1/org", inOrg("U1001", id)).then((org) => { if (!left) setSaved((all) => ({ ...all, [id]: org })); })
-      .catch(() => undefined); // the page already shows the start values; the chat reports a real failure
-    return () => { left = true; };
-  }, [id]);
-
-  const org = saved[id] ?? orgById(id);
+  const org = useOrg(id);
   const choose = (next: string) => { setId(next); setFirst(undefined); setTurn(EMPTY); };
   return (
     <div className={s.studio} style={{ "--org": org.accent_hex } as React.CSSProperties}>
       <fieldset className={s.picker}>
         <legend>Choose an organisation</legend>
         {ORGS.map((o) => (
-          <label key={o.id} style={{ "--own": (saved[o.id] ?? o).accent_hex } as React.CSSProperties}>
+          <label key={o.id} style={{ "--own": (o.id === id ? org : o).accent_hex } as React.CSSProperties}>
             <input type="radio" name="org" value={o.id} checked={o.id === id} onChange={() => choose(o.id)} />
             <span>{KIND_LABEL[o.kind]}</span><b>{o.name}</b>
           </label>

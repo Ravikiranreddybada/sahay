@@ -29,12 +29,12 @@ export function Section({ id, title, lead, children, tint }: { id: string; title
   );
 }
 
-export function Closing({ title = "Ask it something", text = "Choose an organisation and type a question. There is no login." }: { title?: string; text?: string }) {
+export function Closing({ title = "Ask it something", text = "Choose an organisation and type a question. There is no login.", link = { href: "/demos", label: "See the six tasks" } }: { title?: string; text?: string; link?: { href: string; label: string } }) {
   return (
     <section className={s.closing} aria-labelledby="closing">
       <div className={s.in}>
         <div><h2 id="closing">{title}</h2><p>{text}</p></div>
-        <div className={s.actions}><TryButton className={s.action}>Try product <Arrow size={18} /></TryButton><Action href="/demos" quiet>See the six tasks</Action></div>
+        <div className={s.actions}><TryButton className={s.action}>Try product <Arrow size={18} /></TryButton><Action href={link.href} quiet>{link.label}</Action></div>
       </div>
     </section>
   );

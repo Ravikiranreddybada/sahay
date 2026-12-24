@@ -13,7 +13,7 @@
 .picker label:has(:checked) span { color: #fff; }
 .picker label:has(:focus-visible) { outline: 2.5px solid var(--act); outline-offset: 3px; }
 .picker p { margin-top: 10px; color: var(--soft); font-size: 15.5px; }
-.chat { height: min(760px, calc(100dvh - 110px)); min-height: 540px; }
+.chat { height: min(760px, calc(100dvh - 236px)); min-height: 520px; }
 .trace { font-size: 15.5px; }
 .trace > p { color: var(--soft); }
 .trace ol, .trace ul { margin: 0; padding: 0; list-style: none; }
@@ -34,5 +34,6 @@
   .picker legend { grid-column: 1 / -1; }
   .picker label { padding: 8px 12px; }
   .picker p { grid-column: 1 / -1; margin-top: 2px; }
+  .chat { height: calc(100dvh - 96px); }
   .trace { grid-column: 1; }
 }
