@@ -108,7 +108,7 @@ test("a hospital sets itself up, and its patient gets answers from its records",
   await page.getByRole("button", { name: "Invite Suresh Iyer" }).click();
   await page.getByLabel("E-mail of Suresh Iyer").fill("suresh@home.test");
   await page.getByRole("button", { name: "Make the link" }).click();
-  const patientLink = await page.getByLabel("Invitation link").inputValue();
+  const patientLink = await page.getByRole("textbox", { name: "Invitation link" }).inputValue();
   await check(page, "patients");
   await page.getByRole("button", { name: "Done" }).click();
 
@@ -130,7 +130,7 @@ test("a hospital sets itself up, and its patient gets answers from its records",
   await page.getByLabel("Name").fill("Nurse Rao");
   await page.getByLabel("E-mail").fill("nurse@city.test");
   await page.getByRole("button", { name: "Make the invitation link" }).click();
-  const staffLink = await page.getByLabel("Invitation link").inputValue();
+  const staffLink = await page.getByRole("textbox", { name: "Invitation link" }).inputValue();
   await check(page, "people");
 
   // The patient, in another browser.
