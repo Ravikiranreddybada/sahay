@@ -23,6 +23,7 @@
 
 .tools { display: grid; gap: 28px; min-width: 0; }
 .head summary { display: flex; align-items: center; min-height: 48px; border-top: 1.5px solid var(--ink); font-weight: 650; cursor: pointer; }
+.head summary:hover { color: var(--act-deep); text-decoration: underline; text-underline-offset: 3px; }
 .head summary::after { content: "+"; margin-left: auto; color: var(--act); font-size: 24px; font-weight: 500; }
 .head[open] summary::after { content: "–"; }
 .head form { display: grid; gap: 14px; padding-top: 6px; }

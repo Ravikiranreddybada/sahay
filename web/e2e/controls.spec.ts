@@ -47,7 +47,7 @@ function measure({ selector, min }: { selector: string; min: number }) {
     if (box.width <= 1 || box.right <= 0) continue; // screen-reader text and closed drawers
     const field = el.matches("input, select, textarea");
     const name = (el.getAttribute("aria-label") || el.innerText || el.title || el.querySelector("title")?.textContent
-      || (el as HTMLInputElement).labels?.[0]?.innerText || (field && (el as HTMLInputElement).placeholder) || (el.getAttribute("aria-labelledby") ?? "")).trim();
+      || (el as HTMLInputElement).labels?.[0]?.textContent || (field && (el as HTMLInputElement).placeholder) || (el.getAttribute("aria-labelledby") ?? "")).trim();
     const id = `${el.tagName.toLowerCase()}${el.className ? `.${String(el.className).split(" ")[0]}` : ""} "${name.slice(0, 40)}"`;
     if (!name) out.push(`${id}: no name`);
     const css = getComputedStyle(el);
@@ -79,7 +79,7 @@ for (const [name, view] of Object.entries(VIEWS)) {
   });
 
   test(`${name}: every button changes on hover and does something on click`, async ({ browser }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(480_000); // each control gets a fresh page, and the Evals view has about 80
     const dead: string[] = [];
     const BUTTONS = "button:not(:disabled):not([aria-hidden]):not([aria-selected=true]):not([aria-pressed=true]):not([aria-current]):not([aria-checked=true][role=radio]), summary";
     for (let i = 0, total = 1; i < total; i += 1) {
