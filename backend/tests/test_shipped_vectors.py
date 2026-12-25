@@ -5,7 +5,8 @@ import httpx
 from sahay.config import Settings
 from sahay.rag.choose import dense_embedder
 from sahay.rag.gemini_embed import GeminiEmbedder
-from sahay.rag.ship_vectors import shipped_texts
+from sahay.rag.index import HybridIndex
+from sahay.tenancy.knowledge import build_indexes
 
 MODEL = "gemini-embedding-2"
 
@@ -20,4 +21,7 @@ def test_every_document_has_a_shipped_vector(tmp_path, monkeypatch) -> None:
         raise AssertionError("a document was sent to Google: run python -m sahay.rag.ship_vectors")
 
     embedder._client = httpx.Client(transport=httpx.MockTransport(no_network))
-    assert embedder.embed(shipped_texts(settings)).any(axis=1).all()
+    main = HybridIndex(embedder)  # built the same way the app builds them when it starts
+    main.load_dir(settings.kb_dir)
+    for index in [main, *build_indexes(settings.kb_dir, embedder).values()]:
+        assert index.vectors.any(axis=1).all()
