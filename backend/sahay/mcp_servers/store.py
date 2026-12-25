@@ -123,6 +123,14 @@ CREATE INDEX IF NOT EXISTS app_actions_person_idx ON app_actions (org_id, sub);
 CREATE TABLE IF NOT EXISTS org_reports (report_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, every TEXT NOT NULL, first_day TEXT NOT NULL, last_day TEXT NOT NULL, body TEXT NOT NULL, made_by TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL, UNIQUE (org_id, every, first_day));
 CREATE TABLE IF NOT EXISTS schedules (schedule_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, kind TEXT NOT NULL, every TEXT NOT NULL, who TEXT NOT NULL, question TEXT NOT NULL DEFAULT '', answer TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL, done_day TEXT NOT NULL, ran_at DOUBLE PRECISION, tries INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS schedules_org_idx ON schedules (org_id, kind);
+-- events, webhooks, alerts and the website chat (migration 035)
+CREATE TABLE IF NOT EXISTS org_events (event_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, kind TEXT NOT NULL, ref TEXT NOT NULL, urgent INTEGER NOT NULL, at DOUBLE PRECISION NOT NULL, told INTEGER NOT NULL DEFAULT 0, UNIQUE (org_id, kind, ref));
+CREATE TABLE IF NOT EXISTS webhooks (hook_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, url TEXT NOT NULL, secret TEXT NOT NULL, created_by TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL);
+CREATE INDEX IF NOT EXISTS webhooks_org_idx ON webhooks (org_id);
+CREATE TABLE IF NOT EXISTS webhook_sends (event_id TEXT NOT NULL, hook_id TEXT NOT NULL, org_id TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0, next_at DOUBLE PRECISION NOT NULL, status TEXT NOT NULL DEFAULT 'waiting', detail TEXT NOT NULL DEFAULT '', done_at DOUBLE PRECISION, PRIMARY KEY (event_id, hook_id));
+CREATE INDEX IF NOT EXISTS webhook_sends_due_idx ON webhook_sends (next_at) WHERE status = 'waiting';
+CREATE TABLE IF NOT EXISTS staff_alerts (org_id TEXT NOT NULL, sub TEXT NOT NULL, level TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL, PRIMARY KEY (org_id, sub));
+CREATE TABLE IF NOT EXISTS widgets (org_id TEXT PRIMARY KEY, public_key TEXT NOT NULL UNIQUE, origins TEXT NOT NULL, enabled INTEGER NOT NULL, daily_limit INTEGER NOT NULL, day TEXT NOT NULL DEFAULT '', used INTEGER NOT NULL DEFAULT 0, updated_by TEXT NOT NULL, updated_at DOUBLE PRECISION NOT NULL);
 -- erasure bookkeeping (migration 020)
 CREATE TABLE IF NOT EXISTS idempotency_owners (key TEXT PRIMARY KEY, user_id TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idempotency_owners_user_idx ON idempotency_owners(user_id);

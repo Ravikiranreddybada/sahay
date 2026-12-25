@@ -3,6 +3,7 @@ import { postJSON, WORKSPACE } from "@/lib/api";
 import { reasonText, when } from "@/lib/workspace";
 import { useLoad } from "@/components/console/useLoad";
 import { Say } from "./Parts";
+import { MyAlerts } from "./MyAlerts";
 import { useAction } from "./useAction";
 import c from "@/components/console/console.module.css";
 import s from "./workspace.module.css";
@@ -23,6 +24,7 @@ export function RequestsPage() {
   return (
     <>
       <Say message={action.message} />
+      <MyAlerts />
       <button type="button" className={c.quiet} onClick={reload} disabled={busy}>Refresh</button>
       {error && <p className={c.error} role="alert">{error}</p>}
       {!data && !error && <p className={c.muted} role="status">Reading the requests…</p>}

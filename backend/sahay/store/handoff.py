@@ -15,6 +15,7 @@ from ..safety.pii import redact_packet
 from .cursor import decode_cursor, encode_cursor
 
 _KEYS = ["ticket_id", "thread_id", "user_id", "priority", "reason", "packet", "status", "created_at"]
+_NEW = ("ticket_id", "reason", "created_at")
 # Open tickets first, then by priority, then newest. The ticket id breaks ties.
 _AFTER = ("((status='open') < {p} OR ((status='open') = {p} AND (priority > {p} OR (priority = {p} AND "
           "(created_at, ticket_id) < ({at}, {p})))))")
@@ -66,6 +67,13 @@ class HandoffQueue:
             rows = self.db.execute(f"SELECT {', '.join(_KEYS)} FROM handoffs WHERE user_id=? ORDER BY created_at DESC LIMIT ?",
                                    (user_id, limit)).fetchall()
         return [{**dict(zip(_KEYS, r, strict=False)), "packet": json.loads(r[5])} for r in rows]
+
+    def since(self, user_ids: list[str], at: float) -> list[dict[str, Any]]:
+        """New tickets of these people, without the text: only what an alert needs."""
+        with self._lock:
+            rows = self.db.execute("SELECT ticket_id, reason, created_at FROM handoffs WHERE created_at >= ? AND user_id IN "
+                                   "(SELECT value FROM json_each(?)) ORDER BY created_at", (at, json.dumps(user_ids))).fetchall()
+        return [dict(zip(_NEW, r, strict=True)) for r in rows]
 
     def page(self, limit: int = 50, *, before: str | None = None) -> tuple[list[dict[str, Any]], str | None]:
         where, args = "", []
@@ -121,6 +129,12 @@ class AsyncPostgresHandoffQueue:
                 """SELECT ticket_id, thread_id, user_id, priority, reason, packet, status, EXTRACT(EPOCH FROM created_at)::float8
                    FROM handoffs WHERE user_id=%s ORDER BY created_at DESC LIMIT %s""", (user_id, limit))
             return [dict(zip(_KEYS, row, strict=False)) for row in await cur.fetchall()]
+
+    async def since(self, user_ids: list[str], at: float) -> list[dict[str, Any]]:
+        async with self.pool.connection() as conn:
+            cur = await conn.execute("SELECT ticket_id, reason, EXTRACT(EPOCH FROM created_at)::float8 FROM handoffs "
+                                     "WHERE created_at >= to_timestamp(%s) AND user_id = ANY(%s) ORDER BY created_at", (at, user_ids))
+            return [dict(zip(_NEW, r, strict=True)) for r in await cur.fetchall()]
 
     async def page(self, limit: int = 50, *, before: str | None = None) -> tuple[list[dict[str, Any]], str | None]:
         where, args = "", []

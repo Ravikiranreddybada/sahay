@@ -328,3 +328,8 @@ owner's invitation to a patient's answer, a refill closed by staff, and a second
 | G-20 | Search per client | BUILT |
 | G-21 | Load test | BUILT |
 | G-22 | Live operations | BLOCKED: restore, full client delete and the usage page are built and tested, alert rules are written; always-on hosting, scheduled backups and alert delivery need a hosting budget |
+| G-23 | E-mail: invitations, report links | TODO: built with passing tests; not used in a browser; nothing was really sent (needs a Resend key) |
+| G-24 | Staff apps over MCP: Slack, Gmail, Calendar | TODO: built with passing tests; not used in a browser; stand-ins only (needs OAuth apps) |
+| G-25 | Work reports, schedules, staff questions | TODO: built with passing tests; not used in a browser |
+| G-26 | Second search, two-query search, MCP documents and prompts | BUILT for MCP; the two search flags are off until a real model is measured |
+| G-27 | Website chat, webhooks, staff alerts | TODO: built with passing tests; not used in a browser. The security headers were checked over HTTP, and the new SQL on PostgreSQL 17 with the row lock (without the vector tables) |

@@ -4,7 +4,7 @@ Status date: 2026-12-25. **Works** = in the code and covered by a test. **Planne
 
 | Service | Works | Planned |
 |---|---|---|
-| Conversational AI | Chat with sources, confirmations and streaming steps | Embeddable widget for other sites (the site blocks framing today) |
+| Conversational AI | Chat with sources, confirmations and streaming steps | A hand-off to a person from the website chat |
 | Appointments | Find, book, list, move, cancel; one slot, one person | Real calendar systems |
 | Doctor finder | Search by specialty in the organisation | Search by language, insurance or distance |
 | Medical knowledge | 10 MedlinePlus topics plus each organisation's documents, with sources | WHO, DailyMed, ICMR and PubMed collections |
@@ -19,11 +19,18 @@ Status date: 2026-12-25. **Works** = in the code and covered by a test. **Planne
 | Safety | Emergency rules, confirmation, grounding check, consent, erasure | Clinical review of content and rules |
 | Admin console | Brand, agents, reports, connections, knowledge search, queue, analytics | none |
 | Client workspace (built, not deployed) | Staff accounts and roles, own AI key, own documents, hospital records (FHIR R4, read only), medicine source, limits and usage. Tested with made-up services only | A first real client, ABDM |
-| Reports | One standard format for each organisation: letterhead, patient box, report number, tables, sign-off line, A4 print in English and Hindi ([format](report-format.md)) | Electronic signature, stored copies, e-mail |
+| Reports | One standard format for each organisation: letterhead, patient box, report number, tables, sign-off line, A4 print in English and Hindi ([format](report-format.md)). An expiring link by e-mail | Electronic signature, stored copies |
+| Work reports (live clients) | Week or month in numbers, CSV, print, by schedule, link by e-mail | More periods |
+| E-mail (live clients) | Invitations, report links and alerts through Resend, sealed queue, tries again. **Tested with a stand-in; nothing was really sent** | A verified sender address |
+| Staff apps (live clients) | Slack, Gmail and Google Calendar over MCP; each person signs in; each send needs a yes; saved questions on a schedule. **Tested with stand-ins only** | Notion, CRM, more apps |
+| Website chat (live clients) | One line of code, approved documents only, saved websites only, limit for each day | Own colours for the button |
+| Webhooks and staff alerts (live clients) | Signed messages with an id and a time, tries again, test button; each staff member chooses e-mail alerts | Alerts in Slack |
 | Voice calls | none | Phone agent |
 
 ## What we do not claim
 
+- No page of the client workspace that was added on 2026-12-25 was used in a real browser yet.
+- The second search, two-query search, specialists and judge are off. They were not measured with a real model.
 - No clinical validation. No HIPAA, ISO or SOC certificate.
 - No customers. The site shows no logos, quotes or savings numbers.
 - The demo has no staff. A care request is stored, and nobody answers it.

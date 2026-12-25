@@ -4,7 +4,7 @@ import type { Messages } from "@/lib/i18n";
 
 /** Keep source links together, so they don't interrupt the answer. */
 export function Answer({ text, copy, onCite }: { text: string; copy: Messages; onCite?: (trigger: HTMLButtonElement) => void }) {
-  const marker = /\[([a-z_]+#[a-z0-9-]+|tool:[a-z_]+)\]/g;
+  const marker = /\[([a-z_][a-z0-9_-]*#[a-z0-9-]+|tool:[a-z_]+)\]/g;
   const labels = [...new Set(Array.from(text.matchAll(marker), (match) => sourceLabel(match[1], copy)))];
   const paragraphs = text.replace(marker, "").replace(/[ \t]+([,.!?])/g, "$1").split(/\n{2,}/);
   return (

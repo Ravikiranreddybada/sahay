@@ -18,10 +18,11 @@ import { PeoplePage } from "./PeoplePage";
 import { RequestsPage } from "./RequestsPage";
 import { Leave } from "./SignIn";
 import { UsagePage } from "./UsagePage";
+import { WebsitePage } from "./WebsitePage";
 import c from "@/components/console/console.module.css";
 
 const GROUPS: NavGroup<View>[] = [
-  { title: "Set up", items: [{ id: "setup", label: "Overview", icon: Check }, { id: "connections", label: "Connections", icon: Plug }, { id: "documents", label: "Documents", icon: Book }, { id: "brand", label: "Brand", icon: BrandIcon }, { id: "agents", label: "Agents", icon: Activity }, { id: "people", label: "People", icon: Person }] },
+  { title: "Set up", items: [{ id: "setup", label: "Overview", icon: Check }, { id: "connections", label: "Connections", icon: Plug }, { id: "documents", label: "Documents", icon: Book }, { id: "website", label: "Website chat", icon: Inbox }, { id: "brand", label: "Brand", icon: BrandIcon }, { id: "agents", label: "Agents", icon: Activity }, { id: "people", label: "People", icon: Person }] },
   { title: "Run", items: [{ id: "patients", label: "Patients", icon: Heart }, { id: "reports", label: "Reports", icon: Sheet }, { id: "requests", label: "Requests", icon: Inbox }, { id: "apps", label: "Apps", icon: Apps }, { id: "analytics", label: "Analytics", icon: Gauge }, { id: "orgreport", label: "Work reports", icon: Sheet }, { id: "usage", label: "Usage", icon: Gauge }] },
 ];
 const TITLES: Record<View, [string, string]> = {
@@ -30,6 +31,7 @@ const TITLES: Record<View, [string, string]> = {
   documents: ["Documents", "The assistant answers from these after you approve them."],
   brand: ["Brand", "The colour and the first words that your patients see."],
   agents: ["Agents", "A change works from the next message."],
+  website: ["Website chat", "A small chat on your own website, for everybody."],
   people: ["People", "Who can open this workspace, and what each person can do."],
   patients: ["Patients", "Attach the right hospital record, then invite the patient."],
   reports: ["Reports", "Choose what the report shows, then make it for a patient."],
@@ -56,6 +58,7 @@ export function WorkspaceConsole({ start, view: first }: { start: Org; view?: st
       {view === "documents" && <DocumentsPage org={org} />}
       {view === "brand" && <Brand key={`${org.accent}${org.greeting}`} org={org} busy={busy} save={save} />}
       {view === "agents" && <Agents org={org} busy={busy} save={save} />}
+      {view === "website" && <WebsitePage />}
       {view === "people" && <PeoplePage org={org} />}
       {view === "patients" && <PatientsPage org={org} />}
       {view === "reports" && <ReportsPanel org={org} />}

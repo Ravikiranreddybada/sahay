@@ -38,7 +38,7 @@ from .ownership import WhatsAppOwnership, action_hash
 GRAPH = "https://graph.facebook.com/v21.0"
 YES = {"yes", "y", "haan", "ha", "han", "confirm", "ok", "okay", "go ahead", "confirm_yes"}
 NO = {"no", "n", "nahi", "nahin", "cancel", "stop", "don't", "dont", "confirm_no"}
-CITE = re.compile(r"\s*\[(?:[a-z_]+#[a-z0-9-]+|tool:[a-z_]+)\]")
+CITE = re.compile(r"\s*\[(?:[a-z_][a-z0-9_-]*#[a-z0-9-]+|tool:[a-z_]+)\]")
 CONFIRM = re.compile(r"^(?P<word>[a-z_' ]+?)(?:[\s:#-]+(?P<code>\d{6}))?$")
 LINK = re.compile(r"^link[\s:]+([a-z0-9]{8})$", re.I)
 MAX_BODY = 4096

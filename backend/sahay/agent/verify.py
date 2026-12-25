@@ -22,7 +22,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-CITE = re.compile(r"\[([a-z_]+#[a-z0-9-]+|tool:[a-z_]+)\]")
+CITE = re.compile(r"\[([a-z_][a-z0-9_-]*#[a-z0-9-]+|tool:[a-z_]+)\]")
 NUM = re.compile(r"(?:₹\s?)?\b\d[\d,]*(?:\.\d+)?\b")
 # "(3) …" or a line starting "3. …" numbers a list item; it is not a figure that needs a source
 LIST_MARKER = re.compile(r"\(\d{1,2}\)(?=\s)|(?m:^[ \t]*\d{1,2}[.)](?=\s))")

@@ -6,6 +6,7 @@ import { useLoad } from "@/components/console/useLoad";
 import { Field, Remove, Say } from "./Parts";
 import { KeyFile } from "./KeyFile";
 import { useAction } from "./useAction";
+import { Webhooks } from "./Webhooks";
 import c from "@/components/console/console.module.css";
 import g from "@/components/console/connections.module.css";
 import s from "./workspace.module.css";
@@ -69,6 +70,7 @@ export function ConnectionsPage() {
                   : <button type="button" className={c.quiet} aria-label={`Connect ${o.name}`} onClick={() => { action.clear(); setAdding(o); }}>Connect</button>}</li>))}</ul>)}
         </Section>
       ))}
+      <Webhooks />
     </>
   );
 }
