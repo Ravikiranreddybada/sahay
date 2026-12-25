@@ -100,6 +100,18 @@ def test_the_patient_reads_the_hospital_record_and_a_refill_reaches_the_webhook_
     assert arrives(http, "mails", lambda m: m["to"] == "nurse@city.test" and "waits in Sahay" in m["subject"])
 
 
+def test_an_invited_person_joins_once_and_a_second_webhook_is_signed_correctly(http):
+    owner = who(http, "owner@city.test")
+    post(http, "/org/people/invitations", owner, {"email": "new@city.test", "name": "New Person", "role": "staff", "send": True})
+    letter = arrives(http, "mails", lambda m: m["to"] == "new@city.test")[0]["text"]
+    token = re.search(r"/join\S*?([\w-]{20,})", letter)[1]
+    post(http, "/join", who(http, "new@city.test"), {"token": token})
+    assert http.post("/v1/join", headers=who(http, "new@city.test"), json={"token": token}).status_code == 404
+    hook = post(http, "/org/webhooks", owner, {"url": "https://hooks.city.test/second"})
+    post(http, f"/org/webhooks/{hook['hook_id']}/test", owner)
+    assert all(h["signature"] for h in arrives(http, "hooks", lambda h: "test" in h["body"]))
+
+
 def test_an_emergency_gets_the_fixed_answer(http):
     assert "112" in str(post(http, "/chat", who(http, "suresh@home.test"), {"message": "I have severe chest pain", "thread_id": "t3"}))
 
@@ -142,6 +154,12 @@ def test_the_website_chat_and_the_schedules_work(http):
     assert "16:00" in said["answer"], said
     assert http.post("/showcase/run-schedules").json() == {"done": True}
     assert arrives(http, "mails", lambda m: "Sahay report" in m["subject"])
+
+
+def test_it_refuses_a_real_service(tmp_path):
+    run = subprocess.run([sys.executable, "-c", "import loadtest.showcase_app"], cwd=BACKEND, env=_env(8999, tmp_path, SAHAY_WHATSAPP_ACCESS_TOKEN="x"),
+                         capture_output=True, text=True, timeout=60)
+    assert run.returncode != 0 and "must reach no real service" in run.stderr
 
 
 @pytest.mark.parametrize("wrong", [{"SAHAY_ENV": "demo"}, {"SHOWCASE_API_URL": "https://sahay.example.com"}, {"SAHAY_DATABASE_URL": "postgresql://x/y"}])
