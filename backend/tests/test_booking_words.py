@@ -165,3 +165,15 @@ async def test_a_cancel_in_any_wording_names_one_visit_or_asks():
     one = await after_the_model_chose(ap.CANCEL_TOOL, "get rid of the thing with Dr Khan", (BOOKED, other))
     assert isinstance(one, ap.Card) and one.args == {"booking_id": "BKG-2"}
     assert isinstance(await after_the_model_chose(ap.CANCEL_TOOL, "something came up, call it off", (BOOKED, other)), ap.Reply)
+
+
+def test_times_that_the_model_read_itself_can_be_chosen():
+    from sahay.agent import appointments
+
+    slot = {"slot_id": "S-202", "doctor": "Dr. Ishaan Varma", "time": "2026-12-26 16:30", "mode": "video", "fee": 900}
+    read_by_model = [{"tool": appointments.OPTIONS, "result": {"booking_id": "BKG-1", "slots": [slot]}}]
+    offer = appointments.next_offer(None, read_by_model, abstained=False)
+    assert appointments.choices(offer)[0]["send"] == "Move appointment BKG-1 to S-202"
+    fresh = {"tool": appointments.MOVE_TOOL, "items": [slot], "booking_id": "BKG-9", "left": appointments.KEEP_TURNS + 1}
+    assert appointments.next_offer(fresh, read_by_model, abstained=False)["booking_id"] == "BKG-9"
+    assert appointments.next_offer(None, read_by_model, abstained=True) is None
