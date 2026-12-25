@@ -12,7 +12,7 @@ export default function Page() {
       <PageHead title="How one question travels" actions={<><Action href={`${DOCS}/README.md`}>Read the documents</Action><Action href="/developers" quiet>Use the API</Action></>}>
         One LangGraph engine, one tool hub and one database serve every organisation.
       </PageHead>
-      <Section id="layers" title="The layers" tint>
+      <Section id="layers" title="The layers" tint="mint">
         <Rows items={[
           { title: "Website", text: "Next.js on Vercel. It sends the message and shows each step as it happens." },
           { title: "API and session", text: "FastAPI on Render. The signed session says who is asking and for which organisation." },
@@ -25,7 +25,7 @@ export default function Page() {
         ]} />
       </Section>
       <Section id="graph" title="The graph" lead="Choose a message to see the steps it uses."><Engine /></Section>
-      <Section id="apart" title="How organisations stay apart" tint>
+      <Section id="apart" title="How organisations stay apart" tint="butter">
         <Rows items={[
           { title: "The session decides", text: "No address or message can choose another organisation. It is inside the signed token." },
           { title: "Separate copies", text: "Patients, bookings, settings, search indexes and saved answers all belong to one organisation." },

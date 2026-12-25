@@ -60,7 +60,7 @@ export function Disclaimer({ state, label, reloadLabel }: { state: ReturnType<ty
       {required && <p>{notice.text}</p>}
       {error && <div className="err" role="alert">{error}</div>}
       {required && (
-        <button className="btn primary" disabled={busy} onClick={(e) => { e.stopPropagation(); void accept(); }}>{label}</button>
+        <button className="btn primary" aria-busy={busy} disabled={busy} onClick={(e) => { e.stopPropagation(); void accept(); }}>{label}</button>
       )}
       {error && (
         <button className="btn ghost" disabled={busy} onClick={(e) => { e.stopPropagation(); void refresh(); }}>{reloadLabel}</button>

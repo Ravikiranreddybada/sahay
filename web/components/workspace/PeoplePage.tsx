@@ -62,7 +62,7 @@ export function PeoplePage({ org }: { org: Org }) {
         <label className={c.field}>Role<select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
           {(owner ? ["staff", "admin", "owner"] as const : ["staff"] as const).map((r) => <option key={r} value={r}>{ROLE[r]}</option>)}</select></label>
         <SendChoice ready={data?.email_ready} on={send} onChange={setSend} />
-        <button type="submit" className={c.primary} disabled={action.busy}>{data?.email_ready && send ? "Send the invitation" : "Make the invitation link"}</button>
+        <button type="submit" className={c.primary} aria-busy={action.busy} disabled={action.busy}>{data?.email_ready && send ? "Send the invitation" : "Make the invitation link"}</button>
         <p className={c.muted}>Invite a patient under Patients, so that the right record is attached.</p>
       </form>
     </>

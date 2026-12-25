@@ -62,7 +62,7 @@ function Editor({ org, setup }: { org: Org; setup: ReportSetup }) {
         <p className={c.muted}>Always on: {setup.locked.join(", ")}.</p>
         {!maySave && <p className={c.muted}>You can try other choices here. An owner or an admin saves them.</p>}
         {maySave && <div className={s.actions}>
-          <button type="submit" className={c.primary} disabled={busy || !changed}>{busy ? "Saving…" : "Save the report"}</button>
+          <button type="submit" className={c.primary} aria-busy={busy} disabled={busy || !changed}>{busy ? "Saving…" : "Save the report"}</button>
           <button type="button" className={c.quiet} disabled={busy || (sameTemplate(template, setup.default) && !changed)}
             onClick={() => void store(() => delJSON("v1/org/reports/template", as), "Back to the default report.")}>Undo</button>
         </div>}
@@ -74,7 +74,7 @@ function Editor({ org, setup }: { org: Org; setup: ReportSetup }) {
       <div className={s.preview}>
         <div className={s.bar}>
           <Pick label={org.live ? "Patient" : "Demo patient"} value={patient} options={Object.fromEntries(setup.patients.map((p) => [p.id, p.name]))} onPick={setPatient} />
-          {org.live && <button type="button" className={c.primary} disabled={!patient || preview.busy} onClick={() => setAsked({ patient, template })}>{preview.busy ? "Reading…" : "Make the report"}</button>}
+          {org.live && <button type="button" className={c.primary} aria-busy={preview.busy} disabled={!patient || preview.busy} onClick={() => setAsked({ patient, template })}>{preview.busy ? "Reading…" : "Make the report"}</button>}
           <button type="button" className={c.quiet} disabled={!shown || !preview.report || preview.busy || old} onClick={() => window.print()}>Print or save as PDF</button>
         </div>
         {preview.error && <p className={c.error} role="alert">{preview.error}</p>}

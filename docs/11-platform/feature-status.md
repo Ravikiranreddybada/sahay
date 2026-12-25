@@ -4,7 +4,7 @@ Status date: 2026-12-25. **Works** = in the code and covered by a test. **Planne
 
 | Service | Works | Planned |
 |---|---|---|
-| Conversational AI | Chat with sources, confirmations and streaming steps | A hand-off to a person from the website chat |
+| Conversational AI | Chat with sources that open the exact passage, confirmations, streaming steps, copy and read aloud | A hand-off to a person from the website chat |
 | Appointments | Find, book, list, move, cancel; one slot, one person | Real calendar systems |
 | Doctor finder | Search by specialty in the organisation | Search by language, insurance or distance |
 | Medical knowledge | 10 MedlinePlus topics plus each organisation's documents, with sources | WHO, DailyMed, ICMR and PubMed collections |
@@ -17,7 +17,7 @@ Status date: 2026-12-25. **Works** = in the code and covered by a test. **Planne
 | Integrations | MCP (5 servers and an outside gateway), FHIR R4 import and export, OpenID Connect, OpenTelemetry | EHR, CRM, contact centre, payment systems |
 | WhatsApp | Adapter for the Cloud API, and a simulator in the demo | Live number |
 | Safety | Emergency rules, confirmation, grounding check, consent, erasure | Clinical review of content and rules |
-| Admin console | Brand, agents, reports, connections, knowledge search, queue, analytics | none |
+| Admin console | Brand, agents, reports, connections, knowledge search, documents that open, queue with a filter, analytics; each view has its own address | none |
 | Client workspace (built, switched off in the public demo) | Staff accounts and roles, own AI key, own documents, hospital records (FHIR R4, read only), medicine source, limits and usage. Tested with made-up services only | A first real client, ABDM |
 | Reports | One standard format for each organisation: letterhead, patient box, report number, tables, sign-off line, A4 print in English and Hindi ([format](report-format.md)). An expiring link by e-mail | Electronic signature, stored copies |
 | Work reports (live clients) | Week or month in numbers, CSV, print, by schedule, link by e-mail | More periods |

@@ -22,7 +22,7 @@ export function SignIn({ next, onDone }: { next: string; onDone: () => void }) {
       <p className={c.sample}>Developer sign-in. It checks nothing and works only on this computer.</p>
       <Field label="E-mail" type="email" autoComplete="email" value={email} required onChange={(e) => setEmail(e.target.value)} />
       <Say message={action.message} />
-      <button type="submit" className={c.primary} disabled={action.busy}>Sign in</button>
+      <button type="submit" className={c.primary} aria-busy={action.busy} disabled={action.busy}>Sign in</button>
     </form>
   );
 }

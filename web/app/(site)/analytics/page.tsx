@@ -8,7 +8,7 @@ export default function Page() {
   return (
     <>
       <PageHead title="See what people ask, and where they get stuck">Start with sample data. Then talk to an assistant and switch to your own chats.</PageHead>
-      <Section id="dashboard" title="The dashboard" tint><AnalyticsDemo /></Section>
+      <Section id="dashboard" title="The dashboard" tint="mint"><AnalyticsDemo /></Section>
       <Section id="meaning" title="What the numbers mean">
         <Rows items={[
           { title: "Answered without a person", text: "The assistant gave an answer, did not hand over and did not say “I don't know”. It does not prove that the person was happy." },

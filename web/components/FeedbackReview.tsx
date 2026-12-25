@@ -29,7 +29,7 @@ export function FeedbackReview({ readOnly }: { readOnly: boolean }) {
 
   return (
     <section className="sheet" aria-label="Thumbs-down review">
-      <h3>Thumbs-down review</h3>
+      <h3 className="section-head">Thumbs-down review</h3>
       <p className="muted">Say what the right behaviour is. Remove any names before approving; phone numbers and ids are redacted for you.</p>
       {msg && <p className="notice" role="status">{msg}</p>}
       {err && <div className="err" role="alert">{err}</div>}

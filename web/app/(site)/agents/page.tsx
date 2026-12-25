@@ -19,7 +19,7 @@ export default function Page() {
       <PageHead title="Ten agents. Clear limits." actions={<Action href="/console">Switch agents on or off</Action>}>
         Each agent owns a few tools. One graph picks the right agent, so they do not argue with each other.
       </PageHead>
-      <Section id="choose" title="Agents you choose" tint><Rows items={rows(false)} /></Section>
+      <Section id="choose" title="Agents you choose" tint="mint"><Rows items={rows(false)} /></Section>
       <Section id="always" title="Agents that are always on" lead="No organisation can switch these off."><Rows items={rows(true)} /></Section>
       <Closing />
     </>

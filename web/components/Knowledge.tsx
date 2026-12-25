@@ -1,9 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Refresh } from "./Icons";
+import { Chevron, Refresh } from "./Icons";
+import { DrillRow } from "./ui/DrillRow";
+import { Fields } from "./ui/Fields";
+import { Skeleton } from "./ui/Skeleton";
 import { getJSON, postJSON } from "@/lib/api";
+import { readableDate } from "@/lib/format";
 
-type Doc = { doc_id: string; title: string; version: string; review_by: string | null; stale: boolean; chunks: number; sections: string[] };
+type Doc = { doc_id: string; title: string; version: string; review_by: string | null; stale: boolean; chunks: number; passages: { id: string; section: string; text: string }[] };
 type KB = { kb_version: string; embedder: string; files: string[]; indexed_docs: Doc[]; scheduled?: string[] };
 type Ticket = { ticket_id: string; user_id: string; priority: string; reason: string; status: string; created_at: number; packet: Record<string, unknown> };
 
@@ -15,7 +19,7 @@ export function Knowledge({ readOnly = false }: { readOnly?: boolean }) {
   const [busy, setBusy] = useState(false);
   const load = () => {
     getJSON<KB>("v1/kb").then(setKb).catch((e) => setErr(String(e.message)));
-    getJSON<Ticket[]>("v1/handoffs").then(setTickets).catch(() => undefined);
+    getJSON<Ticket[]>("v1/handoffs").then(setTickets).catch((e) => setErr(String(e.message)));
   };
   useEffect(load, []);
   const reindex = async () => {
@@ -43,7 +47,13 @@ export function Knowledge({ readOnly = false }: { readOnly?: boolean }) {
     }
   }
   const resolve = async (id: string) => {
-    await postJSON(`v1/handoffs/${id}/resolve`, { note: "resolved from ops console" }).catch((e) => setErr(String(e.message)));
+    setErr(null);
+    try {
+      await postJSON(`v1/handoffs/${id}/resolve`, { note: "resolved from ops console" });
+      setMsg(`${id} is resolved.`);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
     load();
   };
   const open = tickets.filter((t) => t.status === "open").length;
@@ -55,26 +65,29 @@ export function Knowledge({ readOnly = false }: { readOnly?: boolean }) {
       </div>
       {msg && <p className="notice" role="status">{msg}</p>}
       {err && <div className="err" role="alert">{err}</div>}
+      {!kb && !err && <Skeleton label="Loading the knowledge base" lines={9} />}
       {kb && (
         <section className="sheet flush" aria-label="Knowledge base" tabIndex={0}>
           <div className="sheet-head padded">
             <h3 className="label">Knowledge base</h3>
-            <span className="mono muted">kb {kb.kb_version} · {kb.embedder} · {kb.files.length} files → {kb.indexed_docs.length} indexed</span>
+            <span className="mono muted">kb {kb.kb_version.slice(0, 12)} · {kb.embedder} · {kb.files.length} files → {kb.indexed_docs.length} indexed</span>
             <span className="spacer" />
-            {!readOnly && <button className="btn ghost" onClick={reindex} disabled={busy}><Refresh size={16} />{busy ? "Re-indexing…" : "Re-index"}</button>}
+            {!readOnly && <button className="btn ghost" onClick={reindex} aria-busy={busy} disabled={busy}><Refresh size={16} />{busy ? "Re-indexing…" : "Re-index"}</button>}
           </div>
           <table className="table dense">
-            <thead><tr><th>Document</th><th>Version</th><th>Review by</th><th>Status</th><th className="num">Chunks</th><th>Sections</th></tr></thead>
+            <thead><tr><th>Document</th><th>Version</th><th>Review by</th><th>Status</th><th className="num">Passages</th></tr></thead>
             <tbody>
               {kb.indexed_docs.map((d) => (
-                <tr key={d.doc_id}>
-                  <td><b>{d.title}</b><span className="cell-sub mono">{d.doc_id}</span></td>
+                <DrillRow key={d.doc_id} span={5} name={<b>{d.title}</b>} sub={<span className="mono">{d.doc_id}</span>} cells={<>
                   <td className="mono">v{d.version}</td>
-                  <td className="mono">{d.review_by}</td>
-                  <td>{d.stale ? <span className="warn">stale</span> : <span className="muted">fresh</span>}</td>
+                  <td className="nowrap">{d.review_by ? readableDate(d.review_by) : "Not set"}</td>
+                  <td>{d.stale ? <span className="badge badge-warn">stale</span> : <span className="badge">fresh</span>}</td>
                   <td className="num mono">{d.chunks}</td>
-                  <td className="small">{d.sections.join(" · ")}</td>
-                </tr>
+                </>}>
+                  <div className="passages">{d.passages.map((p) => (
+                    <details key={p.id}><summary><Chevron size={15} />{p.section}</summary><p className="drill-text">{p.text}</p></details>
+                  ))}</div>
+                </DrillRow>
               ))}
             </tbody>
           </table>
@@ -85,25 +98,26 @@ export function Knowledge({ readOnly = false }: { readOnly?: boolean }) {
       <section className="sheet flush" aria-label="Handoff queue" tabIndex={0}>
         <div className="sheet-head padded"><h3 className="label">Handoff queue</h3><span className="muted small">{open} open</span></div>
         <table className="table dense">
-          <thead><tr><th>Ticket</th><th>Priority</th><th>Reason</th><th>Member</th><th>Context packet for the human agent</th><th>Status</th></tr></thead>
+          <thead><tr><th>Ticket</th><th>Priority</th><th>Reason</th><th>Member</th><th>Status</th></tr></thead>
           <tbody>
             {tickets.map((t) => (
-              <tr key={t.ticket_id}>
-                <td className="mono">{t.ticket_id}</td>
+              <DrillRow key={t.ticket_id} span={5} name={<span className="mono">{t.ticket_id}</span>} cells={<>
                 <td>{t.priority === "P1" ? <b className="bad-text">P1</b> : t.priority}</td>
-                <td>{t.reason}</td>
+                <td>{t.reason.replace(/_/g, " ")}</td>
                 <td className="mono">{t.user_id}</td>
-                <td><details><summary className="mono">{JSON.stringify(t.packet).slice(0, 90)}…</summary><pre className="attrs">{JSON.stringify(t.packet, null, 2)}</pre></details></td>
                 <td>{t.status === "open" && !readOnly ? (
                   <form className="row" onSubmit={(e) => { e.preventDefault(); reply(t.ticket_id, e.currentTarget); }}>
-                    <input className="select" name="message" aria-label={`Reply to ${t.ticket_id}`} placeholder="Reply to the member" maxLength={1000} required />
+                    <input className="cell-input" name="message" aria-label={`Reply to ${t.ticket_id}`} placeholder="Reply to the member" maxLength={1000} required />
                     <button className="btn">Send reply</button>
                     <button type="button" className="btn ghost" onClick={() => resolve(t.ticket_id)}>Resolve</button>
                   </form>
-                ) : <span className="muted">{t.status}</span>}</td>
-              </tr>
+                ) : <span className="badge badge-ink">{t.status}</span>}</td>
+              </>}>
+                <h4 className="label">What the assistant hands over</h4>
+                <Fields data={t.packet} />
+              </DrillRow>
             ))}
-            {!tickets.length && <tr><td colSpan={6} className="muted">No handoffs yet.</td></tr>}
+            {!tickets.length && <tr><td colSpan={5} className="empty">No handoffs yet. An emergency or a request for a person makes one.</td></tr>}
           </tbody>
         </table>
       </section>
