@@ -133,3 +133,35 @@ def test_an_offer_belongs_to_one_thread(client):  # noqa: F811
     _, member = login(client, "sunrise")
     ask(client, member, "Find a cardiologist", "mine")
     assert ask(client, member, "the first one", "other")["status"] != "needs_confirmation"
+
+
+BOOKED = {"booking_id": "BKG-1", "doctor": "Dr. Ishaan Varma", "time": f"{day(1)} 10:00", "mode": "in_clinic"}
+
+
+async def after_the_model_chose(tool: str, said: str, booked=(BOOKED,), **args):
+    """What the person sees when the model read the message and chose the tool."""
+    async def run(name, _args):
+        return {"tool": name, "result": {"appointments": list(booked)} if name == "list_appointments" else {"slots": SLOTS[1:]}}
+    return await ap.prepare(run, tool, args, said)
+
+
+@pytest.mark.parametrize(("said", "slot"), [
+    ("would half the family be able to join if we made it 4:30", "S-202"), ("honestly the day after tomorrow suits my work better", "S-203"),
+    ("office mein kaam hai, parso rakh lo", "S-203"), ("something came up, any chance of 5 pm", "S-204"),
+])
+async def test_a_new_time_is_read_from_any_wording_once_the_model_chose_the_tool(said, slot):
+    card = await after_the_model_chose(ap.MOVE_TOOL, said)
+    assert isinstance(card, ap.Card) and card.args == {"booking_id": "BKG-1", "slot_id": slot}
+
+
+@pytest.mark.parametrize("said", ["10:00 is not good for me", "I would like some other time", "not 4:30, something else"])
+async def test_a_refused_time_is_never_taken_as_the_new_one(said):
+    reply = await after_the_model_chose(ap.MOVE_TOOL, said)
+    assert isinstance(reply, ap.Reply) and reply.offer["tool"] == ap.MOVE_TOOL and len(reply.offer["items"]) == 3
+
+
+async def test_a_cancel_in_any_wording_names_one_visit_or_asks():
+    other = {**BOOKED, "booking_id": "BKG-2", "doctor": "Dr. Sara Khan", "time": f"{day(2)} 12:00"}
+    one = await after_the_model_chose(ap.CANCEL_TOOL, "get rid of the thing with Dr Khan", (BOOKED, other))
+    assert isinstance(one, ap.Card) and one.args == {"booking_id": "BKG-2"}
+    assert isinstance(await after_the_model_chose(ap.CANCEL_TOOL, "something came up, call it off", (BOOKED, other)), ap.Reply)

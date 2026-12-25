@@ -122,8 +122,8 @@ async def prepare(run: Run, tool: str, args: dict[str, Any], query: str) -> Card
     booked: list[Item] = (mine.get("result") or {}).get("appointments", [])
     if not booked:
         return Reply("You have no appointments booked here, so there is nothing to change.", results=[mine])
-    which, target = _which_and_target(query, tool, booked)
     wanted = str(args.get("booking_id") or "").upper()
+    which, target = _which_and_target(query, tool, booked, known=bool(wanted))
     if wanted:
         found = [b for b in booked if b["booking_id"] == wanted]
         if not found:
@@ -170,13 +170,13 @@ async def _move_card(run: Run, args: dict[str, Any], now: Item, head: str, targe
     return Reply("\n".join([lead, *(slot_line(s) for s in shown[:SHOWN_SLOTS])]), _offer(MOVE_TOOL, shown, now["booking_id"]), [mine, options])
 
 
-def _which_and_target(query: str, tool: str, booked: list[Item]) -> tuple[Wish, Wish]:
+def _which_and_target(query: str, tool: str, booked: list[Item], *, known: bool) -> tuple[Wish, Wish]:
     """ "Move my 10:00 appointment to Friday": what stands before "to" names the appointment, what follows is the new time."""
     today, words = now_india().date(), CANCEL | MOVE
-    if not words & set(query.lower().replace("?", " ").split()):
-        return Wish(), Wish()  # a choice from a list ("the first one"): the call already names the appointment
+    if NEGATED.search(query) or (known and not words & set(query.lower().replace("?", " ").split())):
+        return Wish(), Wish()  # "10 am does not suit me" names no new time; or a choice from a list ("the first one"): the call already names the appointment
     def part(text: str) -> Wish:
-        return read(text, today, booked, extra=words) or Wish()
+        return read(text, today, booked, extra=words, loose=True) or Wish()
 
     if tool == CANCEL_TOOL:
         return part(query), Wish()

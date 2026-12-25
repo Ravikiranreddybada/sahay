@@ -80,8 +80,11 @@ def _clean(text: str) -> str:
     return " ".join(_HINDI.get(w, w) for w in re.sub(r"[?!,;\"()]|\.(?!\d)", " ", low).split())
 
 
-def read(text: str, today: date, items: list[Item], extra: frozenset[str] = frozenset()) -> Wish | None:
-    """The wish in a message, or None when a word in it is not understood."""
+def read(text: str, today: date, items: list[Item], extra: frozenset[str] = frozenset(), *, loose: bool = False) -> Wish | None:
+    """The wish in a message, or None when a word in it is not understood.
+
+    ``loose`` skips unknown words. It is only for a message that the model read already, where the tool is known and
+    a card still shows the exact appointment and time before the person says yes."""
     wish, rest = Wish(), f" {_clean(text)} "
 
     def cut(pattern: str) -> re.Match[str] | None:
@@ -139,7 +142,7 @@ def read(text: str, today: date, items: list[Item], extra: frozenset[str] = froz
             names.add(word)
         elif re.fullmatch(r"\d{1,2}(?:th)?", word):
             left.append(int(word.removesuffix("th")))
-        elif word not in _FILLER and word not in extra:
+        elif word not in _FILLER and word not in extra and not loose:
             return None
     if len(left) == 1:  # a bare number is an hour, or a day of the month ("the 27th")
         if f"{left[0]}th" in words:
