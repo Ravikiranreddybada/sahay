@@ -35,6 +35,7 @@ class AgentState(TypedDict, total=False):
     injection_score: float
     read_only: bool
     triage: dict[str, Any]
+    urgency_unchecked: bool  # the model check for an emergency failed: the reply must show the helplines
     intent: str
     confidence: float
     search_query: str
@@ -58,5 +59,5 @@ class AgentState(TypedDict, total=False):
 TURN_RESET: dict[str, Any] = {
     "saved_notes": [], "tool_results": [], "tool_steps": 0, "pending_action": None, "evidence": [], "corrected": False, "context_refs": [],
     "context_text": "", "grounding_text": "", "degraded": False, "draft": {}, "verify": {}, "verify_attempts": 0, "cache_hit": False,
-    "final": {}, "route": "", "triage": {}, "pii_found": {}, "injection_score": 0.0, "read_only": False,
+    "final": {}, "route": "", "triage": {}, "urgency_unchecked": False, "pii_found": {}, "injection_score": 0.0, "read_only": False,
 }

@@ -24,8 +24,8 @@ from ..reliability.budget import set_budget_context
 from ..safety.guardrail import SAFE_REFUSAL, Guardrail
 from ..safety.injection import injection_score
 from ..safety.pii import redact
-from ..safety.triage import EMERGENCY_MESSAGES, UNSUPPORTED_LANGUAGE_MESSAGE, triage, unsupported_script
-from ..safety.urgency import model_raises_urgency
+from ..safety.triage import EMERGENCY_MESSAGES, UNSUPPORTED_LANGUAGE_MESSAGE, triage, unsupported_script, with_helplines
+from ..safety.urgency import UrgencyCheck, model_raises_urgency
 from ..store.sql import SqlBackend
 from ..store.tenant import every_org
 from . import routing, settings, usage
@@ -110,8 +110,15 @@ async def answer(deps: Any, org_id: str, visitor: str, message: str) -> dict[str
     await usage.add(deps.sql, org_id, turns=1)
     await deps.clients.enter(org_id)
     set_budget_context(f"widget:{org_id}:{visitor}", emergency=False)
-    if s.emergency_model_check_enabled and (category := await model_raises_urgency(deps.router, text)):
-        return said(EMERGENCY_MESSAGES.get(category, EMERGENCY_MESSAGES["default"]), emergency=True)
+    check = await model_raises_urgency(deps.router, text) if s.emergency_model_check_enabled else UrgencyCheck()
+    if check.category:
+        return said(EMERGENCY_MESSAGES.get(check.category, EMERGENCY_MESSAGES["default"]), emergency=True)
+    reply = await _ordinary(deps, org_id, text)
+    return {**reply, "answer": with_helplines(reply["answer"], asked_about=triage(text).asked_about, unchecked=check.unavailable)}
+
+
+async def _ordinary(deps: Any, org_id: str, text: str) -> dict[str, Any]:
+    s = deps.settings
     if injection_score(text)[0] >= 0.5:
         return said(SAFE_REFUSAL)
     if s.guardrail_enabled and await Guardrail(s.guardrail_endpoint, timeout_s=s.guardrail_timeout_s, fail_closed=s.guardrail_fail_closed).flagged(text):

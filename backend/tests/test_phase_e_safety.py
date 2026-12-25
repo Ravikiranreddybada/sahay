@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from sahay.safety.triage import triage, unsupported_script
-from sahay.safety.urgency import UrgencyAssessment, model_raises_urgency
+from sahay.safety.urgency import UrgencyAssessment, UrgencyCheck, model_raises_urgency
 
 
 @pytest.mark.parametrize("text", [
@@ -51,10 +51,10 @@ async def test_model_check_is_not_called_offline(monkeypatch) -> None:
         raise AssertionError("model called in offline mode")
 
     monkeypatch.setattr("sahay.safety.urgency.structured", explode)
-    assert await model_raises_urgency(_Router("offline"), "help") is None
+    assert await model_raises_urgency(_Router("offline"), "help") == UrgencyCheck()
 
 
-async def test_model_check_raises_and_fails_open_to_rules(monkeypatch) -> None:
+async def test_model_check_raises_and_a_failure_is_not_a_no(monkeypatch) -> None:
     async def yes(*_a, **_k):
         return UrgencyAssessment(emergency=True, category="self_harm")
 
@@ -62,9 +62,9 @@ async def test_model_check_raises_and_fails_open_to_rules(monkeypatch) -> None:
         raise RuntimeError("provider down")
 
     monkeypatch.setattr("sahay.safety.urgency.structured", yes)
-    assert await model_raises_urgency(_Router("gemini"), "x") == "self_harm"
+    assert await model_raises_urgency(_Router("gemini"), "x") == UrgencyCheck("self_harm")
     monkeypatch.setattr("sahay.safety.urgency.structured", boom)
-    assert await model_raises_urgency(_Router("gemini"), "x") is None
+    assert await model_raises_urgency(_Router("gemini"), "x") == UrgencyCheck(unavailable=True)
 
 
 async def test_unsupported_language_turn_shows_numbers(agent) -> None:

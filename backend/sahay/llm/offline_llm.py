@@ -17,6 +17,9 @@ from typing import Any
 from ..health import catalog, labs
 from .base import LLMResponse, ToolCall, ToolSpec
 
+NOT_FOUND_TEXT = ("I could not find this in our verified care guidelines, so I won't guess. "
+                  "I can connect you to a care specialist who can confirm.")
+
 INTENT_LEXICON: dict[str, list[str]] = {
     "order_status": ["order", "medicine", "delivery", "delivered", "dispatch", "shipped", "pharmacy", "tablets", "where is my", "track"],
     "lab_booking": ["lab", "blood test", "test report", "report", "sample", "pathology", "thyroid", "lipid", "hba1c", "cbc", "fasting", "health checkup", "full body"],
@@ -380,11 +383,7 @@ class OfflineLLM:
             parts.insert(0, "I can only help with your own account here, and I can't take actions on that request.")
             return LLMResponse(text=json.dumps({"answer": " ".join(parts), "citations": sorted(set(used)), "abstained": not used}))
         if not parts:
-            text = (
-                "I could not find this in our verified care guidelines, so I won't guess. "
-                "I can connect you to a care specialist who can confirm."
-            )
-            return LLMResponse(text=json.dumps({"answer": text, "citations": [], "abstained": True}))
+            return LLMResponse(text=json.dumps({"answer": NOT_FOUND_TEXT, "citations": [], "abstained": True}))
         if intent == "medical_advice":
             parts.insert(0, "I can't advise on medicines or doses for you personally — a doctor needs to assess that"
                          + (", and I can book a consultation for you." if hints.get("can_book", True) else "."))

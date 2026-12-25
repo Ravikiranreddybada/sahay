@@ -29,6 +29,7 @@ from ..llm.offline_llm import (
     INTENT_PRIORITY,
     INTERACTION_CUE,
     MEDICINE_LIST,
+    NOT_FOUND_TEXT,
     extract_entities,
     needs_live_data,
     plan_health,
@@ -48,8 +49,15 @@ from ..reliability.cache import SemanticCache
 from ..safety.guardrail import SAFE_REFUSAL, Guardrail
 from ..safety.injection import injection_score
 from ..safety.pii import redact
-from ..safety.triage import EMERGENCY_MESSAGES, UNSUPPORTED_LANGUAGE_MESSAGE, triage, unsupported_script
-from ..safety.urgency import model_raises_urgency
+from ..safety.triage import (
+    EMERGENCY_MESSAGES,
+    HELPLINES,
+    UNSUPPORTED_LANGUAGE_MESSAGE,
+    triage,
+    unsupported_script,
+    with_helplines,
+)
+from ..safety.urgency import UrgencyCheck, model_raises_urgency
 from ..store.handoff import HandoffQueue
 from ..store.sql import SqlBackend
 from ..tenancy import routing as org_routing
@@ -110,12 +118,14 @@ FAST_ANSWER_INTENTS = {"order_status", "lab_booking", "claim_status", "vaccinati
 log = logging.getLogger("sahay.agent")
 DEGRADED_TEXT = (
     "I couldn't finish this request. A care request was recorded (ticket {ticket}). "
-    "Please try again or contact your care provider directly if you need a timely reply."
+    "Please try again or contact your care provider directly if you need a timely reply. " + HELPLINES
 )
 ABSTAIN_TEXT = (
     "I want to be sure before I answer this, and I don't have a verified source for it right now. "
     "I can connect you to a care specialist who can confirm."
 )
+# The fixed engine answered for the model and found nothing: that says nothing about the documents.
+BUSY_TEXT = "The AI model is busy or unavailable, so I could not answer this. Please try again in a few seconds."
 DEMO_NO_STAFF = {"emergency": " This demo has no care agent on duty. Call for help now.",
                  "handoff": " This is a demo: nobody is on duty to reply."}
 REFUSAL_TEXT = "I can only help with your own account here, and I can't take actions on that request."
@@ -320,11 +330,11 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
             # the check is awaited first, and an emergency drops the reads.
             reads = asyncio.create_task(_member_context(state))
             try:
-                raised_category = await model_raises_urgency(deps.router, red.text) if s.emergency_model_check_enabled else None
-                if raised_category:
-                    tri = type(tri)(True, raised_category, "model emergency check")
+                check = await model_raises_urgency(deps.router, red.text) if s.emergency_model_check_enabled else UrgencyCheck()
+                if check.category:
+                    tri = type(tri)(True, check.category, "model emergency check")
                 else:
-                    extra = await reads
+                    extra = {**await reads, "urgency_unchecked": check.unavailable}
             finally:
                 if not reads.done():
                     reads.cancel()
@@ -781,6 +791,7 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         msg = f"I recorded a care request (ticket {ticket}). Any reply will appear under Care requests in this chat."
         if s.env == "demo":
             msg += DEMO_NO_STAFF["handoff"]
+        msg += " " + HELPLINES
         return {"draft": {"answer": msg, "citations": [], "abstained": False, "follow_up": None, "handoff_ticket": ticket},
                 "verify": {"ok": True, "problems": [], "deterministic": True}, "route": "finalize"}
 
@@ -821,6 +832,10 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         grounded = bool(state.get("verify", {}).get("ok"))
         trace = current_trace()
         degraded = bool(trace and trace.meta.get("degraded"))
+        if degraded and text in {NOT_FOUND_TEXT, ABSTAIN_TEXT}:
+            text = BUSY_TEXT
+        if intent != "emergency":
+            text = with_helplines(text, asked_about=(state.get("triage") or {}).get("asked_about"), unchecked=bool(state.get("urgency_unchecked")))
         # never cache: per-user tool data, suspected injections, or answers from the degraded engine
         if (not state.get("tool_results") and not state.get("saved_notes") and not state.get("cache_hit") and state.get("verify", {}).get("ok")
                 and not draft.get("abstained") and not state.get("read_only") and not degraded
