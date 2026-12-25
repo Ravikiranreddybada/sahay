@@ -55,7 +55,7 @@ from ..store.sql import SqlBackend
 from ..tenancy import routing as org_routing
 from ..tenancy.catalog import DEFAULT_ORG, ORGS
 from ..tenancy.live import is_live
-from . import memory_notes
+from . import booking, memory_notes
 from .judge import judge
 from .schemas import AnswerOut, IntentResult, SmallTalkOut
 from .specialists import specialist_for
@@ -521,6 +521,8 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
             return {"route": "retrieve"}
 
         query = state["query"]
+        if steps == 0 and "book_consultation" in allowed_names and (which := booking.ask_which(query, state.get("messages", []))):
+            return {"draft": {"answer": which, "citations": [], "abstained": True}, "route": "finalize"}
         direct = direct_for(state, extract_entities(query)) if steps == 0 and not state.get("read_only") else None
         if org and direct and direct[1] not in allowed_names:
             return not_offered(state, [direct[1]])
@@ -724,6 +726,8 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
                        "can_book": org is None or "appointments" in org["agents"]},
             )
             draft = out.model_dump()
+            if org is None or "appointments" in org["agents"]:
+                draft = booking.show_slots(draft, tools_used)
             again = out.abstained and can_correct(state)
         except BudgetExceeded:
             again = False
