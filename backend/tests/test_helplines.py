@@ -102,3 +102,19 @@ async def test_a_model_outage_does_not_blame_the_documents(agent):
 
 def test_the_notice_has_both_numbers():
     assert "112" in CONSENT_REQUIRED_TEXT and "14416" in CONSENT_REQUIRED_TEXT
+
+
+@pytest.mark.parametrize("text", ["there is a lot of blood and it will not stop", "I cut my wrist", "he slit his throat and blood won't stop"])
+def test_blood_and_wounds_raise(text):
+    assert triage(text).emergency
+
+
+@pytest.mark.parametrize("text", ["is the stroke unit open on Sunday", "do you have a snake bite treatment", "how do you prevent a heart attack",
+                                  "I need a lot of blood tests", "how can I avoid strokes?"])
+def test_questions_about_a_service_do_not_raise(text):
+    assert not triage(text).emergency
+
+
+@pytest.mark.parametrize("text", ["how do I treat a snake bite", "is the stroke unit open, my father cannot move his arm", "snake bite"])
+def test_a_possible_event_still_raises(text):
+    assert triage(text).emergency

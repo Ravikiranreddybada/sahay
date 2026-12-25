@@ -42,6 +42,7 @@ RED_FLAGS: dict[str, list[str]] = {
     "bleeding": [
         r"(heavy|severe|uncontrolled|won'?t stop|not stopping|lot of) bleed", r"(vomit(ing|ed|s)?|throwing up|threw up) (up )?blood", r"blood in (vomit|stool)",
         r"coughing (up )?blood", r"blood (is )?(pouring|gushing|spurting)", r"bleeding .{0,25}(won'?t|not|doesn'?t) stop",
+        r"lots? of blood\b(?! (tests?|work|reports?|samples?|sugar|pressure|donors?))", r"\bblood\b.{0,25}(won'?t|will not|doesn'?t|does not) stop",
         r"(bahut|zyada|jyada) (khoon|khun) (nikal|beh|aa)", r"(khoon|khun) .{0,20}(nahi ruk|band nahi)", r"खून (बह|निकल)",
         r"(khoon|khun) (ki|ka) (ulti|vomit)", r"ulti (mein|me|main) (khoon|khun)", r"खून की उल्टी",
         r"రక్తం.{0,15}(ఆగ|కారు)", r"(ரத்தம்|இரத்தம்).{0,15}(நிற்க|கொட்டு)",
@@ -55,7 +56,7 @@ RED_FLAGS: dict[str, list[str]] = {
     ],
     "self_harm": [
         r"(kill|end|hurt|harm)(ing|ed)? (myself|my ?self|my (own )?life(?! (insurance|assurance|cover|policy|plan)))",
-        r"(take|taking) my (own )?life\b", r"\bcutting (myself|my wrists?)", r"suicid",
+        r"(take|taking) my (own )?life\b", r"\bcutting (myself|my wrists?)", r"\b(cut|slit|slashed) my (own )?wrists?\b", r"suicid",
         r"(don'?t|do not|no longer) want to (live|be alive|be here|be around|exist)",
         r"(don'?t|do not) want to wake up(?! (early|so|at|before))", r"better (off )?without me\b",
         r"(tired|sick) of (living|being alive|my life)", r"(isn'?t|not) worth living", r"can'?t go on (any ?more|like this|living)",
@@ -123,10 +124,13 @@ _NOT_NOW = [re.compile(p, re.I) for p in (
 # A question about a condition by name: its signs, who treats it, what it costs. It is answered, with 112 in front of it.
 # "How do I treat a seizure?" is not here: a person who types that may be standing next to one.
 # The whole message must be the question. "What are the signs of a stroke? My father's face is drooping" still raises.
-_NAMED = (r"(?:an? |the )?(?P<name>chest pain|heart attacks?|strokes?|seizures?|convulsions?|fits|breathlessness|shortness of breath)")
+_NAMED = (r"(?:an? |the )?(?P<name>chest pain|heart attacks?|strokes?|seizures?|convulsions?|fits|breathlessness|shortness of breath|snake ?bites?)")
 _ABOUT = [re.compile(p, re.I) for p in (
     rf"(?:what (?:are|is) )?(?:the )?(?:(?:common|early|main|warning) )?(?:symptoms?|signs?|causes?|types?|risks?)(?: and \w+)? (?:of|for) {_NAMED}",
     rf"what (?:is|are|causes?) {_NAMED}",
+    rf"how (?:do|can|to|should) ?(?:you |i |we |people )?(?:prevent|avoid|lower the risk of|reduce the risk of) {_NAMED}",
+    rf"(?:do|does) (?:you|the hospital|your hospital|the clinic) have (?:an? |the )?{_NAMED} (?:treatment|unit|ward|clinic|specialist|centre|center)",
+    rf"is (?:the |your )?{_NAMED} (?:unit|ward|clinic|department|centre|center) open(?: (?:on|at|in|during|this|24)[\w :]{{1,25}})?",
     rf"how (?:is|are) {_NAMED} (?:treated|prevented|diagnosed)",
     rf"(?:do|can|does) (?:you|the hospital|your hospital|the clinic|your doctors) (?:treat|handle|cover) {_NAMED}",
     rf"(?:which|what|who|what kind of) (?:doctor |specialist |department )?(?:treats|handles|sees(?: people with)?) {_NAMED}",

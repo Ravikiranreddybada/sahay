@@ -187,6 +187,8 @@ class ModelRouter:
         fallback = self._fallback_model()
         if await self.degradation.get_level() >= 4:
             with span(f"llm.{task}", kind="llm", model="offline", tier=tier, degraded=True, degradation_level=4):
+                if trace := current_trace():
+                    trace.meta["degraded"] = True
                 return await self._offline.generate(model="offline", system=system, messages=messages, tools=tools,
                                                    tool_choice=tool_choice, max_tokens=max_tokens, task=task, hints=hints,
                                                    temperature=temperature)
