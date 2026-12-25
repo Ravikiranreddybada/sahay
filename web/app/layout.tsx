@@ -5,6 +5,7 @@ import { ServerWake } from "@/components/ServerWake";
 import { OfflineSupport } from "@/components/OfflineSupport";
 import { ShowcaseNote } from "@/components/ShowcaseNote";
 import { MotionRoot } from "@/components/ui/Motion";
+import { SITE_URL } from "@/lib/address";
 import "./globals.css";
 import "./glass.css";
 import "./controls.css";
@@ -18,6 +19,9 @@ const urbanist = Urbanist({ subsets: ["latin"], display: "swap", variable: "--fo
 export const metadata: Metadata = {
   title: "Sahay Care Assistant",
   description: "A grounded care assistant for family health, orders, claims, and care journeys.",
+  metadataBase: new URL(SITE_URL),
+  openGraph: { type: "website", siteName: "Sahay", locale: "en_IN" },
+  twitter: { card: "summary_large_image" },
   icons: { icon: "/icon-192.png", apple: "/icon-192.png" },
 };
 

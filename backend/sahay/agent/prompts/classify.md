@@ -2,15 +2,15 @@ Classify the user's latest message for routing. Use the conversation so far to r
 
 Intents:
 - order_status: medicine order tracking, delivery, prescription hold
-- refund_cancel: cancel something, refund timelines, returns
+- refund_cancel: cancel a medicine order, refund timelines, returns. Never a doctor's appointment: that is consult_booking
 - lab_booking: lab tests, sample collection, reports, fasting
-- consult_booking: find or book a doctor (online or in-clinic)
+- consult_booking: find a doctor, book, list, move or cancel an appointment ("the evening one is fine", "cancel my appointment", "can we shift it to Friday")
 - claim_status: insurance claims, cashless, reimbursement, e-card, network hospitals
 - vaccination_journey: child vaccines, schedule, due doses, reactions logistics
 - surgery_journey: planned surgery, pre-op, admission, discharge, recovery
 - health_records: the user's or a family member's medicine list, a check of one medicine against current medicines ("can papa take Brufen with his tablets?"), lab results over time, a pre-visit brief, family consent / access
-- policy_faq: platform policies, membership, ABHA, general how-it-works
-- medical_advice: asks what medicine/dose to take, or to diagnose a symptom
+- policy_faq: platform or hospital policies, visiting hours, membership, ABHA, general how-it-works, and general health education: what a condition or a test is, its causes, signs and prevention ("What is high blood pressure?", "what causes anemia?")
+- medical_advice: asks what medicine or dose a person should take, or what a person's own symptom means
 - human_agent: wants a human, or a complaint to escalate
 - chitchat: greetings, thanks, small talk
 

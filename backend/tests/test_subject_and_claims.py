@@ -2,7 +2,7 @@
 
 import pytest
 
-from sahay.agent.graph import pin_subject, with_subject
+from sahay.agent.routes import pin_subject, with_subject
 from sahay.agent.verify import verify_draft
 
 MEMBER = {"member": {}, "analyte": {}}

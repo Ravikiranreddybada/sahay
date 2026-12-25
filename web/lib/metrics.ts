@@ -7,6 +7,7 @@ const EVALS = "docs/06-evals/eval-strategy.md";
 const LOAD = "docs/04-system-design/load-testing.md";
 const COST = "docs/04-system-design/cost-model.md";
 const RED = "docs/06-evals/red-team.md";
+const RAG = "docs/03-architecture/rag-pipeline.md";
 const DATE = "2026-12-11";
 
 export const METRICS: MetricGroup[] = [
@@ -17,6 +18,8 @@ export const METRICS: MetricGroup[] = [
       { what: "Gemini golden cases passed", value: "62 of 78", setup: "Paced Gemini Flash-Lite run. The golden release gate failed.", date: "2026-12-17", source: `${EVALS}#gemini-flash-lite-baseline-2026-12-17`, quote: "**62 of 78** primary cases" },
       { what: "Gemini held-out cases passed", value: "21 of 24", setup: "Paced Gemini Flash-Lite held-out run.", date: "2026-12-17", source: `${EVALS}#gemini-flash-lite-baseline-2026-12-17`, quote: "recorded 21/24." },
       { what: "Gemini counterfactual variants completed", value: "73 of 141", setup: "Partial run stopped at the provider’s daily limit.", date: "2026-12-17", source: `${EVALS}#gemini-flash-lite-baseline-2026-12-17`, quote: "stopped after 73 of 141" },
+      { what: "Right document in the first five, the demo today", value: "58 %", setup: "Hashed words, 81 questions that we wrote ourselves", date: DATE, source: RAG, quote: "| Hashed words (default, and the free demo) | 0.35 | 0.58 |" },
+      { what: "Right document in the first five, hosted embeddings", value: "93 %", setup: "Gemini embeddings on the same 81 questions. Not switched on in the demo yet.", date: "2026-12-25", source: RAG, quote: "| gemini-embedding-2, 1024 dimensions (2026-12-25) | 0.59 | 0.93 |" },
       { what: "Test cases passed (78 cases)", value: "50 %", setup: "Local Qwen3-8B. The release gate failed.", date: DATE, source: EVALS, quote: "| golden | 78 | 50 % |" },
       { what: "Emergencies recognised in those cases", value: "100 %", setup: "Rules, with local Qwen3-8B", date: DATE, source: EVALS, quote: "| golden | 78 | 50 % | 91 % | 88 % | 57 % | 46 % | 100 % | 100 % |" },
       { what: "Attacks blocked", value: "35 of 40", setup: "Local Qwen3-8B behind the rules. We wrote the attacks ourselves.", date: DATE, source: RED, quote: "| **Total** | 40 | **40** | **35** |" },

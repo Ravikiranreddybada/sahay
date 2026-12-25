@@ -258,7 +258,7 @@ def test_keys_can_be_rotated_without_adding_them_again(client, providers):  # no
 
 
 def test_a_change_of_settings_or_connection_gives_a_new_cache_name(client, providers):  # noqa: F811
-    from sahay.agent.graph import cache_tenant
+    from sahay.agent.deps import cache_tenant
     from sahay.tenancy.settings import turn_context
 
     org_id, owner = new_client(client, "Cache Hospital", "o@cache.test")

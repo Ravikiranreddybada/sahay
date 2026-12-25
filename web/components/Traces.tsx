@@ -5,6 +5,7 @@ import { Waterfall } from "./Waterfall";
 import { FeedbackReview } from "./FeedbackReview";
 import { Skeleton } from "./ui/Skeleton";
 import { getJSON, type Trace, type TraceRow } from "@/lib/api";
+import { readParam } from "@/lib/urlState";
 
 const topic = (intent: string | null) => (intent ?? "none").replace(/_/g, " ");
 
@@ -21,6 +22,10 @@ export function Traces({ readOnly = false, onAsk }: { readOnly?: boolean; onAsk?
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { getJSON<TraceRow[]>("v1/traces?limit=100").then(setRows).catch((e) => { setErr(String(e.message)); setRows([]); }); }, []);
   const open = (id: string) => getJSON<Trace>(`v1/traces/${id}`).then(setSel).catch((e) => setErr(String(e.message)));
+  useEffect(() => { // "Open the trace" on the demo page names one trace in the address
+    const wanted = readParam("trace");
+    if (wanted) getJSON<Trace>(`v1/traces/${encodeURIComponent(wanted)}`).then(setSel).catch((e) => setErr(String(e.message)));
+  }, []);
   return (
     <div className="page office">
       <div className="page-head">
@@ -67,6 +72,7 @@ export function Traces({ readOnly = false, onAsk }: { readOnly?: boolean; onAsk?
               <dl className="totals">
                 <div><dt>Trace</dt><dd className="mono">{sel.trace_id.slice(0, 12)}</dd></div>
                 <div><dt>Latency</dt><dd className="mono">{sel.totals.latency_ms.toFixed(1)} ms</dd></div>
+                <div><dt>Wait before</dt><dd className="mono">{(sel.totals.before_ms ?? 0).toFixed(1)} ms</dd></div>
                 <div><dt>LLM calls</dt><dd className="mono">{sel.totals.llm_calls}</dd></div>
                 <div><dt>Tool calls</dt><dd className="mono">{sel.totals.tool_calls}</dd></div>
                 <div><dt>Tokens</dt><dd className="mono">{sel.totals.tokens_in} / {sel.totals.tokens_out}</dd></div>

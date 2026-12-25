@@ -1,36 +1,41 @@
-# AGENTS.md — rules for Codex and any coding agent
+# AGENTS.md: rules for any coding agent
 
-Read this file first. It is short on purpose.
+Sahay is a healthcare care assistant. Backend: `backend/sahay`. Web: `web/`. Infrastructure design: `infra/terraform`. CI: `.github`.
 
-## What you work on
-Sahay: healthcare care assistant. Backend `backend/sahay`, web `web/`, infra `infra/terraform`, CI `.github`.
-Work is planned in **`docs/10-production-plan/`**. Start at its `README.md`.
-The plan is **build-only** since 2026-11-29 (ADR-0023), for phases A to D.
+## A change is done when
+1. It is wired in, and it has a test that fails without it.
+2. The tests, `ruff`, `mypy` and the offline eval gate pass. For the web: `tsc`, unit tests and the build.
+3. If a person can see it, somebody used it in a real browser.
+4. The document that describes it is correct.
 
-**Phases E and F (owner rule, 2026-12-11) override rules 3 and 4:** an item is `BUILT` only when it is wired in, has a
-passing test and, if a user can see it, has been used in a real browser. If it needs a key, account, hardware or a
-person, mark it `BLOCKED` with the exact thing needed. Never mock it and call it done.
+If something needs a key, an account, hardware or a person, say so. Do not mock it and call it done.
 
-## Rules
-1. Read `docs/10-production-plan/agent-protocol.md` before you edit anything.
-2. Build the `TODO` items in the phase files, batch by batch. Phases may run in parallel when edits do not collide.
-3. Do not wait for, or require: tests, test runs, eval gates, `verify.sh`, runtime checks, human decisions or sign-offs.
-4. An item is `BUILT` when the code is written, wired in, and the app still imports (web changes: `npm run build`).
-5. Update `tracker.md` and any doc that describes what you changed. Use `SKIPPED` with a reason if you cannot build something, then continue.
-6. No stubs. No new `TODO`, `FIXME`, `NotImplementedError`, or empty `pass`.
-7. Never claim something is tested, verified, measured or approved when it is not. Do not invent numbers.
-8. Do not weaken product safety: deterministic emergency triage, write confirmation, session-derived `user_id`, scoped consent, no health data in logs.
-9. Do not delete existing tests, eval sets or `backend/evals/baseline.json`.
-10. Commits, pushes, merges to `main`, stale-branch cleanup (archive each as a tag first) and free demo deploys (Vercel web, Render API, Neon database) need no permission (owner rule, 2026-12-08). Keep the live URLs current with `main` and run new migrations on Neon (owner rule, 2026-12-15; details in `CLAUDE.md`). Stage by path; never commit secrets. Do not run `git stash`, `git reset` or `git checkout -- .` over uncommitted work.
-11. Ask before anything that costs money (`terraform apply`, image push, real messages). The GPU is shared: do not stop other processes.
+## Product safety: never weaken these
+- The fixed emergency rules run first. A model check can add an emergency, never remove one. If it fails, the reply shows the helplines.
+- A write waits for a clear yes, and runs once.
+- `user_id` comes from the signed session, never from the message or the model.
+- Family records need a scoped consent that ends. If in doubt, access is refused.
+- Medicine safety comes from the database. Unknown coverage is never called safe.
+- No message text, phone number or health data in logs.
+
+## Honesty
+- Do not write "tested", "verified" or "measured" when it was not. Do not invent a number.
+- A real-model score needs its date, model, number of cases and number of failed calls. A fallback answer is not a pass.
+- Do not tune on `heldout.yaml`. Do not delete tests, eval sets or `backend/evals/baseline.json`.
+
+## Working rules
+- One branch for each change. Stage by path. Never commit a secret.
+- Do not run `git stash`, `git reset` or `git checkout -- .` over somebody's uncommitted work.
+- Ask before a deploy, a merge to `main`, a database migration, or anything that costs money.
+- Read `web/AGENTS.md` before you touch `web/`.
+- When the owner says "update resume_sahay", follow "Update steps" in `docs/09-interview/resume_sahay.md`.
 
 ## Commands
 ```bash
-cd backend && ../.venv/bin/python -c "import sahay.main"  # import check
-cd web && npm run build                                   # web build (see web/AGENTS.md first)
-cd backend && ../.venv/bin/pytest -q                      # optional
-cd backend && ../.venv/bin/python -m evals.run_evals      # optional
+cd backend
+SAHAY_DATABASE_URL= SAHAY_REDIS_URL= ../.venv/bin/pytest -q
+../.venv/bin/ruff check sahay tests evals && ../.venv/bin/mypy sahay
+SAHAY_DATABASE_URL= SAHAY_REDIS_URL= ../.venv/bin/python -m evals.run_evals
+cd ../web && npx tsc --noEmit && npm test && npm run build
 ```
-
-## Web
-`web/AGENTS.md` has Next.js rules that override your memory. Read it before you touch `web/`.
+The blank URLs matter: without them a local `.env` can point the tests at a live database.

@@ -183,6 +183,27 @@ def test_viewer_sees_only_their_own_traces(client):
     assert {row["trace_id"] for row in filtered} <= seen
 
 
+def test_a_demo_chat_opens_in_the_same_visitors_traces_only(client):
+    def in_org(persona, visitor=None):
+        r = client.post("/v1/auth/dev-login", json={"persona": persona, "visitor": visitor, "org": "sunrise"}).json()
+        return r, {"Authorization": f"Bearer {r['token']}"}
+
+    mine, member = in_org("U1001")
+    trace = ask(client, member, "Find a cardiologist", "demo")["trace_id"]
+    _, viewer = login(client, "ops", mine["visitor"])
+    assert trace in {row["trace_id"] for row in client.get("/v1/traces?limit=100", headers=viewer).json()}
+    assert client.get(f"/v1/traces/{trace}", headers=viewer).status_code == 200
+    _, stranger = login(client, "ops")
+    assert client.get(f"/v1/traces/{trace}", headers=stranger).status_code == 404
+
+
+def test_a_member_sees_only_their_own_due_reminders(client):
+    mine, member = login(client, "U1001")
+    rows = client.get("/v1/me/reminders/due", headers=member)
+    assert rows.status_code == 200 and {row["user_id"] for row in rows.json()} <= {mine["sub"]}
+    assert client.get("/v1/me/reminders/due").status_code == 401
+
+
 def test_viewer_handoffs_are_their_own(client):
     mine, h = login(client, "U1001")
     _, other = login(client, "U1001")

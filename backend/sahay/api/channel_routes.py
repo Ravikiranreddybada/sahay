@@ -134,6 +134,13 @@ async def reminders_due(req: Request, p: Principal = Depends(auth.ops_view)) -> 
     return [{k: v for k, v in r.items() if k != "phone"} for r in due]
 
 
+@app.get("/v1/me/reminders/due")
+async def my_reminders_due(req: Request, p: Principal = Depends(auth.member)) -> list[dict[str, Any]]:
+    """The signed-in person's own reminders. The staff list above covers every account."""
+    due = await asyncio.to_thread(req.app.state.channels.reminders.due, None, {p.sub})
+    return [{k: v for k, v in r.items() if k != "phone"} for r in due]
+
+
 @app.post("/v1/reminders/run")
 async def reminders_run(req: Request, p: Principal = Depends(auth.ops_view)) -> dict[str, Any]:
     only = set(_visible_to_viewer(p)) if p.role == "viewer" else None

@@ -187,6 +187,8 @@ class ModelRouter:
         fallback = self._fallback_model()
         if await self.degradation.get_level() >= 4:
             with span(f"llm.{task}", kind="llm", model="offline", tier=tier, degraded=True, degradation_level=4):
+                if trace := current_trace():
+                    trace.meta["degraded"] = True
                 return await self._offline.generate(model="offline", system=system, messages=messages, tools=tools,
                                                    tool_choice=tool_choice, max_tokens=max_tokens, task=task, hints=hints,
                                                    temperature=temperature)
@@ -263,6 +265,8 @@ class ModelRouter:
                             sp.set(error=self._reason(e))
                             last_err = e
                             model_error = e
+                            if getattr(e, "kind", None) == "quota":
+                                break  # the limit is per minute: a second try in this turn only uses more of it
                             if attempt < self.s.llm_max_retries:
                                 delay = min(2.0, 0.2 * 2**attempt) * (0.5 + random.random())
                                 next_attempt = bounded_timeout(

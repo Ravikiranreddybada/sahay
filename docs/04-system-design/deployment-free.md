@@ -28,7 +28,7 @@ with the link. Never enter real health information. For production see [deployme
 | Database | Neon Postgres (**set up on the live service 2026-12-15**) | one connection string |
 
 **The live service uses Neon (set 2026-12-15).** `SAHAY_DATABASE_URL` is the direct (non-pooler) connection string of
-Neon project `dry-art-85203173`. Before this, on 2026-12-11, it had no database and ran on SQLite.
+the Neon project. Before this, on 2026-12-11, it had no database and ran on SQLite.
 The service was not created from the blueprint, so it still runs the image's default command with **no migrate or
 seed step**. The schema (22 migrations) and demo seed were applied by hand with
 `python -m sahay.channels.migrate_outbox` and `python -m sahay.store.seed_demo` (needs `SAHAY_DEV_LOGIN=true`).
@@ -97,8 +97,13 @@ messages in English and Hinglish escalate. Not checked: confirming a write, and 
 The API runs in Gemini mode and turns took 26–45 s; the first booking attempt hit the 45 s turn budget and
 answered `system_busy`, and the retry worked.
 
-Redeploy by CLI: push to `main` (both hosts follow it), or `render deploys create srv-dbbhfmuq1p3s73ckutdg` and
+Redeploy by CLI: push to `main` (both hosts follow it), or `render deploys create <service-id>` and
 `npx vercel redeploy <production-url> --target production` from `web/` (run `vercel link` first).
+
+## After each deploy
+`cd backend && ../.venv/bin/python -m evals.smoke https://<api-host>` presses every suggested button of the four organisations as a demo visitor.
+It never confirms a write. An error, a refusal or an answer from the fallback engine fails the check. It takes a few minutes, because it stays inside
+the free model limit.
 
 ## UI audit (2026-12-08, later)
 Locally, not on the live hosts: the app was rethemed to the landing palette, the details rail overlap was

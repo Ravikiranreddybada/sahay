@@ -19,6 +19,7 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import time
 import urllib.parse
 import urllib.request
@@ -31,6 +32,8 @@ from fastapi import HTTPException, Request
 
 from .config import Settings
 from .tenancy import live, people
+
+log = logging.getLogger("sahay.auth")
 
 ROLES = {"member", "ops", "viewer"}  # viewer: public demo, read-only, own sandbox only
 
@@ -164,6 +167,7 @@ def verify_neon(auth_url: str, token: str) -> dict[str, str]:
         email = str(claims["email"])
         return {"sub": str(claims["sub"]), "email": email, "name": str(claims.get("name") or email.split("@")[0])}
     except Exception as e:
+        log.warning("Google sign-in refused: %s", type(e).__name__)
         raise HTTPException(401, "Google sign-in did not work. Please try again.") from e
 
 

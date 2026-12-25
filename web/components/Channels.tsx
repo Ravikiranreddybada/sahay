@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { Phone, Refresh, Send } from "./Icons";
 import { delJSON, getJSON, postJSON } from "@/lib/api";
 
-type Out = { id: string; channel: string; recipient: string; user_id: string | null; kind: string; body: string; status: string; error: string | null; created_at: number };
-type Due = { user_id: string; channel: string; child: string; vaccine: string; due_date: string; days: number; offset: number };
+export type Out = { id: string; channel: string; recipient: string; user_id: string | null; kind: string; body: string; status: string; error: string | null; created_at: number };
+export type Due = { user_id: string; channel: string; child: string; vaccine: string; due_date: string; days: number; offset: number };
 
 const QUICK = ["Where is my order ORD-1042?", "Cancel order ORD-1043", "NO", "Remind me about Aarav's vaccines on WhatsApp", "Seene mein dard ho raha hai"];
 /** A write is confirmed only with the fresh code printed in that prompt. */
@@ -13,7 +13,7 @@ const confirmReply = (body: string) => {
   const code = body.match(/YES (\d{6})/)?.[1];
   return code ? `YES ${code}` : "YES";
 };
-const time = (s: number) => new Date(s * 1000).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+export const time = (s: number) => new Date(s * 1000).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
 
 /** The signed-in member's linked numbers: get a one-time code, or unlink. */
 function Linking({ user, canTry, onTry }: { user: string; canTry: boolean; onTry: (text: string) => void }) {
@@ -58,41 +58,26 @@ export function Channels({ user }: { user: string }) {
   const [busy, setBusy] = useState(false);
   const [outbox, setOutbox] = useState<Out[]>([]);
   const [due, setDue] = useState<Due[]>([]);
-  const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [sent, setSent] = useState<{ phone: string; text: string; at: number }[]>([]);
 
   const load = () => {
     getJSON<Out[]>("v1/channels/outbox?limit=60").then((o) => { setOutbox(o); setErr(null); }).catch((e) => setErr(String(e.message)));
-    getJSON<Due[]>("v1/reminders/due").then(setDue).catch(() => undefined);
+    getJSON<Due[]>("v1/me/reminders/due", user).then(setDue).catch(() => undefined);
   };
   useEffect(() => {
     getJSON<{ phone: string; who: string }[]>("v1/channels/whatsapp/numbers")
       .then((list) => { setPhones(list); setPhone(list[0]?.phone ?? ""); load(); })
       .catch((e) => setErr(String(e.message)));
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function send(t: string, from: string = phone) {
     if (!t.trim() || busy || !from) return;
     setBusy(true);
-    setMsg(null);
     try {
       setSent((s) => [...s, { phone: from, text: t, at: Date.now() / 1000 }]);
       await postJSON("v1/channels/whatsapp/simulate", { phone: from, text: t });
       setText("");
-      load();
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function sweep() {
-    setBusy(true);
-    try {
-      const r = await postJSON<{ messages: number; doses: number; date: string }>("v1/reminders/run", {});
-      setMsg(`Reminders for ${r.date}: ${r.messages} ${r.messages === 1 ? "message" : "messages"} covering ${r.doses} ${r.doses === 1 ? "dose" : "doses"}. Running it again sends nothing new, because each reminder goes out once.`);
       load();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -115,9 +100,8 @@ export function Channels({ user }: { user: string }) {
     <div className="page">
       <div className="page-head">
         <h2>WhatsApp</h2>
-        <p className="sub">Messages on WhatsApp get the same care as the web chat: urgent signs are flagged, and nothing changes without your yes. In this demo, replies stay in the outbox below and are not sent.</p>
+        <p className="sub">Messages on WhatsApp get the same care as the web chat: urgent signs are flagged, and nothing changes without your yes. In this demo, replies stay on this page and are not sent.</p>
       </div>
-      {msg && <p className="notice" role="status">{msg}</p>}
       {err && <div className="err" role="alert">{err}</div>}
       <div className="split">
         <section className="sheet wa">
@@ -157,44 +141,10 @@ export function Channels({ user }: { user: string }) {
         <div className="stack">
           <Linking user={user} canTry={!!spare} onTry={tryLink} />
           <section className="sheet">
-            <div className="sheet-head">
-              <h3 className="label">Vaccine reminders due</h3>
-              <span className="spacer" />
-              <button className="btn ghost" disabled={busy} onClick={sweep}><Refresh size={16} />Run reminder sweep</button>
-            </div>
-            <div className="table-scroll" role="region" aria-label="Vaccine reminders due" tabIndex={0}><table className="table">
-              <thead><tr><th>Child</th><th>Vaccine</th><th>Due</th><th>Reminder</th><th>Channel</th></tr></thead>
-              <tbody>
-                {due.map((d, i) => (
-                  <tr key={i}>
-                    <td>{d.child} <span className="mono muted">{d.user_id}</span></td>
-                    <td>{d.vaccine}</td>
-                    <td>{readableDate(d.due_date)}</td>
-                    <td>{d.offset === -1 ? <span className="bad-text">overdue nudge</span> : `${d.offset} days before`}</td>
-                    <td>{d.channel}</td>
-                  </tr>
-                ))}
-                {!due.length && <tr><td colSpan={5} className="muted">Nothing due. To turn reminders on, ask in chat: “Remind me about Aarav&apos;s vaccines on WhatsApp”.</td></tr>}
-              </tbody>
-            </table></div>
-          </section>
-          <section className="sheet">
-            <div className="sheet-head"><h3 className="label">Outbox</h3><span className="spacer" /><span className="muted small">{outbox.length} {outbox.length === 1 ? "message" : "messages"}</span></div>
-            <div className="table-scroll" role="region" aria-label="Outbox" tabIndex={0}><table className="table">
-              <thead><tr><th>Time</th><th>To</th><th>Kind</th><th>Message</th><th>Status</th></tr></thead>
-              <tbody>
-                {outbox.map((o) => (
-                  <tr key={o.id}>
-                    <td className="mono">{time(o.created_at)}</td>
-                    <td className="mono">{o.recipient}</td>
-                    <td>{o.kind}</td>
-                    <td className="msg-cell">{o.body}</td>
-                    <td>{o.status === "failed" ? <span className="bad-text" title={o.error ?? ""}>failed</span> : <span className="muted">{o.status}</span>}</td>
-                  </tr>
-                ))}
-                {!outbox.length && <tr><td colSpan={5} className="muted">The outbox is empty.</td></tr>}
-              </tbody>
-            </table></div>
+            <div className="sheet-head"><h3 className="label">Your vaccine reminders</h3></div>
+            {due.length
+              ? <ul>{due.map((d) => <li key={`${d.child}${d.vaccine}`}>{d.child}: {d.vaccine}, due {readableDate(d.due_date)}</li>)}</ul>
+              : <p className="muted">Nothing is due. To turn reminders on, ask in chat: “Remind me about Aarav&apos;s vaccines on WhatsApp”.</p>}
           </section>
         </div>
       </div>

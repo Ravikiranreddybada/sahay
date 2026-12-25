@@ -2,8 +2,11 @@ import { SSEDecoder } from "./stream";
 import { getAccount, isSigningOut } from "./account";
 export type Tool = { tool: string; args: Record<string, unknown>; ok: boolean };
 export type Evidence = { id: string; score: number | null; stale: boolean | null };
-export type Totals = { latency_ms: number; tokens_in: number; tokens_out: number; cost_usd: number; llm_calls: number; tool_calls: number };
+export type Totals = { latency_ms: number; before_ms?: number; tokens_in: number; tokens_out: number; cost_usd: number; llm_calls: number; tool_calls: number };
 export type PendingAction = { type: "confirm"; tool: string; args: Record<string, unknown>; summary: string };
+
+/** One open time or one appointment that the person can choose. ``send`` is the message the choice sends. */
+export type Choice = { title: string; when: string; mode?: string | null; fee?: number | null; action: string; send: string };
 
 export type TurnResult = {
   status: "answered" | "needs_confirmation" | "escalated" | "consent_required";
@@ -19,6 +22,7 @@ export type TurnResult = {
   stale_sources?: string[];
   handoff_ticket?: string | null;
   follow_up?: string | null;
+  choices?: Choice[];
   tools?: Tool[];
   evidence?: Evidence[];
   verifier_problems?: string[];

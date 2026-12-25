@@ -51,12 +51,13 @@ def build(kb_dir: Path) -> tuple[HybridIndex, Counting | None]:
     return index, reranker
 
 
-def score(index: HybridIndex, cases: list[dict[str, Any]]) -> tuple[dict[str, dict[str, float]], list[dict[str, Any]]]:
+def score(index: HybridIndex, cases: list[dict[str, Any]], pause_s: float = 0.0) -> tuple[dict[str, dict[str, float]], list[dict[str, Any]]]:
     unknown = {chunk for case in cases for chunk in case["expect"]} - {chunk.id for chunk in index.chunks}
     if unknown:
         raise SystemExit(f"labels point at chunks that do not exist: {sorted(unknown)}")
     rows = []
     for case in cases:
+        time.sleep(pause_s)  # outside the measured time
         started = time.perf_counter()
         got = [hit.chunk.id for hit in index.search(case["q"], top_k=5)]
         rank = next((i + 1 for i, chunk in enumerate(got) if chunk in case["expect"]), 0)
@@ -76,10 +77,11 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--kb", type=Path, default=get_settings().kb_dir)
     ap.add_argument("--misses", action="store_true", help="list the questions with no hit in the top 5")
+    ap.add_argument("--per-minute", type=float, default=0, help="question limit of a hosted embedder; the free Gemini tier allows about 100")
     a = ap.parse_args()
     cases = yaml.safe_load((HERE / "retrieval_bench.yaml").read_text())
     index, reranker = build(a.kb)
-    table, rows = score(index, cases)
+    table, rows = score(index, cases, 60 / a.per_minute if a.per_minute else 0.0)
     if reranker and (reranker.failures or not reranker.calls):
         raise SystemExit(f"reranker failed {reranker.failures} of {reranker.calls} calls: no score")
     if getattr(index.embedder, "failures", 0):

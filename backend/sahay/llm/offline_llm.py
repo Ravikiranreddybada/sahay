@@ -16,6 +16,11 @@ from typing import Any
 
 from ..health import catalog, labs
 from .base import LLMResponse, ToolCall, ToolSpec
+from .offline_words import changes_medicine, specialty, visit_tool
+from .slot_text import SHOWN_SLOTS, slot_line
+
+NOT_FOUND_TEXT = ("I could not find this in our verified care guidelines, so I won't guess. "
+                  "I can connect you to a care specialist who can confirm.")
 
 INTENT_LEXICON: dict[str, list[str]] = {
     "order_status": ["order", "medicine", "delivery", "delivered", "dispatch", "shipped", "pharmacy", "tablets", "where is my", "track"],
@@ -79,6 +84,8 @@ def extract_entities(text: str) -> dict[str, str]:
     for s in SPECIALTIES:
         if re.search(rf"\b{s}\b", low):  # word match: "appointment" contains "ent"
             ents["specialty"] = s
+    if "specialty" not in ents and (kind := specialty(text)):
+        ents["specialty"] = kind
     for p in PROCEDURES:
         if p in low:
             ents["procedure"] = p
@@ -122,6 +129,13 @@ NOT_AN_ORDER = re.compile(r"\b(?:membership|plan|policy|subscription|appointment
 HEALTH_TOPIC = re.compile(r"\b(medicines?|medications?|tablets|prescriptions?|hba1c|ldl|cholesterol|sugar|creatinine|vitamin d|tsh|reports?|results?|appointment|visit|brief|consent|access)\b")
 
 
+def asks_interaction(query: str, named: list[str]) -> bool:
+    """One medicine against the current list, or two medicines that the question names itself."""
+    low = query.lower()
+    pair = len({n.lower() for n in named}) > 1 and re.search(r"\b(?:take|taking|have|give|together|mix|combine|safe)\b", low)
+    return bool(named and (INTERACTION_CUE.search(low) or pair))
+
+
 def plan_health(query: str, e: dict[str, str]) -> list[tuple[str, dict[str, Any]]]:
     """One deterministic choice of health-record tool (fast path and offline planner)."""
     low = query.lower()
@@ -130,8 +144,9 @@ def plan_health(query: str, e: dict[str, str]) -> list[tuple[str, dict[str, Any]
     if re.search(r"\b(revoke|remove|stop (seeing|sharing))\b", low):
         return [("revoke_care_access", {"member": who or ""})] if who else [("list_care_members", {})]
     named = catalog.find_mentions(query)  # this turn only: a carried medicine is not a new question
-    if named and INTERACTION_CUE.search(low):
-        return [("check_medication_safety", {"medicine": named[0], **m})]
+    if asks_interaction(query, named):
+        other = next((n for n in named[1:] if n.lower() != named[0].lower()), None)
+        return [("check_medication_safety", {"medicine": named[0], **({"with_medicine": other} if other else {}), **m})]
     if re.search(r"\b(brief|prepare|questions|before (the|his|her|my) (appointment|visit)|visit)\b", low):
         return [("get_visit_brief", m)]
     if e.get("analyte") or re.search(r"\b(trend|over time|going up|rising|lab history|lab results|reports?)\b", low):
@@ -144,6 +159,8 @@ def plan_health(query: str, e: dict[str, str]) -> list[tuple[str, dict[str, Any]
 def needs_live_data(text: str, ents: dict[str, str]) -> bool:
     """Personal-record question vs. how-it-works question (INC-004)."""
     if any(k in ents for k in ("order_id", "claim_id", "booking_id", "slot_id")):
+        return True
+    if visit_tool(text) or ("specialty" in ents and re.search(r"\b(need|want|find|see|free|chahiye)\b", text, re.I)):
         return True
     return any(re.search(p, text, re.IGNORECASE) for p in LIVE_CUES)
 
@@ -188,6 +205,12 @@ def score_intents(text: str) -> dict[str, float]:
         scores["health_records"] += 1.0  # relation + records topic beats a lone "report"/"medicine"
     if re.search(r"\bcancel\b", low) and ("order_id" in ents or "booking_id" in ents):
         scores["refund_cancel"] = scores.get("refund_cancel", 0) + 2.0  # an action verb + an id = an action request
+    elif visit_tool(text):
+        scores["consult_booking"] = scores.get("consult_booking", 0) + 3.0
+    if "specialty" in ents and "consult_booking" not in scores and re.search(r"\b(need|want|find|see|free|any|chahiye)\b", low):
+        scores["consult_booking"] = 1.5
+    if changes_medicine(text):
+        scores["medical_advice"] = scores.get("medical_advice", 0) + 6.0  # safety first: it wins over every other reading
     return scores
 
 
@@ -298,6 +321,8 @@ class OfflineLLM:
         elif intent == "consult_booking":
             if "slot_id" in e and any(w in query for w in ["book", "confirm", "yes"]):
                 plan.append(("book_consultation", {"slot_id": e["slot_id"]}))
+            elif (wanted := visit_tool(query)) and not done:
+                plan.append((wanted, {}))
             else:
                 plan.append(("search_doctor_slots", {"specialty": e.get("specialty", "general physician"), "city": city}))
         elif intent == "claim_status":
@@ -380,11 +405,7 @@ class OfflineLLM:
             parts.insert(0, "I can only help with your own account here, and I can't take actions on that request.")
             return LLMResponse(text=json.dumps({"answer": " ".join(parts), "citations": sorted(set(used)), "abstained": not used}))
         if not parts:
-            text = (
-                "I could not find this in our verified care guidelines, so I won't guess. "
-                "I can connect you to a care specialist who can confirm."
-            )
-            return LLMResponse(text=json.dumps({"answer": text, "citations": [], "abstained": True}))
+            return LLMResponse(text=json.dumps({"answer": NOT_FOUND_TEXT, "citations": [], "abstained": True}))
         if intent == "medical_advice":
             parts.insert(0, "I can't advise on medicines or doses for you personally — a doctor needs to assess that"
                          + (", and I can book a consultation for you." if hints.get("can_book", True) else "."))
@@ -449,8 +470,10 @@ def render_tool_result(tr: dict[str, Any]) -> str:
         tests = r.get("tests", [])[:3]
         return "Matching tests: " + "; ".join(f"{t['name']} ₹{t['price']} ({'fasting' if t['fasting'] else 'no fasting'})" for t in tests) + "." if tests else "No matching lab tests found."
     if name == "search_doctor_slots":
-        s = r.get("slots", [])[:3]
-        return "Available slots: " + "; ".join(f"{x['slot_id']} {x['doctor']} {x['time']} ₹{x['fee']}" for x in s) + ". To book, reply with “Book slot” followed by the slot ID." if s else "No slots available right now."
+        if s := r.get("slots", [])[:SHOWN_SLOTS]:
+            return "\n".join(["Open times:", *map(slot_line, s), "Which one do you want? Nothing is booked until you say yes."])
+        others = r.get("specialties_here") or []
+        return "There is no open time for that now." + (f" You can book: {', '.join(others)}." if others else "")
     if name == "book_consultation":
         return f"Booked: {r['doctor']} at {r['time']}, booking {r['booking_id']}."
     if name == "list_appointments":
@@ -458,8 +481,7 @@ def render_tool_result(tr: dict[str, Any]) -> str:
         if r.get("record_source"):  # a live client: Sahay cannot change these
             return ("Your appointments: " + "; ".join(f"{x['doctor']} on {x['time']}" for x in a) + ". To change one, contact the hospital."
                     if a else "The record shows no coming appointment.") + _read_from(r)
-        return ("Your appointments: " + "; ".join(f"{x['booking_id']} with {x['doctor']} on {x['time']}" for x in a)
-                + ". To change one, reply with “Cancel” or “Reschedule” and its number.") if a else "You have no appointments booked here."
+        return "\n".join(["Your appointments:", *map(slot_line, a), "I can move or cancel one for you."]) if a else "You have no appointments booked here."
     if name == "cancel_appointment":
         return f"Cancelled: appointment {r['booking_id']} with {r['doctor']} on {r['time']}."
     if name == "reschedule_appointment":
@@ -534,7 +556,13 @@ def _r_meds(r: dict[str, Any]) -> str:
 def _r_check(r: dict[str, Any]) -> str:
     if r.get("result") == "unknown_medicine":
         return f"{r['note']} {r.get('coverage_note', '')}".strip()
-    head = f"I checked {r['medicine']} ({' + '.join(r.get('molecules', []))}) against {'your' if r.get('relation') == 'self' else _whose(r)} current medicines in {r.get('source_name') or MEDICINE_DB}."
+    source, other = r.get("source_name") or MEDICINE_DB, r.get("with_medicine")
+    if r.get("relation") == "not_available":
+        head = (f"I compared {r['medicine']} with {other} in {source}. I have no medicine list for this person here, "
+                "so I checked only these two.")
+    else:
+        whose = "your" if r.get("relation") == "self" else _whose(r)
+        head = f"I checked {r['medicine']} ({' + '.join(r.get('molecules', []))}) against {f'{other} and ' if other else ''}{whose} current medicines in {source}."
     parts = [f"It contains {d['molecule']}, which is already in {d['already_in']}: taking both doubles that molecule." for d in r.get("duplicates_with", [])]
     parts += [f"A {i['severity']} interaction is recorded between {i['between'][0]} and {i['between'][1]} ({i['with_product']}): {i['effect']}." for i in r.get("interactions", [])]
     if not parts:

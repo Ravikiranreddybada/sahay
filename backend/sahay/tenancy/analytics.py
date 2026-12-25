@@ -55,13 +55,16 @@ def _summary(turns: list[dict[str, Any]], days: int, today: date) -> dict[str, A
     first = today - timedelta(days=days - 1)
     turns = [t for t in turns if t["day"] >= first.isoformat()]
     n = len(turns)
-    answered = sum(not t["escalated"] and not t["abstained"] for t in turns)
+    answers = [t for t in turns if not t["escalated"] and not t["abstained"]]
+    answered, checked = len(answers), sum(t["grounded"] for t in answers)
     per_day, intents = Counter(t["day"] for t in turns), Counter(t["intent"] for t in turns)
     latency = [t["latency_ms"] for t in turns]
     share = lambda k: round(100 * k / n) if n else None  # noqa: E731
     return {
         "turns": n, "conversations": len({t["thread"] for t in turns}), "answered_pct": share(answered),
-        "grounded_pct": share(sum(t["grounded"] for t in turns)), "escalated": sum(t["escalated"] for t in turns),
+        # A refusal passes the check too, so the check is counted among real answers only. Success is out of every turn.
+        "success_pct": share(checked), "grounded_pct": round(100 * checked / answered) if answered else None,
+        "escalated": sum(t["escalated"] for t in turns),
         "abstained": sum(t["abstained"] and not t["escalated"] for t in turns),
         "emergencies": intents.get("emergency", 0), "p50_ms": _percentile(latency, 0.5), "p95_ms": _percentile(latency, 0.95),
         "cost_usd": round(sum(t["cost_usd"] for t in turns), 5),

@@ -11,8 +11,8 @@ export default function Page() {
       <Section id="dashboard" title="The dashboard" tint="mint"><AnalyticsDemo /></Section>
       <Section id="meaning" title="What the numbers mean">
         <Rows items={[
-          { title: "Answered without a person", text: "The assistant gave an answer, did not hand over and did not say “I don't know”. It does not prove that the person was happy." },
-          { title: "Checked against sources", text: "The answer passed the automatic check against its records and documents." },
+          { title: "Answered and checked", text: "The share of all messages that got a real answer which passed the check. “I don't know” and a hand-over do not count. It does not prove that the person was happy." },
+          { title: "Checked against sources", text: "Of the real answers only, the share that passed the automatic check. A refusal is not counted here, so refusing everything cannot look good." },
           { title: "Not known", text: "The assistant found no support for an answer and said so. These are the documents to write next." },
           { title: "Model cost", text: "List price for the tokens used. The offline engine costs nothing." },
         ]} />

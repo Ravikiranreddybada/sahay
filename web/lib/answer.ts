@@ -1,4 +1,4 @@
-// Turns an answer's source marks into readable names, and finds the times a person can book.
+// Turns an answer's source marks into readable names.
 const MARK = /\[((?:[a-z0-9_-]+#[a-z0-9-]+)|(?:tool:[a-z_]+))\]/g;
 const TOOL_SOURCES: [RegExp, string][] = [
   [/claim|network/, "Claim records"], [/slot|appointment|consult/, "Appointment book"], [/lab/, "Lab records"],
@@ -25,5 +25,5 @@ export function readAnswer(answer: string): { paragraphs: string[]; sources: str
   return { paragraphs, sources };
 }
 
-/** Slot numbers in an answer, so a time can be chosen with one press. */
-export const slotsIn = (answer: string): string[] => [...new Set(answer.match(/\bS-\d{3,4}\b/g) ?? [])].slice(0, 6);
+/** The text without its list of times or appointments. The screen shows the same list as cards. */
+export const withoutList = (paragraphs: string[]): string[] => paragraphs.filter((p) => !/^- .*\((?:S|BKG)-\d+\)$/.test(p));

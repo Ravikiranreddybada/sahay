@@ -56,9 +56,13 @@ function Trace({ turn, org }: { turn: Turn; org: Org }) {
           <div><dt>Tools used</dt><dd>{tools.length ? tools.map((t) => <code key={t}>{t}</code>) : "None"}</dd></div>
           <div><dt>Sources</dt><dd>{result.citations.length ? [...new Set(result.citations.map(sourceName))].join(", ") : "None"}</dd></div>
           <div><dt>Time</dt><dd>{(result.totals.latency_ms / 1000).toFixed(1)} s</dd></div>
+          {!!result.totals.before_ms && <div><dt>Wait before it</dt><dd>{(result.totals.before_ms / 1000).toFixed(1)} s</dd></div>}
           <div><dt>Model calls</dt><dd>{result.totals.llm_calls}</dd></div>
-          <div><dt>Engine</dt><dd>{result.mode}</dd></div>
+          <div><dt>Engine</dt><dd>{result.degraded ? "The AI model was busy. The offline engine did a part." : result.mode}</dd></div>
         </dl>
+      )}
+      {result?.trace_id && !org.live && (
+        <p><a href={`/app?view=traces&trace=${encodeURIComponent(result.trace_id)}`} target="_blank" rel="noopener">Open the trace</a></p>
       )}
       <h3>Agents switched on</h3>
       <ul>{org.agents.filter((a) => a.enabled).map((a) => <li key={a.id}>{a.name}</li>)}</ul>

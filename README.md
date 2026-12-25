@@ -1,27 +1,35 @@
 # Sahay
 
-### A multi-tenant, agentic healthcare platform
+**A healthcare assistant where the database decides what is unsafe, the model only explains it, and nothing changes without a yes.**
 
-One LangGraph engine runs a different assistant for a hospital, a clinic, a diagnostic centre and an insurer. Each has its own agents, documents, doctors and console. Sahay reads records and approved documents before it answers, shows its sources, and pauses before it changes anything. The original family care app is still at `/app`.
+Families in India handle medicines, reports and claims from many doctors. A chatbot that guesses is dangerous there. Sahay reads the record first, shows its source, and stops for a confirmation before it changes anything. The same engine runs a separate assistant for a hospital, a clinic, a laboratory and an insurer.
 
 [![CI](https://github.com/Ravikiranreddybada/sahay/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Ravikiranreddybada/sahay/actions/workflows/ci.yml)
 
-**[Open the public demo](https://sahay-web-nu.vercel.app/)** · **[Explore measured results](https://sahay-web-nu.vercel.app/metrics)** · [Browse the docs](docs/README.md) · [Check API health](https://sahay-api-ki2z.onrender.com/healthz)
+**[Open the demo](https://sahay-web-nu.vercel.app/demo)** (no login) · **[Family app](https://sahay-web-nu.vercel.app/app)** · [Measured results](https://sahay-web-nu.vercel.app/metrics) · [Documents](docs/README.md)
 
 > [!NOTE]
-> The four organisations are invented. The public demo uses sample data and a WhatsApp simulator. It has no staffed emergency handoff. The AWS deployment described in this repository is a design, not a running production environment.
+> This is a portfolio project. The organisations and patients are invented, no clinician reviewed it, and nobody answers a care request. Do not enter real health data.
 
-## See it in two minutes
+## Results
 
-1. Open the [live demo](https://sahay-web-nu.vercel.app/demo). There is no login; accept the notice.
-2. At Sunrise Hospital, ask **“Find a cardiologist”**, choose a time, and confirm.
+| What | Result | How it was measured |
+|:---|:---|:---|
+| Normal words for booking, cancelling and moving | **58 of 59** | Real Gemini, one run, 2026-12-25 |
+| Emergencies found | **22 of 22** | Same run |
+| Ordinary questions not treated as an emergency | **11 of 12** | Same run |
+| Advice, records and prices in normal words | not complete | 57 phrases. The free daily limit ended the run |
+| Fixed test set and held-out set | 62 of 78, 21 of 24 | Real Gemini, 2026-12-17, before the latest fixes |
+| Right document in the first five | 58 % → **93 %** | 81 questions; hashed words → Gemini embeddings (not switched on in the demo yet) |
+
+The author's coding agent wrote the phrases and used them to improve the app, so this is a development set, not an independent test. The two failures were fixed after the run, and that fix is not yet measured on Gemini. [Method and all numbers](docs/06-evals/eval-strategy.md)
+
+## Try it in two minutes
+
+1. In the [demo](https://sahay-web-nu.vercel.app/demo), at Sunrise Hospital, write **“Find a cardiologist”**, then **“the 10:00 one”**. A card asks before it books.
+2. Write **“move it to the next day”**. Again, a card asks first.
 3. Change to Harborline Health Cover and ask **“Show my claims”**. The hospital booking is not there.
-4. In the [console](https://sahay-web-nu.vercel.app/console), change the colour or switch an agent off, then ask again.
-5. Open the [family app](https://sahay-web-nu.vercel.app/app) for medicines, lab trends and reminders.
-
-How it works: [platform documents](docs/11-platform/README.md) · [what works and what is planned](docs/11-platform/feature-status.md)
-
-![Sahay demo at desktop width](docs/10-production-plan/browser-evidence/visual-1440.png)
+4. In the [family app](https://sahay-web-nu.vercel.app/app), ask if a parent can take one more medicine. The answer comes from the interaction table, with its source.
 
 ## How a question travels
 
@@ -30,7 +38,7 @@ flowchart TD
     Person([Person]) --> Web[Next.js web app]
     Web -->|HTTPS + event stream| API[FastAPI]
     API -->|signed session identity| Guard[Safety and privacy guard]
-    Guard -->|emergency match| Emergency[Deterministic guidance]
+    Guard -->|a fixed rule or the model check finds an emergency| Emergency[Fixed emergency guidance]
     Guard -->|ordinary request| Graph[LangGraph agent]
     Graph -->|member-scoped reads| Tools[MCP domain tools]
     Graph -->|current policy| RAG[Hybrid retrieval]
@@ -45,7 +53,24 @@ flowchart TD
     Confirm -->|no| Response
 ```
 
-**The key boundary:** emergency rules run without a model; writes pause for confirmation; a final answer is checked against tool results and retrieved evidence. The full [agent graph](docs/03-architecture/agent-graph.md) documents the other exits, retries and handoffs.
+It is **one assistant with ten permission scopes**, not ten agents. A scope owns its tools. If an organisation switches a scope off, the tool hub refuses its tools, even when the model asks for them.
+
+## Three hard problems
+
+**1. A model must not decide that two medicines are safe.** Brand names are resolved to molecules, and the pair is looked up in a table. A pair that is not in the table is *unknown*, never "safe", and the reply says to ask a pharmacist. A verifier rejects a draft that says something else. [Safety design](docs/03-architecture/safety-and-guardrails.md)
+
+**2. Normal words, but one exact booking.** "The 10:00 one", "kal subah wala" and "move it to the next day" must each mean one slot. The app keeps what it showed as an offer. A person or the model can choose only from that offer. The card names the doctor, time and fee, and an idempotency key makes a second yes harmless. The first version understood only `Book slot S-201`, and every test was green, because the tests used the same words as the rules. [INC-033](docs/07-debugging/incident-log.md)
+
+**3. A failed safety check must not look like "all clear".** Fixed emergency rules run first and never wait for a model. A model check can add an emergency, never remove one. If that check times out, the reply still shows 112 and 14416. A test fails the build when a broad `except` hides an error. [INC-034](docs/07-debugging/incident-log.md)
+
+## Limits
+
+- **No outside proof yet.** The author and a coding agent wrote all test cases. No real user, clinician or pharmacist checked it.
+- **The interaction table is small** and made for the demo. Real use needs a licensed source.
+- **Scale is a target, not a result.** 100,000 daily users is a [capacity plan](docs/04-system-design/capacity-estimation.md). The load test served 129 turns a second when 150 were offered, with no model. The demo's free model tier allows 15 calls a minute and 500 a day. After that, a simpler offline engine answers.
+- **The demo separates organisations in the application only.** For real clients there is PostgreSQL [row-level security](backend/sahay/store/lock.py) on every client table, with [tests](backend/tests/test_live_lock.py), and the API does not start without it. It has served no real client.
+- **Not running:** real WhatsApp (the demo has a simulator) and AWS (the Terraform is a design and was never applied).
+- A coding agent helped to write this code. The [incident log](docs/07-debugging/incident-log.md) and the [decisions](docs/05-decisions/README.md) say what went wrong and why.
 
 ## What runs where
 
@@ -63,24 +88,6 @@ flowchart LR
     end
     Simulator[WhatsApp simulator] --> Render
 ```
-
-The MCP servers cover **orders, care services, claims, care journeys and health records**. The API derives `user_id` from the signed session; the hub injects it into tool calls, and health-record access checks scoped, expiring consent. Redis supports shared rate limits, locks and cache; PostgreSQL stores domain records and resumable checkpoints.
-
-**[Explore the interactive Archify map](docs/03-architecture/sahay-demo.html)** for component links to source files. The [architecture overview](docs/03-architecture/architecture-overview.md) expands the confirmation, WhatsApp, CI and consent flows. The [proposed AWS topology](docs/04-system-design/deployment-aws.md) is documented separately from the running demo.
-
-## Capabilities and guardrails
-
-| Area | What is implemented |
-|:---|:---|
-| **Care and records** | Family health records, lab trends with unit conversions, medicine brand-to-molecule resolution, recorded interactions with sources, vaccination and surgery journeys, and a printable visit brief. Medicine safety comes from the database; unknown coverage is never called safe. |
-| **Actions** | Order and care-service tools use member-scoped identity. Changes require a confirmation card and an idempotency key. A declined action is not sent. |
-| **Grounded answers** | Versioned policy retrieval combines BM25 and vectors. The verifier checks claims, citations, numbers, dosing language and reported actions against retrieved evidence and live tool data. |
-| **Safety** | Deterministic emergency triage supports English, Hinglish, Hindi, Telugu and Tamil. Prompt-injection rules can force read-only mode; untrusted tool and policy text is filtered. |
-| **Privacy** | Signed sessions, expiring caregiver consent, access audits, export and history erasure, and a telemetry allow-list that excludes health text from external traces. |
-| **Everyday use** | Confirmed in-app medicine reminders, saved notes across chats, voice input, installable web UI, photo-to-record review, FHIR R4 export and reviewed import, and an expiring doctor-brief link. |
-| **Operations** | Streaming node progress, trace waterfall, eval dashboard, KB freshness, handoff queue, WhatsApp simulator, outbox and delivery worker. |
-
-The [safety design](docs/03-architecture/safety-and-guardrails.md), [MCP layer](docs/03-architecture/mcp-layer.md), [retrieval pipeline](docs/03-architecture/rag-pipeline.md) and [API reference](docs/03-architecture/api-reference.md) contain the implementation details.
 
 ## Run it locally
 
@@ -111,17 +118,6 @@ Open [localhost:3000/app](http://localhost:3000/app). Check API readiness at [lo
 `./scripts/showcase.sh` starts a made-up hospital on your computer: hospital records, Slack, Gmail, Calendar, e-mail, webhooks and the website chat.
 The Sahay code is real; the outside services and all data are stand-ins. Read [the showcase guide](docs/11-platform/showcase.md).
 
-## Evidence, targets and limits
-
-| Topic | What the evidence says |
-|:---|:---|
-| **Offline evals** | 78/78 project-authored golden and 24/24 held-out cases passed; 141 counterfactual variants agreed across 15 scenarios. See the [method and limits](docs/06-evals/eval-strategy.md). |
-| **Hosted model** | The December 17 Gemini baseline recorded 62/78 golden and 21/24 held-out cases. Its counterfactual run stopped at 73/141 variants when quota ran out. See [provider results](docs/06-evals/eval-strategy.md#gemini-flash-lite-baseline-2026-12-17). |
-| **Scale and cost** | 100,000 daily active users is a [capacity target](docs/04-system-design/capacity-estimation.md). ₹2.3 per four-turn conversation is [modeled](docs/04-system-design/cost-model.md); a separate 10-turn live sample estimated about ₹0.65 at list prices. |
-| **Clinical scope** | The medicine interaction set is small and curated for demo flows. Clinical use needs a licensed source and independent validation. |
-| **External services** | The demo uses a WhatsApp simulator. Real WhatsApp delivery needs Meta credentials, a registered number and an approved template. AWS Terraform exists, but its resources have not been provisioned. |
-| **Current checks** | [GitHub Actions](https://github.com/Ravikiranreddybada/sahay/actions/workflows/ci.yml) is the source for current CI status, test totals and skips. The [incident log](docs/07-debugging/incident-log.md) records development and demo findings. |
-
 ## Find your way around
 
 | Path | Purpose |
@@ -130,7 +126,7 @@ The Sahay code is real; the outside services and all data are stand-ins. Read [t
 | [`backend/evals/`](backend/evals/) · [`backend/tests/`](backend/tests/) | Eval cases and test suite |
 | [`web/`](web/) | Next.js app, health views, simulator and operations UI |
 | [`infra/terraform/`](infra/terraform/) · [`.github/workflows/`](.github/workflows/) | Proposed infrastructure and automation |
-| [`docs/`](docs/README.md) | Architecture, decisions, system design, evals, runbooks and debugging |
-| [`docs/10-production-plan/`](docs/10-production-plan/README.md) | Build plan, status tracker and remaining blocked work |
+| [`docs/`](docs/README.md) | Start with the ten documents at the top of this index |
+| [`mcp-java/`](mcp-java/) | The reminder tool again in Java 21 and Spring Boot, to show that a tool server can use another language. The demo does not run it |
 
-[Contribution guide](CONTRIBUTING.md) · [Architecture decisions](docs/05-decisions/README.md) · [Demo and interview guide](docs/09-interview/)
+[Contribution guide](CONTRIBUTING.md) · [Rules for coding agents](AGENTS.md) · [Security](SECURITY.md)

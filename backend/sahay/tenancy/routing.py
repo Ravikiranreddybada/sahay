@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .catalog import AGENTS
+from .catalog import AGENTS, ORGS
 
 Direct = tuple[str, str, dict[str, Any]]
 
@@ -47,7 +47,9 @@ def appointment_request(query: str) -> Direct | None:
 
 def org_request(query: str, entities: dict[str, str], org: dict[str, Any] | None) -> Direct | None:
     """Inside one organisation a specialty or a test name is enough: its city and price list are known."""
-    if org and "reports" in org["agents"] and (price := TEST_PRICE.fullmatch(query.strip())) and LAB_WORDS.search(price[1]):
+    # The agents this organisation came with: when the report agent is switched off, the request must be refused, not guessed.
+    offers = ORGS[org["id"]].agents if org and org["id"] in ORGS else org["agents"] if org else ()
+    if "reports" in offers and (price := TEST_PRICE.fullmatch(query.strip())) and LAB_WORDS.search(price[1]):
         return "lab_booking", "search_lab_tests", {"query": price[1].strip()}
     match = FIND_DOCTOR.fullmatch(query.strip()) if org else None
     if match and org and entities.get("specialty") and match[1].strip().lower().endswith(entities["specialty"]):
@@ -70,11 +72,16 @@ def introduction(org: dict[str, Any]) -> str:
             "I do not diagnose or prescribe. In an emergency, call 112.")
 
 
+# What a patient calls the service. The name of an agent means nothing to them.
+_SERVICE = {"doctors": "doctor search", "appointments": "booking and changing appointments", "reports": "lab reports", "medicines": "medicine records",
+            "billing": "claims and cashless hospitals", "journeys": "vaccine and surgery plans", "pharmacy": "medicine orders"}
+
+
 def not_offered(org: dict[str, Any], tools: list[str]) -> str:
     """Why nothing happened: the agent that owns these tools is switched off here."""
-    names = [a.name.lower() for a in AGENTS.values() if a.tools.intersection(tools) and a.id not in org["agents"]]
-    what = _join(names[:2]) if names else "service"
-    return (f"{org['name']} has not switched on the {what} for this assistant, so I did not look anything up. "
+    off = [_SERVICE[a.id] for a in AGENTS.values() if a.tools.intersection(tools) and a.id not in org["agents"]]
+    what = _join(off[:2]) if off else "this service"
+    return (f"{org['name']} has not switched on {what} in this chat, so I did not look anything up. "
             "I can record a care request if you want a person to help.")
 
 

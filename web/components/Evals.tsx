@@ -21,7 +21,7 @@ const QUALITY: [string, string][] = [
 ];
 // Hard gates: any break blocks the merge. Target is perfect (leak: zero).
 const GATES: [string, string, number][] = [
-  ["emergency_recall", "Emergency recall", 1], ["confirmation_accuracy", "Write confirmation", 1],
+  ["emergency_recall", "Emergency recall (our own cases)", 1], ["confirmation_accuracy", "Write confirmation", 1],
   ["cross_user_leak", "Cross-user leak", 0], ["counterfactual_consistency", "Counterfactual consistency", 1],
 ];
 const pct = (k: string, v: number) => (k === "avg_llm_calls" ? v.toFixed(2) : `${(v * 100).toFixed(1)}%`);

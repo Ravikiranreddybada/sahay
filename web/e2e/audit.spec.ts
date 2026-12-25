@@ -87,7 +87,7 @@ test.describe("landing", () => {
     await openLanding(page);
     const engine = page.getByRole("group", { name: "Kind of message" });
     await engine.getByRole("button", { name: "An emergency" }).click();
-    await expect(page.getByText("No model runs.", { exact: false }).first()).toBeVisible();
+    await expect(page.getByText("no model runs", { exact: false }).first()).toBeVisible();
     await expect(page.locator("ol li[data-on='true']")).toHaveCount(2);
     await engine.getByRole("button", { name: "A booking" }).click();
     await expect(page.locator("ol li[data-on='true']")).toHaveCount(5);
@@ -206,7 +206,8 @@ test.describe("app", () => {
     await expect(page.locator(".page").first()).toBeVisible();
     await expect(page.getByRole("button", { name: /Download my data/ })).toBeVisible({ timeout: 15_000 });
     await nav.getByRole("tab", { name: "WhatsApp" }).click();
-    await expect(page.getByRole("button", { name: /Run reminder sweep/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Your vaccine reminders" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Run reminder sweep/ })).toHaveCount(0);
     await nav.getByRole("tab", { name: "Chat" }).click();
     await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
 

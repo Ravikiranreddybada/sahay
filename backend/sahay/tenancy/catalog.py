@@ -45,15 +45,14 @@ class Org:
     doctors: tuple[Doctor, ...] = field(default_factory=tuple)
 
 
-_SEARCH = frozenset({"search_doctor_slots", "get_consultation_preview"})
-
 AGENTS: dict[str, AgentSpec] = {a.id: a for a in (
     AgentSpec("safety", "Safety agent", "Finds emergencies with fixed rules and sends people to 112.", locked=True),
     AgentSpec("knowledge", "Knowledge agent", "Answers from approved documents and shows the source.", locked=True),
     AgentSpec("handoff", "Hand-off agent", "Records a care request with the conversation attached.", locked=True),
-    AgentSpec("doctors", "Doctor finder", "Finds doctors and open times by specialty.", _SEARCH),
+    AgentSpec("doctors", "Doctor finder", "Finds doctors and open times by specialty.", frozenset({"search_doctor_slots"})),
     AgentSpec("appointments", "Appointment agent", "Books, lists, moves and cancels appointments after a confirmation.",
-              _SEARCH | {"book_consultation", "list_appointments", "cancel_appointment", "reschedule_appointment"}),
+              frozenset({"get_consultation_preview", "book_consultation", "list_appointments", "get_reschedule_options", "cancel_appointment",
+                         "reschedule_appointment"})),
     AgentSpec("reports", "Report agent", "Tracks lab bookings, finds tests and shows results over time.",
               frozenset({"get_lab_report_status", "search_lab_tests", "get_lab_trends"})),
     AgentSpec("medicines", "Medicine agent", "Lists medicines, checks recorded interactions and records refill requests.",
