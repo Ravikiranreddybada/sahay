@@ -1,5 +1,7 @@
 # Resume bullets
 
+> Replaced on 2026-12-25 by [resume_sahay.md](resume_sahay.md). The numbers below are old.
+
 **Sahay | Grounded family care assistant** · [Source](https://github.com/Ravikiranreddybada/sahay) · [Demo](https://sahay-web-nu.vercel.app/) · [Evidence](https://sahay-web-nu.vercel.app/metrics)
 
 1. Built an 11-node LangGraph care assistant with 23 tools across five MCP servers, explicit confirmation for agent-proposed writes, session-scoped tool calls, durable checkpoints, and hybrid retrieval. Modeled capacity for a 100,000-DAU design target.
