@@ -94,6 +94,7 @@ test("console: a change of workspace keeps the view, and Back returns to the wor
 
 test("site: Try product keeps an open conversation", async ({ page }) => {
   await page.goto("/");
+  await page.waitForLoadState("networkidle"); // before its script is ready, the link opens the full demo page
   await page.getByRole("button", { name: "Ask Sahay" }).click();
   const panel = page.getByRole("dialog", { name: "Try the assistant" });
   await panel.getByPlaceholder("Type a question").fill("What are the visiting hours?");

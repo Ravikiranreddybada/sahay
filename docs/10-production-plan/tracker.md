@@ -304,6 +304,11 @@ Evidence, 2026-12-25, on one Mac with the offline engine: 748 backend tests pass
 the guided demo passed for four organisations on wide and narrow screens; `web/e2e-live/workspace.spec.ts` took one hospital from the
 owner's invitation to a patient's answer, a refill closed by staff, and a second hospital that saw none of it.
 
+Control pass, later on 2026-12-25, same Mac, offline engine: 734 backend tests passed and 22 were skipped (no PostgreSQL with pgvector and
+no Redis in this run; Docker did not answer). 45 web unit tests and the evaluation gate passed. All browser specs passed, in dev and demo mode and for a
+live client; two unstable tests were corrected and repeated. New: `web/e2e/controls.spec.ts` measures every visible control of 24 views at 390 and 1440 px
+and clicks every button. Not run: `consent-dev` and `photo-records` (they need a one-time-code file and a vision model), real phones, Safari and Firefox.
+
 | ID | Item | Status |
 |---|---|---|
 | G-1 | Report engine | BUILT |

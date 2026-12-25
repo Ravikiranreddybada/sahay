@@ -110,6 +110,9 @@ jobs:
       - name: Browser tests against the public demo's settings (SAHAY_ENV=demo)
         run: npx playwright test e2e/demo-mode.spec.ts e2e/photo-records.spec.ts e2e/platform.spec.ts e2e/walk.spec.ts
         env: { PW_PYTHON: python, BASE_URL: "http://127.0.0.1:3000", SHOTS_DIR: /tmp/site-pictures }
+      - name: Every control has a name, a size, a hover and an effect
+        run: npx playwright test e2e/controls.spec.ts --workers=2 --fully-parallel
+        env: { PW_PYTHON: python, BASE_URL: "http://127.0.0.1:3000" }
       - name: Browser tests of a live client's workspace (its own server and data)
         run: npx playwright test -c playwright.live.config.ts
         env: { PW_PYTHON: python }

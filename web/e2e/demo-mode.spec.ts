@@ -191,7 +191,7 @@ test("a care request is logged honestly, and an operations reply reaches the mem
   await expect(mine).toContainText("No reply yet");
   test.skip(!process.env.OPS_KEY, "needs OPS_KEY to reply");
 
-  const ticket = (await mine.locator(".mono").first().innerText()).trim();
+  const ticket = (await mine.locator(".mono").first().textContent())!.trim(); // innerText is empty while the row still opens
   await page.getByRole("tab", { name: "Operations" }).click();
   const banner = page.getByRole("region", { name: "Operations access" });
   await banner.getByLabel("Operations key").fill(process.env.OPS_KEY!);
