@@ -25,6 +25,7 @@ dependencies = [
   "structlog==24.4.0",
   "cryptography>=43",
   "pypdf>=5",
+  "jsonschema>=4.20",
 ]
 
 [project.optional-dependencies]

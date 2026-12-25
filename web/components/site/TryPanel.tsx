@@ -1,0 +1,66 @@
+"use client";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { Assistant } from "@/components/assistant/Assistant";
+import { ChatIcon, Cross } from "@/components/Icons";
+import { KIND_LABEL, ORGS } from "@/lib/orgs";
+import { useOrg } from "@/lib/useOrg";
+import { TRY_EVENT } from "./TryButton";
+import s from "./shell.module.css";
+
+const HAS_ASSISTANT = ["/demo", "/console"];
+
+/** The product, one press away on every page and with no login. */
+export function TryPanel() {
+  const path = usePathname();
+  const [open, setOpen] = useState(false);
+  const [org, setOrg] = useState(ORGS[0].id);
+  const opener = useRef<HTMLElement | null>(null);
+  const launcher = useRef<HTMLButtonElement>(null);
+  const hidden = HAS_ASSISTANT.includes(path);
+
+  useEffect(() => { setOpen(false); }, [path]);
+  useEffect(() => {
+    if (hidden) return;
+    const onTry = (e: Event) => {
+      e.preventDefault();
+      opener.current = (e as CustomEvent<HTMLElement>).detail;
+      setOpen(true);
+    };
+    window.addEventListener(TRY_EVENT, onTry);
+    return () => window.removeEventListener(TRY_EVENT, onTry);
+  }, [hidden]);
+
+  const close = () => {
+    setOpen(false);
+    requestAnimationFrame(() => (opener.current ?? launcher.current)?.focus()); // the launcher is drawn again first
+  };
+  if (hidden) return null;
+  if (!open) {
+    return (
+      <button type="button" ref={launcher} className={s.launcher} onClick={() => { opener.current = null; setOpen(true); }}>
+        <ChatIcon size={20} /> Ask Sahay
+      </button>
+    );
+  }
+  return (
+    <aside className={s.panel} role="dialog" aria-label="Try the assistant" onKeyDown={(e) => { if (e.key === "Escape") close(); }}>
+      <div className={s.panelBar}>
+        <label>Organisation
+          <select value={org} onChange={(e) => setOrg(e.target.value)}>
+            {ORGS.map((o) => <option key={o.id} value={o.id}>{o.name} ({KIND_LABEL[o.kind].toLowerCase()})</option>)}
+          </select>
+        </label>
+        <Link href={`/demo?org=${org}`}>Full demo</Link>
+        <button type="button" aria-label="Close the assistant" onClick={close}><Cross size={20} /></button>
+      </div>
+      <PanelChat key={org} id={org} />
+    </aside>
+  );
+}
+
+/** Mounted only while the panel is open, so a page that nobody asks does not call the API. */
+function PanelChat({ id }: { id: string }) {
+  return <Assistant org={useOrg(id)} focusOnOpen />;
+}

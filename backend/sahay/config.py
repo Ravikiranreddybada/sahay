@@ -69,6 +69,7 @@ class Settings(BaseSettings):
     retrieval_candidates: int = 20
     tei_endpoint: str | None = None
     tei_model: str = "bge-m3"
+    gemini_embedding_model: str | None = None  # for example gemini-embedding-2; sends the documents and each question to Google
     reranker_endpoint: str | None = None
     tei_timeout_s: float = 3.0  # one query embedding; past it, keyword search answers alone
     reranker_timeout_s: float = 3.0  # past it, the fused order is kept
@@ -84,6 +85,8 @@ class Settings(BaseSettings):
     media_max_bytes: int = Field(12_000_000, ge=1)
     document_max_bytes: int = Field(12_000_000, ge=1)
     faithfulness_judge: bool = False  # second model call per answer: does every claim follow from the context?
+    multi_query: bool = False  # search with the person's own words and the rewrite, then join the two result lists
+    corrective_rag: bool = False  # nothing found, or "I do not know" from documents: search once more, wider
     specialists: bool = False  # per-domain agent prompts, picked by the classified intent
     ocr_endpoint: str | None = None  # OpenAI-compatible/local OCR service; unset means photos are unavailable
     query_normalizer_endpoint: str | None = None
@@ -153,6 +156,15 @@ class Settings(BaseSettings):
     # offline engine answers.
     llm_daily_call_limit: int = Field(0, ge=0)
     llm_daily_call_limit_per_user: int = Field(0, ge=0)
+    # Real clients: staff accounts, their own connections and a locked database. Needs its own deployment and database.
+    platform_live: bool = False
+    # Fernet keys for client secrets, newest first, comma separated. Never the session secret.
+    connection_keys: str | None = None
+    org_turns_per_min: int = Field(120, ge=1)  # defaults for a client; its own row can change them
+    org_max_inflight: int = Field(20, ge=1)
+    org_daily_tokens: int = Field(2_000_000, ge=0)
+    org_daily_cost_usd: float = Field(50.0, ge=0)
+    invite_ttl_s: int = Field(7 * 86_400, ge=60)
     ops_key: str | None = None  # optional static key for ops endpoints (CI, dashboards)
     mcp_public_url: str | None = None  # public base URL of this API; set to offer MCP to outside clients
     web_public_url: str = "http://127.0.0.1:3000"  # where a person approves such a connection
@@ -176,6 +188,10 @@ class Settings(BaseSettings):
     whatsapp_access_token: str | None = None  # Graph API token; unset = outbox only (no network)
     whatsapp_phone_number_id: str | None = None
     outbox_encryption_key: str | None = None
+    # E-mail through Resend. Without a key, a sender address and the outbox key above, an e-mail is only simulated.
+    email_api_key: str | None = None
+    email_from: str | None = None  # for example "Sahay <no-reply@example.org>"; the domain must be verified at the provider
+    report_link_ttl_s: int = Field(7 * 86_400, ge=3600)
     reminder_interval_s: int = 3600  # background vaccine-reminder sweep; 0 disables
     outbox_lease_s: float = Field(30.0, gt=0)
     outbox_max_attempts: int = Field(8, ge=1)  # after this many tries a message is `dead`

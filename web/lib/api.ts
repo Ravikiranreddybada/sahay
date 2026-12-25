@@ -56,12 +56,23 @@ const sessions = new Map<string, Session>();
 const demoAuthEnabled = process.env.NEXT_PUBLIC_DEMO_AUTH === "true"
   || (process.env.NODE_ENV !== "production" && process.env.NEXT_PUBLIC_DEMO_AUTH !== "false");
 
+/** The signed-in person of a live client. Never a demo session. */
+export const WORKSPACE = "workspace";
+const STAFF_EMAIL = "sahay.staffEmail";
+/** On a developer's computer an e-mail address stands in for the identity provider. No build that is served has this. */
+export const devSignIn = demoAuthEnabled && process.env.NODE_ENV !== "production";
+/** A served demo has no client workspaces, because it has no real sign-in. */
+export const workspaceAvailable = devSignIn || !demoAuthEnabled;
+
 const VISITOR = "sahay.visitor";
 const OPS_KEY = "sahay.opsKey";
 
 function stored(area: "localStorage" | "sessionStorage", key: string): string | null {
   return typeof window === "undefined" ? null : window[area].getItem(key);
 }
+
+/** A demo identity inside one organisation, for example "U1001@sunrise" or "ops@sunrise" (its console). */
+export const inOrg = (persona: string, org: string): As => `${persona}@${org}`;
 
 // One sign-in at a time: the first one names this visitor, and the rest must reuse that name.
 let queue: Promise<unknown> = Promise.resolve();
@@ -89,20 +100,55 @@ export function forgetSessions() {
   if (typeof window !== "undefined") window.sessionStorage.removeItem(OPS_KEY);
 }
 
+export async function devStaffSignIn(email: string): Promise<void> {
+  window.sessionStorage.setItem(STAFF_EMAIL, email.trim());
+  sessions.delete(WORKSPACE);
+  try {
+    await signIn(WORKSPACE);
+  } catch (e) {
+    window.sessionStorage.removeItem(STAFF_EMAIL);
+    throw e;
+  }
+}
+
+/** Leaves the workspace, and gives the address to go to next. */
+export async function leaveWorkspace(): Promise<string> {
+  if (demoAuthEnabled) {
+    window.sessionStorage.removeItem(STAFF_EMAIL);
+    sessions.delete(WORKSPACE);
+    return "/workspace";
+  }
+  const r = await fetch("/auth/logout", { method: "POST", credentials: "same-origin" });
+  if (!r.ok) throw new Error("You are still signed in. Please try again.");
+  return ((await r.json()) as { logout_url?: string | null }).logout_url || "/workspace";
+}
+
+async function workspaceSession(): Promise<Session> {
+  const email = stored("sessionStorage", STAFF_EMAIL);
+  if (!email || !devSignIn) throw new SignInNeededError("Please sign in.");
+  const r = await fetch("/api/v1/auth/dev-staff", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }) });
+  if (!r.ok) throw new Error(r.status === 404 ? "This server has no client workspaces. Start it with SAHAY_PLATFORM_LIVE=true." : readable((await r.json().catch(() => ({}))).detail, r.status));
+  const s = (await r.json()) as Session;
+  sessions.set(WORKSPACE, s);
+  return s;
+}
+
 async function newSession(persona: string): Promise<Session> {
   if (!demoAuthEnabled) {
     throw new Error("Demo sign-in is disabled. Sign in through the configured identity provider.");
   }
   const cached = sessions.get(persona);
   if (cached) return cached;
+  if (persona === WORKSPACE) return workspaceSession();
   // An email account made on /signup carries its own token; it cannot use dev-login.
-  const account = getAccount();
+  const [who, org] = persona.split("@");
+  const account = org ? null : getAccount();
   if (account && account.sub === persona) {
     const s: Session = { token: account.token, role: "member", sub: account.sub };
     sessions.set(persona, s);
     return s;
   }
-  if (!["U1001", "U1002", "U1003", "ops"].includes(persona)) {
+  if (!["U1001", "U1002", "U1003", "ops"].includes(who)) {
     if (typeof window !== "undefined" && !isSigningOut()) window.location.assign("/login?expired=1");
     throw new Error("Your session has ended. Please log in again.");
   }
@@ -111,7 +157,7 @@ async function newSession(persona: string): Promise<Session> {
   const opsKey = persona === "ops" ? stored("sessionStorage", OPS_KEY) : null;
   if (opsKey) headers["x-ops-key"] = opsKey;
   const visitor = stored("localStorage", VISITOR);
-  const r = await fetch("/api/v1/auth/dev-login", { method: "POST", headers, body: JSON.stringify({ persona, visitor }) });
+  const r = await fetch("/api/v1/auth/dev-login", { method: "POST", headers, body: JSON.stringify({ persona: who, visitor, ...(org ? { org } : {}) }) });
   if (!r.ok) {
     if (opsKey && r.status === 403) window.sessionStorage.removeItem(OPS_KEY);
     throw new Error(readable((await r.json().catch(() => ({}))).detail, r.status));
@@ -122,11 +168,13 @@ async function newSession(persona: string): Promise<Session> {
   return s;
 }
 
-/** Which identity a call runs as: a member persona id (U1001…) or "ops". */
+/** Which identity a call runs as: a member persona id (U1001…), "ops", or either one inside an organisation (see inOrg). */
 export type As = string;
 
 /** The API wants a fresh sign-in before an irreversible action such as erasure. */
 export class ReauthRequiredError extends Error {}
+/** Nobody is signed in, or the session has ended. */
+export class SignInNeededError extends Error {}
 
 // Bare framework errors ("Not Found", "502") mean the service is unreachable, not
 // that the person did something wrong. Say that plainly instead of echoing a code.
@@ -138,7 +186,8 @@ function readable(detail: unknown, status: number): string {
 
 async function failure(r: Response): Promise<Error> {
   const detail = readable((await r.json().catch(() => ({}))).detail, r.status);
-  return r.headers.get("x-reauth-required") ? new ReauthRequiredError(detail) : new Error(detail);
+  if (r.headers.get("x-reauth-required")) return new ReauthRequiredError(detail);
+  return r.status === 401 ? new SignInNeededError(detail) : new Error(detail);
 }
 
 async function authed(as: As, path: string, init: RequestInit = {}): Promise<Response> {
@@ -184,9 +233,24 @@ export async function delJSON<T>(path: string, as: As): Promise<T> {
   return (await authed(as, path, { method: "DELETE" })).json();
 }
 
+/** Saves a file of the API. The session can be a header, so a plain link would not be signed in. */
+export async function saveFile(path: string, as: As, name: string): Promise<void> {
+  const url = URL.createObjectURL(await (await authed(as, path)).blob());
+  const link = Object.assign(document.createElement("a"), { href: url, download: name });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000); // some browsers start the download a moment later
+}
+
 export async function publicJSON<T>(path: string): Promise<T> {
   const r = await fetch(`/api/${path}`, { cache: "no-store" });
   if (!r.ok) throw new Error(readable(undefined, r.status));
+  return r.json();
+}
+
+/** A question from the chat on a client's website. No session goes with it. */
+export async function askWidget(key: string, message: string): Promise<{ answer: string; emergency: boolean; sources: string[] }> {
+  const r = await fetch(`/api/v1/widget/${key}/ask`, { method: "POST", credentials: "omit", headers: { "content-type": "application/json" }, body: JSON.stringify({ message }) });
+  if (!r.ok) throw await failure(r);
   return r.json();
 }
 

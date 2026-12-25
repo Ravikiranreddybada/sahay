@@ -68,6 +68,12 @@ class Embedder(Protocol):
     def embed(self, texts: list[str]) -> np.ndarray: ...
 
 
+def embed_query(embedder: Embedder, text: str) -> np.ndarray:
+    """Some models read a question and a document in different ways. The others use one way for both."""
+    own = getattr(embedder, "embed_query", None)
+    return own(text) if own else embedder.embed([text])[0]
+
+
 class HashingEmbedder:
     def __init__(self, dim: int = 1024) -> None:
         self.dim = dim

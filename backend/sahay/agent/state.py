@@ -28,6 +28,7 @@ class AgentState(TypedDict, total=False):
 
     # turn-level (reset each turn)
     query: str
+    org: dict[str, Any] | None  # the organisation of the signed session; None is the default one
     deadline: float
     saved_notes: list[str]  # what the person asked to be remembered; preferences, never grounding
     pii_found: dict[str, int]
@@ -41,6 +42,7 @@ class AgentState(TypedDict, total=False):
     tool_steps: int
     pending_action: dict[str, Any] | None
     evidence: list[dict[str, Any]]
+    corrected: bool  # the one wider search of this turn is used
     context_refs: list[str]
     context_text: str
     grounding_text: str  # tool results + KB evidence only: what the verifier checks facts against
@@ -54,7 +56,7 @@ class AgentState(TypedDict, total=False):
 
 
 TURN_RESET: dict[str, Any] = {
-    "saved_notes": [], "tool_results": [], "tool_steps": 0, "pending_action": None, "evidence": [], "context_refs": [],
+    "saved_notes": [], "tool_results": [], "tool_steps": 0, "pending_action": None, "evidence": [], "corrected": False, "context_refs": [],
     "context_text": "", "grounding_text": "", "degraded": False, "draft": {}, "verify": {}, "verify_attempts": 0, "cache_hit": False,
     "final": {}, "route": "", "triage": {}, "pii_found": {}, "injection_score": 0.0, "read_only": False,
 }

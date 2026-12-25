@@ -12,6 +12,7 @@ from weakref import WeakKeyDictionary
 from psycopg_pool import AsyncConnectionPool
 
 from ..config import Settings
+from .tenant import current_org
 
 # A hosted database can be 60 ms away, so every avoidable round trip is time a person waits.
 RECHECK_AFTER_S = 30.0
@@ -34,6 +35,22 @@ async def check_if_stale(conn: Any) -> None:
     _checked_at[conn] = now
 
 
+class ScopedPool(AsyncConnectionPool):
+    """Names the current organisation at the start of each transaction, in that same transaction.
+
+    ``set_config(..., true)`` ends with the transaction, so a pooled connection never carries one
+    client's scope into the next request. Without a scope nothing is sent: a locked table then
+    shows no rows, and the demo pays no extra round trip.
+    """
+
+    @asynccontextmanager
+    async def connection(self, timeout: float | None = None) -> AsyncIterator[Any]:
+        async with super().connection(timeout) as conn:
+            if org := current_org():
+                await conn.execute("SELECT set_config('app.org', %s, true)", (org,))
+            yield conn
+
+
 @asynccontextmanager
 async def statement_connection(pool: Any) -> AsyncIterator[Any]:
     """A pooled connection for ONE statement, which commits by itself: no BEGIN/COMMIT round trips.
@@ -41,6 +58,9 @@ async def statement_connection(pool: Any) -> AsyncIterator[Any]:
     Use ``pool.connection()`` when two statements must succeed or fail together.
     """
     async with pool.connection() as conn:
+        if current_org():  # the scope lives in this transaction, so the statement must join it
+            yield conn
+            return
         await conn.set_autocommit(True)
         try:
             yield conn
@@ -58,7 +78,7 @@ def create_pool(settings: Settings) -> AsyncConnectionPool:
     max_size = settings.db_max_connections // settings.db_expected_replicas
     if max_size < 1 or not 0 <= settings.db_pool_min_size <= max_size:
         raise ValueError("invalid database pool sizing")
-    return AsyncConnectionPool(
+    return ScopedPool(
         conninfo=settings.database_url,
         min_size=settings.db_pool_min_size,
         max_size=max_size,

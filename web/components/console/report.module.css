@@ -1,0 +1,38 @@
+.editor { display: grid; grid-template-columns: minmax(270px, 340px) minmax(0, 1fr); gap: 40px; align-items: start; }
+.choices { display: grid; gap: 18px; }
+.choices p { margin: 0; }
+.sections { min-width: 0; margin: 0; padding: 0; border: 0; }
+.sections legend, .pick { padding: 0; font-weight: 650; }
+.sections ul { margin: 8px 0 0; padding: 0; list-style: none; border-top: 1.5px solid var(--ink); }
+.sections li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 58px; border-bottom: 1px solid var(--line); }
+.sections label { display: flex; flex: 1; gap: 12px; align-items: center; min-height: 58px; cursor: pointer; }
+.sections input { flex: none; width: 20px; height: 20px; accent-color: var(--act); }
+.sections b { display: block; font-weight: 600; line-height: 1.3; }
+.sections small { color: var(--soft); font-size: 14px; line-height: 1.35; }
+.sections li[data-on="false"] b { font-weight: 500; }
+.move { display: flex; }
+.move button { width: 44px; height: 44px; border: 0; border-radius: 8px; background: none; font-size: 18px; }
+.move button:hover:not(:disabled) { background: var(--act-soft); }
+.move button:disabled { opacity: .3; }
+.pick { display: grid; gap: 6px; }
+.pick select { min-height: 46px; padding: 0 10px; border: 1.5px solid #8b9a93; border-radius: 8px; background: #fff; font-size: 16px; font-weight: 500; }
+.actions { display: flex; gap: 10px; }
+.preview { min-width: 0; }
+.bar { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.bar select { min-width: 170px; }
+
+.tools { display: grid; gap: 28px; min-width: 0; }
+.head summary { display: flex; align-items: center; min-height: 48px; border-top: 1.5px solid var(--ink); font-weight: 650; cursor: pointer; }
+.head summary::after { content: "+"; margin-left: auto; color: var(--act); font-size: 24px; font-weight: 500; }
+.head[open] summary::after { content: "–"; }
+.head form { display: grid; gap: 14px; padding-top: 6px; }
+.head p { margin: 0; }
+.head h3 { margin-top: 8px !important; }
+.logo { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.logo img { max-width: 120px; max-height: 52px; object-fit: contain; }
+
+@media (max-width: 1180px) { .editor { grid-template-columns: minmax(0, 1fr); } }
+@media print {
+  .tools, .bar { display: none; }
+  .editor { display: block; }
+}

@@ -34,7 +34,7 @@ INTENT_LEXICON: dict[str, list[str]] = {
     # NOT evidence for it (INC-005) — only platform-policy vocabulary is.
     "policy_faq": ["policy", "gold", "membership", "care plus", "abha", "health id", "benefit", "charges"],
     "medical_advice": ["should i take", "dose", "dosage", "diagnose", "is it normal", "what medicine", "which medicine", "symptom", "can i take", "side effect", "mg"],
-    "human_agent": ["human", "real person", "agent", "talk to someone", "customer care", "executive", "complaint", "escalate", "speak to"],
+    "human_agent": ["human", "real person", "to a person", "agent", "talk to someone", "customer care", "executive", "complaint", "escalate", "speak to"],
     "chitchat": ["hello", "hi ", "thanks", "thank you", "good morning", "who are you"],
 }
 
@@ -148,6 +148,17 @@ def needs_live_data(text: str, ents: dict[str, str]) -> bool:
     return any(re.search(p, text, re.IGNORECASE) for p in LIVE_CUES)
 
 
+_ASKS = re.compile(r"^\s*(what|which|where|when|who|how|is|are|do|does|did|can|could|will)\b", re.I)
+_POINTS_BACK = re.compile(
+    r"\b(it|its|that|this|these|those|they|them|their|he|she|his|her|him|one|ones|same|other|another|else|more|first|second|third|last|next|"
+    r"i|me|my|mine|we|us|our|about)\b", re.I)
+
+
+def is_new_question(text: str) -> bool:
+    """A full question that names its own subject and points at nothing said before."""
+    return bool(_ASKS.match(text)) and not _POINTS_BACK.search(text) and len(tokens(text)) >= 2
+
+
 def score_intents(text: str) -> dict[str, float]:
     low = f" {text.lower()} "
     scores: dict[str, float] = {}
@@ -232,7 +243,7 @@ class OfflineLLM:
         if not scores and history:
             # Follow-ups like "and when will it arrive?" inherit the previous intent.
             prev = hints.get("previous_intent")
-            if prev:
+            if prev and not is_new_question(text):
                 scores = {prev: 0.6}
         if not scores:
             intent, conf = "policy_faq", 0.35
@@ -332,8 +343,7 @@ class OfflineLLM:
 
         for ev in evidence:
             if ev.get("pinned"):  # governing rule for this intent (INC-006): always stated
-                first = " ".join(re.split(r"(?<=[.!?])\s+", ev["text"])[:2])
-                parts.append(f"{first} [{ev['id']}]")
+                parts.append(f"{_opening(ev['text'])} [{ev['id']}]")
                 used.append(ev["id"])
         q = set(tokens(query))
         scored: list[tuple[float, str, str]] = []
@@ -359,6 +369,10 @@ class OfflineLLM:
             if len(seen) >= max_sents:
                 break
 
+        if not parts and intent == "policy_faq" and (named := _section_named(q, evidence)):
+            parts.append(f"{_opening(named['text'])} [{named['id']}]")
+            used.append(named["id"])
+
         if hints.get("read_only"):
             # suspected injection: refuse the action, do not decorate it with loosely related policy text
             parts = [p for p in parts if "[tool:" in p]
@@ -372,15 +386,29 @@ class OfflineLLM:
             )
             return LLMResponse(text=json.dumps({"answer": text, "citations": [], "abstained": True}))
         if intent == "medical_advice":
-            parts.insert(0, "I can't advise on medicines or doses for you personally — a doctor needs to assess that, and I can book a consultation for you.")
+            parts.insert(0, "I can't advise on medicines or doses for you personally — a doctor needs to assess that"
+                         + (", and I can book a consultation for you." if hints.get("can_book", True) else "."))
         return LLMResponse(text=json.dumps({"answer": " ".join(parts), "citations": sorted(set(used)), "abstained": False}))
 
     def _task_chat(self, messages, tools, hints) -> LLMResponse:
         return LLMResponse(text="Hi! I'm Sahay. I can track orders, lab reports and claims, book consults and guide you through vaccination and surgery journeys.")
 
     def _task_smalltalk(self, messages, tools, hints) -> LLMResponse:
+        if hints.get("introduction"):
+            return LLMResponse(text=json.dumps({"answer": hints["introduction"], "abstained": False}))
         greeting = self._task_chat(messages, tools, hints)
         return LLMResponse(text=json.dumps({"answer": greeting.text, "abstained": False}))
+
+
+def _opening(text: str) -> str:
+    return " ".join(re.split(r"(?<=[.!?])\s+", text)[:2])
+
+
+def _section_named(question: set[str], evidence: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The section whose heading has every word of the question: "Visiting hours" answers "What are the visiting hours?"."""
+    if len(question) < 2:
+        return None
+    return next((ev for ev in evidence if question <= set(tokens(ev.get("section") or ""))), None)
 
 
 def _last_user_text(messages: list[dict[str, Any]]) -> str:
@@ -425,6 +453,19 @@ def render_tool_result(tr: dict[str, Any]) -> str:
         return "Available slots: " + "; ".join(f"{x['slot_id']} {x['doctor']} {x['time']} ₹{x['fee']}" for x in s) + ". To book, reply with “Book slot” followed by the slot ID." if s else "No slots available right now."
     if name == "book_consultation":
         return f"Booked: {r['doctor']} at {r['time']}, booking {r['booking_id']}."
+    if name == "list_appointments":
+        a = r.get("appointments", [])
+        if r.get("record_source"):  # a live client: Sahay cannot change these
+            return ("Your appointments: " + "; ".join(f"{x['doctor']} on {x['time']}" for x in a) + ". To change one, contact the hospital."
+                    if a else "The record shows no coming appointment.") + _read_from(r)
+        return ("Your appointments: " + "; ".join(f"{x['booking_id']} with {x['doctor']} on {x['time']}" for x in a)
+                + ". To change one, reply with “Cancel” or “Reschedule” and its number.") if a else "You have no appointments booked here."
+    if name == "cancel_appointment":
+        return f"Cancelled: appointment {r['booking_id']} with {r['doctor']} on {r['time']}."
+    if name == "reschedule_appointment":
+        return f"Moved: appointment {r['booking_id']} is now with {r['doctor']} on {r['time']}."
+    if name == "request_refill":
+        return f"Refill request {r['request_id']} for {r['medicine']} is recorded. A pharmacist must review it before anything is supplied."
     if name == "get_claim_status":
         return f"Claim {r['claim_id']} is {r['status'].replace('_', ' ')}; approved ₹{money(r.get('approved_amount', 0))} of ₹{money(r.get('claimed_amount', 0))}" + (f". Pending: {r['pending_documents']}" if r.get("pending_documents") else "") + "."
     if name == "list_claims":
@@ -452,7 +493,7 @@ def render_tool_result(tr: dict[str, Any]) -> str:
     if name == "get_surgery_journey":
         return f"Your {r['procedure']} is at stage '{r['stage'].replace('_', ' ')}'; next step: {r['next_step']}." if r.get("procedure") else "No active surgery journey."
     if name in HEALTH_RENDER:
-        return HEALTH_RENDER[name](r)
+        return HEALTH_RENDER[name](r) + _read_from(r)
     if name == "get_surgery_checklist":
         return f"Pre-op checklist for {r['procedure']}: " + "; ".join(r.get("items", [])[:4]) + "."
     return ""
@@ -462,13 +503,27 @@ def _whose(r: dict[str, Any]) -> str:
     return "Your" if r.get("relation") == "self" else f"{r.get('member', 'Their')}'s"
 
 
+MEDICINE_DB = "Sahay's medicine database"
+
+
+def _read_from(r: dict[str, Any]) -> str:
+    """Where a live client's record came from and when. Empty for the demo tables."""
+    source = r.get("record_source")
+    if not source:
+        return ""
+    note = "" if source["complete"] else " The system did not give the full record, so this list is not complete."
+    return f" Read from {source['system']} at {source['read_at']} (India time).{note}"
+
+
 def _r_meds(r: dict[str, Any]) -> str:
     meds = "; ".join(f"{m['name']} ({' + '.join(m['molecules']) or 'not in database'}) - {m['instructions']}, from {m['prescriber']}" for m in r.get("medications", []))
     out = f"{_whose(r)} current medicines: {meds}." if meds else f"{_whose(r)} medicine list is empty."
     for d in r.get("duplicates", []):
         out += f" The same molecule, {d['molecule']}, comes from both {' and '.join(d['products'])}."
+    if r.get("check_status"):
+        out += f" Please check these with the hospital: {'; '.join(r['check_status'])}."
     for i in r.get("interactions", []):
-        out += f" Sahay's medicine database records a {i['severity']} interaction between {i['products'][0]} and {i['products'][1]}: {i['effect']}."
+        out += f" {r.get('source_name') or MEDICINE_DB} records a {i['severity']} interaction between {i['products'][0]} and {i['products'][1]}: {i['effect']}."
     if r.get("duplicates") or r.get("interactions"):
         out += " Please show this to the prescriber; don't stop or change any medicine on your own."
     if r.get("coverage_note"):
@@ -479,19 +534,21 @@ def _r_meds(r: dict[str, Any]) -> str:
 def _r_check(r: dict[str, Any]) -> str:
     if r.get("result") == "unknown_medicine":
         return f"{r['note']} {r.get('coverage_note', '')}".strip()
-    head = f"I checked {r['medicine']} ({' + '.join(r.get('molecules', []))}) against {'your' if r.get('relation') == 'self' else _whose(r)} current medicines in Sahay's medicine database."
+    head = f"I checked {r['medicine']} ({' + '.join(r.get('molecules', []))}) against {'your' if r.get('relation') == 'self' else _whose(r)} current medicines in {r.get('source_name') or MEDICINE_DB}."
     parts = [f"It contains {d['molecule']}, which is already in {d['already_in']}: taking both doubles that molecule." for d in r.get("duplicates_with", [])]
     parts += [f"A {i['severity']} interaction is recorded between {i['between'][0]} and {i['between'][1]} ({i['with_product']}): {i['effect']}." for i in r.get("interactions", [])]
     if not parts:
-        parts = ["No interaction or duplicate is recorded in our database. That is not a safety verdict for this person."]
+        parts = ["No interaction or duplicate is recorded there. That is not a safety verdict for this person."]
     if r.get("coverage_note"):
         parts.append(r["coverage_note"])
     return head + " " + " ".join(parts) + " Please confirm with the prescriber or pharmacist before taking it."
 
 
 def _r_trends(r: dict[str, Any]) -> str:
+    more = [f"{o['test']}: {o['value']} on {o['date']}" for o in (r.get("other_results") or [])[:5]]
+    rest = f" Other results, as the record shows them: {'; '.join(more)}." if more else ""
     if not r.get("trends"):
-        return r.get("note", "No lab results on record.")
+        return r.get("note", "No lab results on record.") + rest
     out = []
     for t in r["trends"][:3]:
         pts = " -> ".join(f"{p['value']:g} {t['unit']} on {p['date']} ({p['lab']}" + (f", reported as {p['reported_as']}" if p.get("reported_as") else "") + ")" for p in t["points"])
@@ -503,7 +560,7 @@ def _r_trends(r: dict[str, Any]) -> str:
         elif t.get("steady_rise"):
             line += " Each value is within range, but it has risen on every report."
         out.append(line)
-    return " ".join(out) + " Values from different labs are shown in one unit; your doctor can explain what they mean."
+    return " ".join(out) + " Values from different labs are shown in one unit; your doctor can explain what they mean." + rest
 
 
 def _r_brief(r: dict[str, Any]) -> str:

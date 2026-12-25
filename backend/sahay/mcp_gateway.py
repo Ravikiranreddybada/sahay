@@ -29,14 +29,26 @@ from mcp.server.auth.provider import (
     construct_redirect_uri,
 )
 from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
+from mcp.server.lowlevel.helper_types import ReadResourceContents
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
-from mcp.types import CallToolResult, TextContent, ToolAnnotations
+from mcp.shared.exceptions import MCPError
+from mcp.types import (
+    INVALID_PARAMS,
+    CallToolResult,
+    GetPromptResult,
+    Prompt,
+    PromptMessage,
+    Resource,
+    TextContent,
+    ToolAnnotations,
+)
 from mcp.types import Tool as MCPTool
 
 from .mcp_servers.hub import MCPHub
+from .rag.chunker import Chunk
 from .store import access_audit
 from .store.sql import SqlBackend
 
@@ -52,6 +64,20 @@ SCOPES = [f"{name}:read" for name in SERVER_LABELS]
 PATHS = (PATH, "/authorize", "/token", "/register", "/revoke", "/.well-known/oauth-authorization-server",
          f"/.well-known/oauth-protected-resource{PATH}")
 REQUEST_TTL_S, CODE_TTL_S, ACCESS_TTL_S, REFRESH_TTL_S = 600, 300, 3600, 30 * 86_400
+DOCUMENT_URI = "sahay://documents/"
+# Ready questions for the person's own AI app: name -> (title, the access it needs, text). They only read.
+PROMPTS = {
+    "prepare_for_a_visit": ("Prepare for a doctor visit", "health_records:read",
+                            "Read my visit brief, my medicines and my lab trends from Sahay. Make a one-page list for my doctor: my medicines, "
+                            "the values that changed with their dates, and the questions I should ask. Use only what Sahay returns. "
+                            "Do not diagnose, and do not tell me to start, stop or change a medicine."),
+    "explain_my_lab_values": ("Explain my lab values", "health_records:read",
+                              "Read my lab trends from Sahay. For each value give the latest number, the unit, the date and the range that Sahay "
+                              "shows. Say in simple words what the test measures. Do not say what illness I have. Tell me to ask my doctor."),
+    "what_happens_with_my_claim": ("What happens with my claim", "claims:read",
+                                   "List my insurance claims from Sahay. For the newest one say its status, what is missing and what I must do next. "
+                                   "Use only what Sahay returns."),
+}
 MAX_CLIENTS = 500  # registration is open, as the protocol expects, so it is bounded
 
 
@@ -186,7 +212,8 @@ class Provider:
 class Gateway(MCPServer):
     """The read tools of the five servers, filtered by the token's scopes."""
 
-    def __init__(self, *, hub: Callable[[], MCPHub], allow: Callable[[str], Awaitable[bool]], base_url: str, provider: Provider) -> None:
+    def __init__(self, *, hub: Callable[[], MCPHub], allow: Callable[[str], Awaitable[bool]], base_url: str, provider: Provider,
+                 documents: Callable[[], list[Chunk]]) -> None:
         super().__init__(
             "sahay", instructions="Read your own Sahay records. Nothing can be booked, cancelled or changed from here.",
             auth_server_provider=provider,
@@ -194,7 +221,43 @@ class Gateway(MCPServer):
                 issuer_url=base_url, resource_server_url=f"{base_url}{PATH}",
                 client_registration_options=ClientRegistrationOptions(enabled=True, valid_scopes=SCOPES, default_scopes=SCOPES),
                 revocation_options=RevocationOptions(enabled=True)))
-        self._hub, self._allow, self._sql = hub, allow, provider.sql
+        self._hub, self._allow, self._sql, self._documents = hub, allow, provider.sql, documents
+
+    async def _person(self) -> AccessToken:
+        """Every read names a person and counts in their limit."""
+        token = get_access_token()
+        if token is None or not token.subject:
+            raise MCPError(INVALID_PARAMS, "Sign in to Sahay first.")
+        if not await self._allow(token.subject):
+            raise MCPError(INVALID_PARAMS, "Too many requests. Try again in a minute.")
+        return token
+
+    # --- the public help documents. A person's records are never a resource: they come from tools, with a scope and an audit row.
+    async def list_resources(self) -> list[Resource]:
+        titles = {c.doc_id: c.title for c in self._documents()}
+        return [Resource(uri=f"{DOCUMENT_URI}{doc_id}", name=doc_id, title=title, mime_type="text/markdown") for doc_id, title in sorted(titles.items())]
+
+    async def read_resource(self, uri: Any, context: Any = None) -> list[ReadResourceContents]:
+        await self._person()
+        doc_id = str(uri).removeprefix(DOCUMENT_URI)
+        chunks = [c for c in self._documents() if c.doc_id == doc_id]
+        if not chunks:
+            raise MCPError(INVALID_PARAMS, "No such document.")
+        text = "\n\n".join([f"# {chunks[0].title}", f"Version {chunks[0].doc_version}, from {chunks[0].effective_date}",
+                            *(f"## {c.heading_path}\n{c.text}" for c in chunks)])
+        return [ReadResourceContents(content=text, mime_type="text/markdown")]
+
+    async def list_prompts(self) -> list[Prompt]:
+        token = get_access_token()
+        scopes = set(token.scopes) if token else set()
+        return [Prompt(name=name, title=title) for name, (title, scope, _) in PROMPTS.items() if scope in scopes]
+
+    async def get_prompt(self, name: str, arguments: dict[str, Any] | None = None, context: Any = None) -> GetPromptResult:
+        await self._person()
+        if name not in {p.name for p in await self.list_prompts()}:
+            raise MCPError(INVALID_PARAMS, "No such prompt, or this connection was not given the access it needs.")
+        title, _, text = PROMPTS[name]
+        return GetPromptResult(description=title, messages=[PromptMessage(role="user", content=TextContent(type="text", text=text))])
 
     async def list_tools(self) -> list[MCPTool]:
         token = get_access_token()
@@ -223,11 +286,11 @@ class Gateway(MCPServer):
 
 
 def build(*, hub: Callable[[], MCPHub], allow: Callable[[str], Awaitable[bool]], sql: SqlBackend, base_url: str,
-          web_url: str) -> tuple[Gateway, Provider, Any]:
+          web_url: str, documents: Callable[[], list[Chunk]]) -> tuple[Gateway, Provider, Any]:
     """The gateway, its provider and the ASGI app that serves PATHS. Run `gateway.session_manager` while serving."""
     base_url, web_url = base_url.rstrip("/"), web_url.rstrip("/")
     provider = Provider(sql, f"{web_url}/connect", f"{base_url}{PATH}")
-    gateway = Gateway(hub=hub, allow=allow, base_url=base_url, provider=provider)
+    gateway = Gateway(hub=hub, allow=allow, base_url=base_url, provider=provider, documents=documents)
     # Every request needs a bearer token a browser page cannot attach by itself, so the Host check adds nothing here.
     app = gateway.streamable_http_app(streamable_http_path=PATH, stateless_http=True, json_response=True,
                                       transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))

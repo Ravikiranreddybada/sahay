@@ -24,7 +24,7 @@ import numpy as np
 from ..obs.tracing import span
 from .artifacts import artifact_version
 from .chunker import Chunk, chunk_document, parse_doc
-from .embed import Embedder, HashingEmbedder, normalize_terms
+from .embed import Embedder, HashingEmbedder, embed_query, normalize_terms
 
 
 @dataclass
@@ -75,6 +75,14 @@ class HybridIndex:
         self.scheduled: list[str] = []
         self._build_lock = threading.Lock()
         self._snapshot_lock = threading.Lock()
+
+    @classmethod
+    def of(cls, chunks: list[Chunk], vectors: np.ndarray, embedder: Embedder, reranker=None) -> HybridIndex:
+        """An index over rows that already have vectors, for example the best candidates from a database."""
+        index = cls(embedder, reranker=reranker)
+        if chunks:
+            index.chunks, index.vectors, index.bm25 = chunks, vectors, BM25([normalize_terms(c.embed_text) for c in chunks])
+        return index
 
     @property
     def kb_version(self) -> str:
@@ -145,7 +153,7 @@ class HybridIndex:
         with span("retrieval.hybrid", kind="retrieval", query=query, intent=intent, top_k=top_k) as sp:
             q_terms = normalize_terms(query)
             bm = bm25_idx.scores(q_terms)
-            qv = self.embedder.embed([query])[0]
+            qv = embed_query(self.embedder, query)
             dense = vectors @ qv
             # Relative cut-offs: RRF rewards a chunk for appearing in *both* lists even at a
             # low rank, so noise from a weak retriever must be dropped before fusion.

@@ -1,4 +1,5 @@
 "use client";
+import { attention } from "@/lib/labs";
 import { useEffect, useState } from "react";
 import { Download, Erase } from "./Icons";
 import { FamilyConsent } from "./FamilyConsent";
@@ -123,7 +124,7 @@ export function Health({ user, demo, localAccount, copy, onHistoryErased }: { us
   const sel = members.find((m) => (m.relation === "self" ? "self" : m.relation) === member);
   const me = demo ? persona(user) : null;
   // The one big number: the latest value that is out of range, else the one rising on every report.
-  const lead = labs?.trends.find((t) => t.latest_flag && t.latest_flag !== "in_range") ?? labs?.trends.find((t) => t.steady_rise);
+  const lead = labs?.trends.find((t) => attention(t.latest_flag)) ?? labs?.trends.find((t) => t.steady_rise);
   const leadPt = lead?.points.at(-1);
   const footnotes = labs?.trends.flatMap((t) => t.points.filter((p) => p.reported_as).map((p) => ({ t, p }))) ?? [];
 

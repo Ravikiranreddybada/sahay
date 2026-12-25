@@ -72,3 +72,14 @@ export const PicCalendar = ({ size }: P) => (
 export const PicShield = ({ size }: P) => (
   <Pic size={size}><path d="M12 3.5 19 6v5.4c0 4.2-2.9 7.5-7 9.1-4.1-1.6-7-4.9-7-9.1V6z" fill="currentColor" fillOpacity=".16" /><path d="M12 8.5v4.2M12 15.6v.1" /></Pic>
 );
+export const Arrow = (p: P) => <Svg {...p}><path d="M4 10h12" /><path d="M11 5l5 5-5 5" /></Svg>;
+export const Person = (p: P) => <Svg {...p}><circle cx="10" cy="6.500" r="3.300" /><path d="M4 17c.6-3.200 3-5 6-5s5.400 1.800 6 5" /></Svg>;
+
+/** Sahay mark: four touching dots, one for each side of a family's care. */
+export default function Clover({ size = 48, className }: P) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48" fill="currentColor" className={className} aria-hidden focusable="false">
+      <circle cx="24" cy="11.6" r="8.9" /><circle cx="11.6" cy="24" r="8.9" /><circle cx="36.4" cy="24" r="8.9" /><circle cx="24" cy="36.4" r="8.9" />
+    </svg>
+  );
+}

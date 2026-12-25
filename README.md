@@ -1,22 +1,25 @@
 # Sahay
 
-### A grounded care assistant for families in India
+### A multi-tenant, agentic healthcare platform
 
-Ask about medicines, lab results, orders, claims and care journeys in one place. Sahay reads the member's records and current policy before answering, shows where an answer came from, and pauses before changing anything.
+One LangGraph engine runs a different assistant for a hospital, a clinic, a diagnostic centre and an insurer. Each has its own agents, documents, doctors and console. Sahay reads records and approved documents before it answers, shows its sources, and pauses before it changes anything. The original family care app is still at `/app`.
 
 [![CI](https://github.com/Ravikiranreddybada/sahay/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Ravikiranreddybada/sahay/actions/workflows/ci.yml)
 
 **[Open the public demo](https://sahay-web-nu.vercel.app/)** · **[Explore measured results](https://sahay-web-nu.vercel.app/metrics)** · [Browse the docs](docs/README.md) · [Check API health](https://sahay-api-ki2z.onrender.com/healthz)
 
 > [!NOTE]
-> The public demo uses sample data and a WhatsApp simulator. It has no staffed emergency handoff. The AWS deployment described in this repository is a design, not a running production environment.
+> The four organisations are invented. The public demo uses sample data and a WhatsApp simulator. It has no staffed emergency handoff. The AWS deployment described in this repository is a design, not a running production environment.
 
 ## See it in two minutes
 
-1. Open the [demo](https://sahay-web-nu.vercel.app/) and accept the notice.
-2. Ask **“Where is order ORD-1042?”** to see a record-backed answer.
-3. Ask **“Cancel ORD-1043”**, then decline the confirmation to see how writes are controlled.
-4. Open **Health** to explore the seeded family records, medicine checks and lab trends.
+1. Open the [live demo](https://sahay-web-nu.vercel.app/demo). There is no login; accept the notice.
+2. At Sunrise Hospital, ask **“Find a cardiologist”**, choose a time, and confirm.
+3. Change to Harborline Health Cover and ask **“Show my claims”**. The hospital booking is not there.
+4. In the [console](https://sahay-web-nu.vercel.app/console), change the colour or switch an agent off, then ask again.
+5. Open the [family app](https://sahay-web-nu.vercel.app/app) for medicines, lab trends and reminders.
+
+How it works: [platform documents](docs/11-platform/README.md) · [what works and what is planned](docs/11-platform/feature-status.md)
 
 ![Sahay demo at desktop width](docs/10-production-plan/browser-evidence/visual-1440.png)
 

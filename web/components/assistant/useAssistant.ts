@@ -1,0 +1,106 @@
+"use client";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useDisclaimer } from "@/components/Disclaimer";
+import { streamChat, streamConfirm, type TurnResult } from "@/lib/api";
+import { canConfirm } from "@/lib/confirm";
+
+export const MESSAGE_LIMIT = 2000;
+export type Entry = { id: number; role: "you"; text: string } | { id: number; role: "sahay"; result: TurnResult };
+export type Turn = { steps: string[]; result: TurnResult | null };
+
+const newThread = () => `t-${window.crypto.randomUUID().replaceAll("-", "")}`;
+const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** One conversation with one organisation. The caller remounts it (key) to change organisation. */
+export function useAssistant(as: string, firstMessage?: string) {
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [turn, setTurn] = useState<Turn>({ steps: [], result: null });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [held, setHeld] = useState<string | null>(null);
+  const notice = useDisclaimer(as);
+  const thread = useRef("");
+  const running = useRef(false);
+  const count = useRef(0);
+  const opened = useRef(false);
+
+  const add = (entry: { role: "you"; text: string } | { role: "sahay"; result: TurnResult }) =>
+    setEntries((all) => [...all, { ...entry, id: ++count.current }]);
+  const onStep = (node: string) => setTurn((t) => ({ ...t, steps: [...t.steps, node] }));
+
+  async function run(work: () => Promise<TurnResult>, original?: string) {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setError(null);
+    setTurn({ steps: [], result: null });
+    try {
+      const result = await work();
+      if (result.status === "consent_required") {
+        setHeld(original ?? null); // ask again by itself once the notice is accepted
+        await notice.refresh();
+        return;
+      }
+      add({ role: "sahay", result });
+      setTurn((t) => ({ ...t, result }));
+    } catch (e) {
+      setError(said(e));
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
+
+  const ask = (text: string) => {
+    thread.current ||= newThread();
+    return run(() => streamChat(as, { thread_id: thread.current, message: text }, onStep), text);
+  };
+
+  /** False when the message was not taken, so the caller keeps the text in the box. */
+  function send(raw: string): boolean {
+    const text = raw.trim();
+    if (!text || running.current || held) return false;
+    if (Array.from(text).length > MESSAGE_LIMIT) {
+      setError(`Please keep a message under ${MESSAGE_LIMIT} characters.`);
+      return false;
+    }
+    add({ role: "you", text });
+    void ask(text);
+    return true;
+  }
+
+  function decide(approved: boolean) {
+    if (running.current) return;
+    add({ role: "you", text: approved ? "Yes, go ahead" : "No, do not do it" });
+    void run(() => streamConfirm(as, { thread_id: thread.current, approved }, onStep));
+  }
+
+  function restart() {
+    if (running.current) return;
+    thread.current = "";
+    setEntries([]);
+    setHeld(null);
+    setError(null);
+    setTurn({ steps: [], result: null });
+  }
+
+  const accepted = !!notice.notice && (!notice.notice.required || notice.notice.accepted);
+  const resume = useEffectEvent(() => {
+    const text = held;
+    if (!text || running.current) return;
+    setHeld(null);
+    void ask(text);
+  });
+  useEffect(() => { if (accepted && held && !busy) resume(); }, [accepted, held, busy]);
+
+  const sendFirst = useEffectEvent(() => { if (firstMessage) send(firstMessage); });
+  useEffect(() => {
+    if (opened.current) return; // effects run twice in development
+    opened.current = true;
+    sendFirst();
+  }, []);
+
+  const last = entries.at(-1);
+  const pending = !busy && last?.role === "sahay" && canConfirm(last.result) ? last.result : null;
+  return { entries, turn, busy, error, notice, needsNotice: !!notice.notice?.required && !accepted, pending, send, decide, restart };
+}

@@ -148,3 +148,22 @@ def test_erasing_the_account_ends_the_connections_and_reads_are_audited(client):
     assert "mcp_read" in str(export) and "Test outside app" in str(export)
     assert client.delete("/v1/me/history", headers=member).status_code == 200
     assert rpc(client, tokens["access_token"], "tools/list").status_code == 401
+
+
+def test_help_documents_are_resources_and_records_are_not(client):
+    tokens, _ = connect(client, scope="claims:read")
+    listed = rpc(client, tokens["access_token"], "resources/list").json()["result"]["resources"]
+    assert listed and all(r["uri"].startswith("sahay://documents/") for r in listed)
+    [content] = rpc(client, tokens["access_token"], "resources/read", {"uri": listed[0]["uri"]}).json()["result"]["contents"]
+    assert content["text"].startswith("# ") and "Version" in content["text"]
+    for uri in ("sahay://documents/../orders", "sahay://documents/none", "sahay://records/U1001", "file:///etc/passwd"):
+        assert "error" in rpc(client, tokens["access_token"], "resources/read", {"uri": uri}).json(), uri
+
+
+def test_a_prompt_needs_the_access_that_it_uses(client):
+    tokens, _ = connect(client, scope="claims:read")
+    names = {p["name"] for p in rpc(client, tokens["access_token"], "prompts/list").json()["result"]["prompts"]}
+    assert names == {"what_happens_with_my_claim"}
+    got = rpc(client, tokens["access_token"], "prompts/get", {"name": "what_happens_with_my_claim"}).json()["result"]
+    assert "claims" in got["messages"][0]["content"]["text"]
+    assert "error" in rpc(client, tokens["access_token"], "prompts/get", {"name": "explain_my_lab_values"}).json()

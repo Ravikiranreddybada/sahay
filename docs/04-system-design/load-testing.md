@@ -33,3 +33,27 @@ One 32-core machine that also ran the load generator (`grafana/k6` in Docker) an
 
 The 50 turns/s baseline rate is met by 4 workers; the 150 turns/s burst is not. **Not run:** the 15-minute baseline,
 soak, brownout, MCP outage, several hosts, autoscaling.
+
+## Results for many clients (2026-12-24, G-21)
+Script: [`backend/loadtest/clients.py`](../../backend/loadtest/clients.py). One 8-core Mac ran everything: the API with 4 workers, PostgreSQL 16 with the
+row lock on, Redis 7 and the load generator. 20 normal clients, each with its own (made-up) hospital system that answers in 80 ms.
+Fixed rates for 11 s a phase: normal clients 10 turns/s together, the noisy client 40/s, the client with a dead system 4/s.
+Offline engine: no AI provider is in these times. A small and short test: it shows that clients do not disturb each other, **not** the capacity.
+
+| Phase | Who | Turns sent | p50 | p95 | p99 | What they got |
+|---|---|---|---|---|---|---|
+| normal only | normal clients | 110 | 147 ms | 234 ms | 255 ms | answered 110 |
+| + one noisy | normal clients | 110 | 130 ms | 211 ms | 228 ms | answered 110 |
+| + one noisy | noisy client | 440 | 127 ms | 215 ms | 303 ms | told to wait 379, answered 61 |
+| + one noisy | its emergency messages | 5 | 26 ms | 41 ms | 41 ms | emergency advice 5 |
+| + one dead system | normal clients | 110 | 136 ms | 181 ms | 214 ms | answered 110 |
+| + one dead system | client with the dead system | 44 | 8.0 s | 8.1 s | 8.1 s | "system did not answer" 26, "slow to respond" 2, told to wait 7, answered 9 (questions that need no record) |
+| + both | normal clients | 110 | 123 ms | 207 ms | 217 ms | answered 110 |
+| + both | noisy client | 440 | 126 ms | 236 ms | 299 ms | told to wait 380, answered 60 |
+| + both | client with the dead system | 44 | 38 ms | 94 ms | 8.1 s | "system did not answer" 36, answered 8 |
+
+The test found two faults, now fixed. Before them the client with the dead system waited up to 31.6 s:
+- people who asked the same personal question waited in one line, because the answer cache let one question through at a time;
+- the wait for a free call place was outside the time limit, and one client could take all of the shared places.
+
+**Not run for many clients:** real AI providers, real hospital systems, more than one host, a long soak, more than 22 clients, the burst rate.
