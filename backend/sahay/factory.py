@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, cast
 from urllib.parse import urlparse
 
-from .agent.graph import Deps, load_prompts
+from .agent.deps import Deps, load_prompts
 from .agent.runner import Agent
 from .channels.email import EmailChannel
 from .channels.otp import build_otp_sender

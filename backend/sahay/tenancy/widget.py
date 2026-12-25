@@ -13,8 +13,9 @@ import time
 from typing import Any
 from urllib.parse import urlsplit
 
-from ..agent.graph import ABSTAIN_TEXT, PINNED_CHUNKS
+from ..agent.deps import PINNED_CHUNKS
 from ..agent.schemas import AnswerOut
+from ..agent.texts import ABSTAIN_TEXT
 from ..agent.verify import CITE, verify_draft
 from ..context.budget import assemble
 from ..llm.offline_llm import score_intents

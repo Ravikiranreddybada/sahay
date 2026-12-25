@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager, nullcontext, suppress
@@ -24,7 +25,11 @@ from ..safety.triage import EMERGENCY_MESSAGES, HELPLINES, triage
 from ..tenancy.catalog import DEFAULT_ORG
 from ..tenancy.live import is_live
 from ..tenancy.settings import turn_context
-from .graph import DEGRADED_TEXT, Deps, build_graph, cache_tenant, log
+from .deps import Deps, cache_tenant
+from .graph import build_graph
+from .texts import DEGRADED_TEXT
+
+log = logging.getLogger("sahay.agent")
 
 
 def shares_answer(text: str) -> bool:
@@ -320,7 +325,7 @@ class Agent:
             vals = st.values
             if interrupted is not None:
                 result = {"status": "needs_confirmation", "pending_action": interrupted, "answer": interrupted.get("summary"),
-                          "intent": vals.get("intent"), "citations": [], "grounded": True}
+                          "intent": vals.get("intent"), "citations": [], "grounded": True, "degraded": bool(trace.meta.get("degraded"))}
             else:
                 final = vals.get("final", {})
                 status = "escalated" if final.get("handoff_ticket") else "answered"
@@ -382,8 +387,8 @@ class Agent:
                     "tools": [], "evidence": [], "verifier_problems": [], "follow_up": None}
         try:  # a crash mid-graph leaves the checkpoint at the failed node; the next turn starts fresh
             await self.graph.aupdate_state(config, {"route": "end"}, as_node="finalize")
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as state_error:  # noqa: BLE001 - the person already has a ticket and an answer
+            log.error("the failed turn could not be closed: %s", type(state_error).__name__)
         metrics.ESCALATIONS.labels("system_error").inc()
         return {"status": "escalated", "pending_action": None, "answer": DEGRADED_TEXT.format(ticket=ticket), "intent": "system_error",
                 "citations": [], "grounded": True, "abstained": True, "handoff_ticket": ticket, "degraded": True,

@@ -1,6 +1,6 @@
 """Specialists: every record-reading intent has one, it changes only the instructions, and it is off by default."""
 
-from sahay.agent.graph import load_prompts
+from sahay.agent.deps import load_prompts
 from sahay.agent.specialists import SPECIALISTS, specialist_for
 from sahay.config import Settings
 from sahay.mcp_servers.hub import INTENT_TOOLS

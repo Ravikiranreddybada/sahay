@@ -2,7 +2,7 @@ import logging
 
 import pytest
 
-from sahay.agent.graph import EMERGENCY_MESSAGES
+from sahay.safety.triage import EMERGENCY_MESSAGES
 
 
 @pytest.mark.asyncio

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from sahay.agent.graph import is_plain_command
 from sahay.agent.parts import left_over, parts_of
+from sahay.agent.routes import is_plain_command
 from sahay.llm.base import LLMError
 from tests.test_tenancy import ask, client, confirm, login  # noqa: F401
 
