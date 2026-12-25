@@ -665,7 +665,7 @@ def check_medication_safety(user_id: str, medicine: str, member: str | None = No
     rows, more = _medicines(m) if m else ([], {})
     active, _, _ = _analyse([r for r in rows if r["status"] == "active"])
     named = catalog.resolve_medicine(with_medicine) if with_medicine else None
-    held: dict[str, str] = {mol: str(with_medicine) for mol in named.molecules} if named else {}
+    held: dict[str, str] = {}
     for a in active:
         for mol in a["molecules"]:
             held.setdefault(mol, a["name"])
@@ -676,6 +676,8 @@ def check_medication_safety(user_id: str, medicine: str, member: str | None = No
             for item in json.loads(o["items"]):
                 for mol in catalog.resolve_medicine(item).molecules:
                     held.setdefault(mol, f"{item.split(' x')[0]} (order {o['order_id']})")
+    for mol in named.molecules if named else []:
+        held.setdefault(mol, str(with_medicine))  # last: a record with its order number says more than a name in the question
     dup = [{"molecule": mol, "already_in": held[mol]} for mol in res.molecules if mol in held]
     inter = []
     checked: list[catalog.PairCoverage] = []
