@@ -1,6 +1,6 @@
 # Phase G: Client platform
 
-Plan date: 2026-12-24. **Built on branch `feat/platform-b2b` on 2026-12-25, not deployed.** 19 items are `BUILT`. G-8 and G-22 wait for a hosting budget, and G-17 waits for the ABDM registration. The table "Today" below shows the state before this phase. Decision record:
+Plan date: 2026-12-24. **Built on 2026-12-25. The code is in the public demo, with the live-client part switched off (`SAHAY_PLATFORM_LIVE` is not set). Neon has migrations up to 035.** 19 items are `BUILT`. G-8 and G-22 wait for a hosting budget, and G-17 waits for the ABDM registration. The table "Today" below shows the state before this phase. Decision record:
 [ADR-0025](../05-decisions/ADR-0025-client-connections-and-reports.md). Status of each item: [tracker.md](tracker.md).
 
 ## Goal

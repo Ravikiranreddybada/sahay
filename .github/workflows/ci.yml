@@ -100,7 +100,7 @@ jobs:
         with: { python-version: "3.12" }
       - name: Backend for the browser tests
         working-directory: backend
-        run: pip install -r requirements.lock && pip install -e .
+        run: pip install -r requirements.lock && pip install -e ".[dev]"  # the stand-in services import pytest
       - name: An eval report for the Evals screen to show
         working-directory: backend
         run: python -m evals.run_evals

@@ -18,7 +18,7 @@ Status date: 2026-12-25. **Works** = in the code and covered by a test. **Planne
 | WhatsApp | Adapter for the Cloud API, and a simulator in the demo | Live number |
 | Safety | Emergency rules, confirmation, grounding check, consent, erasure | Clinical review of content and rules |
 | Admin console | Brand, agents, reports, connections, knowledge search, queue, analytics | none |
-| Client workspace (built, not deployed) | Staff accounts and roles, own AI key, own documents, hospital records (FHIR R4, read only), medicine source, limits and usage. Tested with made-up services only | A first real client, ABDM |
+| Client workspace (built, switched off in the public demo) | Staff accounts and roles, own AI key, own documents, hospital records (FHIR R4, read only), medicine source, limits and usage. Tested with made-up services only | A first real client, ABDM |
 | Reports | One standard format for each organisation: letterhead, patient box, report number, tables, sign-off line, A4 print in English and Hindi ([format](report-format.md)). An expiring link by e-mail | Electronic signature, stored copies |
 | Work reports (live clients) | Week or month in numbers, CSV, print, by schedule, link by e-mail | More periods |
 | E-mail (live clients) | Invitations, report links and alerts through Resend, sealed queue, tries again. **Tested with a stand-in; nothing was really sent** | A verified sender address |
