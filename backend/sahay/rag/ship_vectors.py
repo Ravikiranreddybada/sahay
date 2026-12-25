@@ -26,7 +26,7 @@ def shipped_texts(s: Settings) -> list[str]:
     main = HybridIndex()
     main.load_dir(s.kb_dir)
     indexes = [main, *build_indexes(s.kb_dir).values()]
-    return sorted({chunk.text for index in indexes for chunk in index.chunks})
+    return sorted({chunk.embed_text for index in indexes for chunk in index.chunks})
 
 
 def main() -> None:
