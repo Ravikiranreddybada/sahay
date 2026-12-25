@@ -28,6 +28,12 @@ from ..store.tenant import current_org, org_scope
 
 _current_trace: contextvars.ContextVar[Trace | None] = contextvars.ContextVar("trace", default=None)
 _current_span: contextvars.ContextVar[Span | None] = contextvars.ContextVar("span", default=None)
+_request_t0: contextvars.ContextVar[float | None] = contextvars.ContextVar("request_t0", default=None)
+
+
+def request_arrived() -> None:
+    """Remember when this request reached the API, so a trace can say how long it waited before the engine."""
+    _request_t0.set(time.perf_counter())
 
 
 def _encode_cursor(started_at: float, trace_id: str) -> str:
@@ -85,6 +91,7 @@ class Trace:
     t0: float = field(default_factory=time.perf_counter)
     spans: list[Span] = field(default_factory=list)
     meta: dict[str, Any] = field(default_factory=dict)
+    before_ms: float = 0.0  # sign-in check, limits, turn lock and pending question: all before the engine starts
     org: str | None = None  # the client scope it was made in; the writer runs outside any request
 
     def totals(self) -> dict[str, Any]:
@@ -98,6 +105,7 @@ class Trace:
             "llm_calls": sum(1 for s in self.spans if s.kind == "llm"),
             "tool_calls": sum(1 for s in self.spans if s.kind == "tool"),
             "latency_ms": round((time.perf_counter() - self.t0) * 1000, 2),
+            "before_ms": self.before_ms,
         }
 
     def to_dict(self) -> dict[str, Any]:
@@ -120,6 +128,8 @@ def current_trace() -> Trace | None:
 @contextmanager
 def start_trace(thread_id: str, user_id: str, query: str) -> Iterator[Trace]:
     trace = Trace(trace_id=uuid.uuid4().hex, thread_id=thread_id, user_id=user_id, query=query)
+    if (arrived := _request_t0.get()) is not None:
+        trace.before_ms = round((trace.t0 - arrived) * 1000, 2)
     tok = _current_trace.set(trace)
     try:
         yield trace
@@ -316,7 +326,7 @@ class AsyncPostgresTraceStore:
                     break
             try:
                 await self._write(batch)
-            except Exception:
+            except Exception:  # counted: a lost trace must not stop the writer
                 from ..obs.metrics import TRACE_QUEUE_ERRORS
                 TRACE_QUEUE_ERRORS.inc()
             finally:

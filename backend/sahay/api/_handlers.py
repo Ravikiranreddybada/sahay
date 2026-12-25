@@ -30,6 +30,7 @@ from ..health.extract import (
 )
 from ..obs.logging import configure_logging, request_context
 from ..obs.sse import SSEReplayBuffer
+from ..obs.tracing import request_arrived
 from ..reliability.ratelimit import TokenBucket
 from ..store import sandbox
 from ..store.checkpoint import open_checkpointer
@@ -408,6 +409,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
 @app.middleware("http")
 async def request_log_context(req: Request, call_next: Any) -> Response:
+    request_arrived()
     request_id = req.headers.get("x-request-id", "")
     if not request_id or len(request_id) > 128 or not request_id.isprintable():
         request_id = uuid.uuid4().hex

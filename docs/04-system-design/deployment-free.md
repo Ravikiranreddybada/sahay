@@ -100,6 +100,11 @@ answered `system_busy`, and the retry worked.
 Redeploy by CLI: push to `main` (both hosts follow it), or `render deploys create <service-id>` and
 `npx vercel redeploy <production-url> --target production` from `web/` (run `vercel link` first).
 
+## After each deploy
+`cd backend && ../.venv/bin/python -m evals.smoke https://<api-host>` presses every suggested button of the four organisations as a demo visitor.
+It never confirms a write. An error, a refusal or an answer from the fallback engine fails the check. It takes a few minutes, because it stays inside
+the free model limit.
+
 ## UI audit (2026-12-08, later)
 Locally, not on the live hosts: the app was rethemed to the landing palette, the details rail overlap was
 fixed, and `/login` and `/signup` were added with demo email accounts (INC-027 to INC-031). Checked with
