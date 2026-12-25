@@ -19,7 +19,7 @@
 .main { min-width: 0; margin: 12px; padding: 38px max(36px, calc((100% - 1080px) / 2)) 80px; border: 1px solid var(--glass-line); border-radius: 30px; background: rgb(255 255 255 / 92%); box-shadow: var(--glass-shade); }
 .main > header { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 16px 24px; margin-bottom: 30px; }
 /* A report is a full A4 table, so its page uses the space that the other pages leave empty. */
-.main:has([data-wide]) { padding-inline: max(36px, calc((100% - 1340px) / 2)); }
+@media (min-width: 901px) { .main:has([data-wide]) { padding-inline: max(36px, calc((100% - 1340px) / 2)); } }
 .walk { margin-bottom: 26px; }
 .main h1 { margin: 0; font-size: 34px; font-weight: 650; letter-spacing: -.025em; line-height: 1.15; }
 .main header p { margin-top: 4px; color: var(--soft); font-size: 17px; }
