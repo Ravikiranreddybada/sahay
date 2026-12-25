@@ -35,4 +35,6 @@ services:
       - { key: SAHAY_MCP_PUBLIC_URL, value: "https://sahay-api-ki2z.onrender.com" }
       - { key: SAHAY_WEB_PUBLIC_URL, value: "https://sahay-web-nu.vercel.app" }
       - { key: ANTHROPIC_API_KEY, sync: false }    # optional; unset = offline engine
+      # Search by meaning. Document vectors ship in backend/data/embeddings.sqlite; each question is sent to Google.
+      - { key: SAHAY_GEMINI_EMBEDDING_MODEL, value: "gemini-embedding-2" }
       - { key: GEMINI_API_KEY, sync: false }       # optional; add in Render dashboard / CLI, never commit

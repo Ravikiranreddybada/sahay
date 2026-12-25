@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 
 from ..config import Settings
 from .embed import Embedder
@@ -22,4 +23,8 @@ def dense_embedder(s: Settings, *, timeout_s: float | None = None, batch_timeout
     key = os.environ.get("GEMINI_API_KEY")
     if not key:
         raise RuntimeError("SAHAY_GEMINI_EMBEDDING_MODEL needs GEMINI_API_KEY")
-    return GeminiEmbedder(s.gemini_embedding_model, key, keep_in=s.data_dir / "embeddings.sqlite", timeout_s=wait)
+    kept, shipped = s.data_dir / "embeddings.sqlite", s.kb_dir.parent / "embeddings.sqlite"
+    if shipped.exists() and not kept.exists():  # see ship_vectors.py
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(shipped, kept)
+    return GeminiEmbedder(s.gemini_embedding_model, key, keep_in=kept, timeout_s=wait)

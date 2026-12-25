@@ -20,7 +20,7 @@ Families in India handle medicines, reports and claims from many doctors. A chat
 | Ordinary questions not treated as an emergency | **11 of 12** | Same run |
 | Advice, records and prices in normal words | not complete | 57 phrases. The free daily limit ended the run |
 | Fixed test set and held-out set | 62 of 78, 21 of 24 | Real Gemini, 2026-12-17, before the latest fixes |
-| Right document in the first five | 58 % → **93 %** | 81 questions; hashed words → Gemini embeddings (not switched on in the demo yet) |
+| Right document in the first five | 58 % → **93 %** | 81 questions; hashed words → Gemini embeddings, which the demo uses |
 
 The author's coding agent wrote the phrases and used them to improve the app, so this is a development set, not an independent test. The two failures were fixed after the run, and that fix is not yet measured on Gemini. [Method and all numbers](docs/06-evals/eval-strategy.md)
 
