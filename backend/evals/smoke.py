@@ -35,12 +35,20 @@ def press(client: Any, org: str, prompt: str, headers: dict[str, str]) -> str | 
     return f"HTTP {answer.status_code}" if answer.status_code != 200 else problem(answer.json())
 
 
+def accept_notice(client: Any, headers: dict[str, str]) -> None:
+    """A live service shows its notice before the first chat. The demo visitor accepts it, as a person would."""
+    notice = client.get("/v1/me/disclaimer", headers=headers).json()
+    if notice.get("required") and not notice.get("accepted"):
+        client.post("/v1/me/disclaimer", headers=headers, json={"version": notice["version"]}).raise_for_status()
+
+
 def run(client: Any, pause_s: float = 0.0) -> list[str]:
     failed: list[str] = []
     for org, spec in ORGS.items():
         session = client.post("/v1/auth/dev-login", json={"persona": "U1001", "org": org})
         session.raise_for_status()
         headers = {"Authorization": f"Bearer {session.json()['token']}"}
+        accept_notice(client, headers)
         for prompt in spec.prompts:
             why = press(client, org, prompt, headers)
             print(f"{'FAIL' if why else 'ok':<5} {org:<12} {prompt}{f'  ({why})' if why else ''}", flush=True)

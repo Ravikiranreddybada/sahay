@@ -24,7 +24,8 @@ If something needs a key, an account, hardware or a person, say so. Do not mock 
 - Do not tune on `heldout.yaml`. Do not delete tests, eval sets or `backend/evals/baseline.json`.
 
 ## Working rules
-- One branch for each change. Stage by path. Never commit a secret.
+- Two long-lived branches: `main` (deployed) and `development`. Make one branch for each change from `development` and merge it back. When the work is complete, merge `development` into `main` and deploy.
+- Stage by path. Never commit a secret.
 - Do not run `git stash`, `git reset` or `git checkout -- .` over somebody's uncommitted work.
 - Ask before a deploy, a merge to `main`, a database migration, or anything that costs money.
 - Read `web/AGENTS.md` before you touch `web/`.
