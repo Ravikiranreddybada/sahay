@@ -8,6 +8,11 @@ def test_every_suggested_button_works_on_the_offline_engine(client):  # noqa: F8
     assert run(client) == []
 
 
+def test_the_smoke_check_accepts_the_notice_first(client, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("SAHAY_FLAG_DISCLAIMER_GATE", "true")
+    assert run(client) == []
+
+
 def test_a_fallback_a_refusal_and_an_error_are_failures():
     good = {"status": "answered", "answer": "Yes."}
     assert problem(good) is None and problem({**good, "degraded": True}) and problem({**good, "abstained": True})
