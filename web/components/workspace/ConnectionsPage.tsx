@@ -23,6 +23,8 @@ const OFF: Record<string, string> = {
   slack: "Staff cannot use Slack here.", gmail: "Staff cannot use Gmail here.", calendar: "Staff cannot use their calendar here.",
 };
 
+const STAFF_APPS = new Set(["slack", "gmail", "calendar"]);
+
 /** The owner chooses a service, gives the key, tests it and switches it on. A saved key is never shown again. */
 export function ConnectionsPage() {
   const { data, error, reload } = useLoad<Connections>("v1/org/connections", WORKSPACE);
@@ -58,7 +60,7 @@ export function ConnectionsPage() {
               }, `${conn.name} works.`)}>Test</button>
               {conn.enabled
                 ? <button type="button" className={c.quiet} disabled={action.busy} onClick={() => void act(() => postJSON(`v1/org/connections/${conn.id}/off`, {}, WORKSPACE), `${conn.name} is off.`)}>Switch off</button>
-                : <button type="button" className={c.primary} disabled={action.busy || conn.test_status !== "passed"} onClick={() => void act(() => postJSON(`v1/org/connections/${conn.id}/on`, {}, WORKSPACE), `${conn.name} is on. The next answer uses it.`)}>Switch on</button>}
+                : <button type="button" className={c.primary} disabled={action.busy || conn.test_status !== "passed"} onClick={() => void act(() => postJSON(`v1/org/connections/${conn.id}/on`, {}, WORKSPACE), STAFF_APPS.has(conn.kind) ? `${conn.name} is on. Staff can sign in to it under Apps.` : `${conn.name} is on. The next answer uses it.`)}>Switch on</button>}
               <Remove label="Delete" what={conn.name} busy={action.busy} onRemove={() => void act(() => delJSON(`v1/org/connections/${conn.id}`, WORKSPACE), `${conn.name} and its key are deleted.`)} />
             </div>
           )}

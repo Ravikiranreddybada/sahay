@@ -121,9 +121,10 @@ export const widgetCode = (address: string, key: string): string => `<script src
 export const originList = (text: string): string[] => text.split(/[\s,]+/).filter(Boolean);
 
 export type Webhook = { hook_id: string; url: string; created_at: number; last: { status: "waiting" | "sent" | "failed"; detail: string; tries: number; kind: string; at: number } | null };
+const EVENT: Record<string, string> = { "care_request.created": "care request", "refill.requested": "refill request", "work_report.ready": "work report" };
 export function webhookText({ last }: Webhook): string {
   if (!last) return "No message yet.";
-  const about = `${last.kind}, ${when(last.at)}`;
+  const about = `${EVENT[last.kind] ?? last.kind}, ${when(last.at)}`;
   if (last.status === "sent") return `Last message arrived: ${about}.`;
   if (last.status === "failed") return `Last message was given up: ${about}. ${last.detail}`;
   return last.tries ? `Trying again: ${about}. ${last.detail}` : `Waiting to send: ${about}.`;

@@ -1,6 +1,6 @@
 # ADR-0028: Website chat, webhooks and staff alerts
 
-Status: accepted, 2026-12-25. Live clients only. Not used in a real browser yet.
+Status: accepted, 2026-12-25. Live clients only. Used in a real browser with stand-in services only.
 
 ## Problem
 

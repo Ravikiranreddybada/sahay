@@ -92,7 +92,7 @@ def _test_app(conn: Connection, secret: str, redirect_uri: str) -> Outcome:
     except OutboundError as exc:
         return Outcome(False, SERVICE_REASONS[exc.kind])
     if error in {"invalid_grant", "invalid_code"}:
-        return Outcome(True, "The client ID and the secret are correct. Switch it on, then staff can sign in.")
+        return Outcome(True, "The client ID and the secret are correct.")
     if error in {"redirect_uri_mismatch", "bad_redirect_uri"}:
         return Outcome(False, f"Add this redirect address to your OAuth app: {redirect_uri}")
     return Outcome(False, "The service does not accept this client ID and secret. Check both.")

@@ -113,7 +113,7 @@ Known numbers (2026-12-11, offline engine, **before** organisations): 4 workers 
 At 150 offered, they served 129 with p95 of 15 s. For many clients, see the dated G-21 results in [load-testing.md](../04-system-design/load-testing.md).
 
 ## G6 Connect and tell
-Built 2026-12-25 on `feat/connectors-email`. All have tests. None is `BUILT` in the strict meaning below, because no page was used in a real browser and no outside service was real.
+Built 2026-12-25 on `feat/connectors-email`. All have tests, and `web/e2e-outside/outside.spec.ts` uses the pages in a real browser (Chromium, wide and phone). Every outside service there is a stand-in: no real e-mail, Slack, Google or Gemini was used. Google Calendar was not used in the browser.
 
 | ID | Item | Where | State |
 |---|---|---|---|
@@ -148,7 +148,6 @@ custom report code. A report goes out as an expiring link, never as an attachmen
 | Resend key and a verified sender domain | G-23 and the alerts of G-27 |
 | A Slack app and a Google OAuth client | G-24 |
 | A paid Gemini key for one measured run | G-26 |
-| Yes for a browser test | G-23 to G-27 |
 | Legal contract and privacy review | Before any real patient data |
 
 Do not claim HIPAA, ISO or clinical approval. None exists.
