@@ -12,7 +12,9 @@
   },
   "dependencies": {
     "@neon/auth": "^0.9.0",
+    "cmdk": "1.1.1",
     "jose": "6.1.3",
+    "motion": "15.0.3",
     "next": "16.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1"

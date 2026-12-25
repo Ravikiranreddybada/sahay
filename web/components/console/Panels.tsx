@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { Chevron } from "@/components/Icons";
 import { getJSON } from "@/lib/api";
 import { ACCENTS, demoLink, type Org } from "@/lib/orgs";
 import { consoleAs, when } from "@/lib/workspace";
@@ -30,7 +31,7 @@ export function Brand({ org, busy, save }: Panel) {
           <textarea rows={3} value={greeting} minLength={3} maxLength={MAX_GREETING} required onChange={(e) => setGreeting(e.target.value)} />
           <span>{greeting.length} of {MAX_GREETING}. People see this first. It does not go to the model.</span>
         </label>
-        <button type="submit" className={s.primary} disabled={busy || !changed || greeting.trim().length < 3}>{busy ? "Saving…" : "Save the brand"}</button>
+        <button type="submit" className={s.primary} aria-busy={busy} disabled={busy || !changed || greeting.trim().length < 3}>{busy ? "Saving…" : "Save the brand"}</button>
       </form>
       <figure className={s.preview} style={{ "--org": ACCENTS[accent] } as React.CSSProperties}>
         <figcaption>Preview</figcaption>
@@ -57,7 +58,7 @@ export function Agents({ org, busy, save }: Panel) {
   );
 }
 
-type Doc = { doc_id: string; title: string; version: string; stale: boolean; shared: boolean; sections: unknown[] };
+type Doc = { doc_id: string; title: string; version: string; stale: boolean; shared: boolean; sections: { id: string; heading: string; text: string }[] };
 type Hit = { id: string; title: string; heading: string; text: string; keyword_rank: number | null; vector_rank: number | null };
 
 export function KnowledgePanel({ org }: { org: Org }) {
@@ -69,7 +70,12 @@ export function KnowledgePanel({ org }: { org: Org }) {
       {error && <p className={s.error} role="alert">{error}</p>}
       {data ? (
         <><p className={s.muted}>{data.documents.length} documents, {data.chunks} passages. A client adds its own documents.</p>
-          <ul className={s.docs}>{data.documents.map((d) => <li key={d.doc_id}><b>{d.title}</b><span>{d.doc_id.startsWith("medlineplus_") ? "MedlinePlus" : "Written for this demo"} · {d.sections.length} passages{d.stale ? " · needs review" : ""}</span></li>)}</ul></>
+          <ul className={s.docs}>{data.documents.map((d) => (
+            <li key={d.doc_id}><details>
+              <summary><Chevron size={16} /><span><b>{d.title}</b><span>{d.doc_id.startsWith("medlineplus_") ? "MedlinePlus" : "Written for this demo"} · {d.sections.length} passages{d.stale ? " · needs review" : ""}</span></span></summary>
+              {d.sections.map((x) => <div key={x.id}><h3>{x.heading}</h3><p>{x.text}</p></div>)}
+            </details></li>
+          ))}</ul></>
       ) : !error && <p className={s.muted} role="status">Reading the documents…</p>}
     </>
   );
@@ -99,7 +105,7 @@ export function QuestionTest({ org }: { org: Org }) {
       <form className={s.search} onSubmit={(e) => { e.preventDefault(); void search(); }}>
         <label className={s.field}>Test a question
           <input value={q} minLength={2} maxLength={200} required placeholder="For example: opening hours" onChange={(e) => setQ(e.target.value)} /></label>
-        <button type="submit" className={s.primary} disabled={busy || q.trim().length < 2}>{busy ? "Searching…" : "Search"}</button>
+        <button type="submit" className={s.primary} aria-busy={busy} disabled={busy || q.trim().length < 2}>{busy ? "Searching…" : "Search"}</button>
       </form>
       {problem && <p className={s.error} role="alert">{problem}</p>}
       <div role="status">
@@ -117,16 +123,23 @@ type Queue = { refills: { request_id: string; medicine: string; status: string; 
 
 export function Requests({ org }: { org: Org }) {
   const { data, error, busy, reload } = useLoad<Queue>("v1/org/queue", consoleAs(org));
-  const rows = data ? [
+  const [kind, setKind] = useState("All");
+  const all = data ? [
     ...data.refills.map((r) => ({ id: r.request_id, kind: "Refill", what: r.medicine, status: r.status, at: r.created_at })),
     ...data.care_requests.map((t) => ({ id: t.ticket_id, kind: "Care request", what: `${t.reason} (${t.priority})`, status: t.status, at: t.created_at })),
   ] : [];
+  const rows = kind === "All" ? all : all.filter((r) => r.kind === kind);
   return (
     <>
-      <button type="button" className={s.quiet} onClick={reload} disabled={busy}>Refresh</button>
+      <div className={s.filters}>
+        <div role="group" aria-label="Type of request">{["All", "Refill", "Care request"].map((k) => (
+          <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>{k} {all.filter((r) => k === "All" || r.kind === k).length}</button>))}</div>
+        <button type="button" className={s.quiet} onClick={reload} disabled={busy}>Refresh</button>
+      </div>
       {error && <p className={s.error} role="alert">{error}</p>}
       {!data && !error && <p className={s.muted} role="status">Reading the requests…</p>}
-      {data && !rows.length && <p className={s.empty}>No requests yet. <a href={demoLink(org.id, "I want to talk to a person")}>Ask the assistant for a person</a>, then refresh.</p>}
+      {!!all.length && !rows.length && <p className={s.empty}>No requests of this type.</p>}
+      {data && !all.length && <p className={s.empty}>No requests yet. <a href={demoLink(org.id, "I want to talk to a person")}>Ask the assistant for a person</a>, then refresh.</p>}
       {!!rows.length && (
         <div className={s.scroll} tabIndex={0} role="region" aria-label="Requests">
           <table className={s.table}><thead><tr><th scope="col">Request</th><th scope="col">Type</th><th scope="col">Details</th><th scope="col">Status</th><th scope="col">Time</th></tr></thead>

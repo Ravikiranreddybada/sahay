@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import Clover, { type Check } from "@/components/Icons";
+import { Pill } from "@/components/ui/Motion";
 import type { Org } from "@/lib/orgs";
 import { said } from "@/lib/workspace";
 import { useLoad } from "./useLoad";
@@ -60,7 +61,7 @@ export function ConsoleShell<V extends string>({ state, groups, view, open, titl
         <nav aria-label="Console" ref={menu}>
           {groups.map((g) => (
             <div key={g.title}><h2>{g.title}</h2>
-              <ul>{g.items.map(({ id, label, icon: Icon }) => <li key={id}><button type="button" aria-current={view === id ? "page" : undefined} onClick={() => open(id)}><Icon size={18} /> {label}</button></li>)}</ul></div>
+              <ul>{g.items.map(({ id, label, icon: Icon }) => <li key={id}><button type="button" aria-current={view === id ? "page" : undefined} onClick={() => open(id)}>{view === id && <Pill id="console-nav" />}<Icon size={18} /> {label}</button></li>)}</ul></div>
           ))}
         </nav>
         {foot}

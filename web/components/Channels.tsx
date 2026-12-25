@@ -1,4 +1,5 @@
 "use client";
+import { readableDate } from "@/lib/format";
 import { useEffect, useState } from "react";
 import { Phone, Refresh, Send } from "./Icons";
 import { delJSON, getJSON, postJSON } from "@/lib/api";
@@ -146,7 +147,7 @@ export function Channels({ user }: { user: string }) {
           </div>
           <form onSubmit={(e) => { e.preventDefault(); send(text); }} className="composer slim">
             <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a WhatsApp message…" aria-label="WhatsApp message" maxLength={2000} />
-            <button className="btn primary" disabled={busy || !phone || !text.trim()}><Send size={16} />Send</button>
+            <button className="btn primary" aria-busy={busy} disabled={busy || !phone || !text.trim()}><Send size={16} />Send</button>
           </form>
           <div className="chips">
             {QUICK.map((q) => <button key={q} className="chip" disabled={busy || !phone} onClick={() => send(q)}>{q}</button>)}
@@ -168,7 +169,7 @@ export function Channels({ user }: { user: string }) {
                   <tr key={i}>
                     <td>{d.child} <span className="mono muted">{d.user_id}</span></td>
                     <td>{d.vaccine}</td>
-                    <td className="mono">{d.due_date}</td>
+                    <td>{readableDate(d.due_date)}</td>
                     <td>{d.offset === -1 ? <span className="bad-text">overdue nudge</span> : `${d.offset} days before`}</td>
                     <td>{d.channel}</td>
                   </tr>
