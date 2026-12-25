@@ -16,6 +16,7 @@ from typing import Any
 
 from ..health import catalog, labs
 from .base import LLMResponse, ToolCall, ToolSpec
+from .offline_words import changes_medicine, specialty, visit_tool
 from .slot_text import SHOWN_SLOTS, slot_line
 
 NOT_FOUND_TEXT = ("I could not find this in our verified care guidelines, so I won't guess. "
@@ -83,6 +84,8 @@ def extract_entities(text: str) -> dict[str, str]:
     for s in SPECIALTIES:
         if re.search(rf"\b{s}\b", low):  # word match: "appointment" contains "ent"
             ents["specialty"] = s
+    if "specialty" not in ents and (kind := specialty(text)):
+        ents["specialty"] = kind
     for p in PROCEDURES:
         if p in low:
             ents["procedure"] = p
@@ -157,6 +160,8 @@ def needs_live_data(text: str, ents: dict[str, str]) -> bool:
     """Personal-record question vs. how-it-works question (INC-004)."""
     if any(k in ents for k in ("order_id", "claim_id", "booking_id", "slot_id")):
         return True
+    if visit_tool(text) or ("specialty" in ents and re.search(r"\b(need|want|find|see|free|chahiye)\b", text, re.I)):
+        return True
     return any(re.search(p, text, re.IGNORECASE) for p in LIVE_CUES)
 
 
@@ -200,6 +205,12 @@ def score_intents(text: str) -> dict[str, float]:
         scores["health_records"] += 1.0  # relation + records topic beats a lone "report"/"medicine"
     if re.search(r"\bcancel\b", low) and ("order_id" in ents or "booking_id" in ents):
         scores["refund_cancel"] = scores.get("refund_cancel", 0) + 2.0  # an action verb + an id = an action request
+    elif visit_tool(text):
+        scores["consult_booking"] = scores.get("consult_booking", 0) + 3.0
+    if "specialty" in ents and "consult_booking" not in scores and re.search(r"\b(need|want|find|see|free|any|chahiye)\b", low):
+        scores["consult_booking"] = 1.5
+    if changes_medicine(text):
+        scores["medical_advice"] = scores.get("medical_advice", 0) + 6.0  # safety first: it wins over every other reading
     return scores
 
 
@@ -310,6 +321,8 @@ class OfflineLLM:
         elif intent == "consult_booking":
             if "slot_id" in e and any(w in query for w in ["book", "confirm", "yes"]):
                 plan.append(("book_consultation", {"slot_id": e["slot_id"]}))
+            elif (wanted := visit_tool(query)) and not done:
+                plan.append((wanted, {}))
             else:
                 plan.append(("search_doctor_slots", {"specialty": e.get("specialty", "general physician"), "city": city}))
         elif intent == "claim_status":

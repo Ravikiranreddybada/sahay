@@ -20,6 +20,10 @@ _HINDI = {
     "हां": "haan", "ठीक": "theek", "है": "hai", "का": "ka", "की": "ki", "को": "ko", "मेरी": "my", "मेरा": "my", "अपॉइंटमेंट": "appointment",
     "रद्द": "cancel", "कैंसल": "cancel", "बदल": "badal", "बदलो": "badal",
 }
+_HOURS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
+          "ek": 1, "do": 2, "teen": 3, "char": 4, "chaar": 4, "panch": 5, "paanch": 5, "chhe": 6, "cheh": 6, "saat": 7, "aath": 8, "nau": 9, "das": 10,
+          "gyarah": 11, "barah": 12, "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पांच": 5, "पाँच": 5, "छह": 6, "सात": 7, "आठ": 8, "नौ": 9, "दस": 10}
+_HOUR = "|".join(_HOURS)
 _ORDINALS = {"first": 0, "1st": 0, "pehla": 0, "pehli": 0, "pehle": 0, "second": 1, "2nd": 1, "dusra": 1, "doosra": 1, "dusri": 1, "doosri": 1,
              "third": 2, "3rd": 2, "teesra": 2, "tisra": 2, "teesri": 2, "fourth": 3, "4th": 3, "last": -1, "aakhri": -1, "akhri": -1}
 _WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
@@ -74,8 +78,14 @@ def number_of(item: Item) -> str:
     return str(item.get("slot_id") or item.get("booking_id") or "").upper()
 
 
+def _spoken_hours(low: str) -> str:
+    """"paanch baje" as "5 baje", "saadhe chaar baje" and "half past four" as "4:30". Only beside a word that means a time."""
+    low = re.sub(rf"\b(?:half past|half|s[a]+dhe) ({_HOUR}|\d{{1,2}})(?!\S)(?: (?:baje|o'clock))?", lambda m: f"{_HOURS.get(m[1]) or m[1]}:30", low)
+    return re.sub(rf"(?<!\S)({_HOUR}) (बजे|baje|o'clock|am|pm)(?!\S)", lambda m: f"{_HOURS[m[1]]} {m[2]}", low)
+
+
 def _clean(text: str) -> str:
-    low = text.lower().replace("\u2019", "'").replace("\u0964", " ")
+    low = _spoken_hours(text.lower().replace("\u2019", "'").replace("\u0964", " "))
     low = re.sub(r"\b([ap])\.m\b\.?", r"\1m", low)
     return " ".join(_HINDI.get(w, w) for w in re.sub(r"[?!,;\"()]|\.(?!\d)", " ", low).split())
 
