@@ -60,7 +60,7 @@ from .judge import judge
 from .schemas import AnswerOut, IntentResult, SmallTalkOut
 from .specialists import specialist_for
 from .state import TURN_RESET, AgentState
-from .verify import verify_draft
+from .verify import asks_visit_rule, verify_draft
 
 PROMPT_DIR = Path(__file__).parent / "prompts"
 # Status lookups render a tool result into 1-2 sentences: the fast tier is enough (cost-model.md).
@@ -749,7 +749,7 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         had_write = any(r.get("result") is not None and r["result"].get("status") != "not_performed"
                         and hub.tools.get(r["tool"]) is not None and hub.tools[r["tool"]].writes for r in results)
         v = verify_draft(draft, state.get("grounding_text", ""), state.get("context_refs", []), had_tools, had_write,
-                         coverage_unknown=coverage_gap(results))
+                         coverage_unknown=coverage_gap(results), visit_rule=not had_write and asks_visit_rule(state["query"]))
         if v["ok"] and s.faithfulness_judge and not draft.get("abstained"):
             verdict = await judge(router, state.get("grounding_text", ""), draft.get("answer", ""))
             if verdict and not verdict.supported:
