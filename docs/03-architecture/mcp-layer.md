@@ -4,7 +4,7 @@
 | Server | Tools | Owner team (prod) |
 |---|---|---|
 | `orders` | `get_order_status`, `list_recent_orders`, `cancel_order`✍ | Pharmacy |
-| `care_services` | `get_lab_report_status`, `search_lab_tests`, `search_doctor_slots`, `book_consultation`✍ | Diagnostics, Consult |
+| `care_services` | `get_lab_report_status`, `search_lab_tests`, `search_doctor_slots`, `book_consultation`✍, `list_appointments`, `get_reschedule_options`, `reschedule_appointment`✍, `cancel_appointment`✍ | Diagnostics, Consult |
 | `claims` | `get_claim_status`, `list_claims`, `find_network_hospitals` | Insurance |
 | `care_journeys` | `get_vaccination_schedule`, `get_surgery_journey`, `get_surgery_checklist` | Care programs |
 
