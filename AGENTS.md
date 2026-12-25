@@ -28,6 +28,7 @@ If something needs a key, an account, hardware or a person, say so. Do not mock 
 - Do not run `git stash`, `git reset` or `git checkout -- .` over somebody's uncommitted work.
 - Ask before a deploy, a merge to `main`, a database migration, or anything that costs money.
 - Read `web/AGENTS.md` before you touch `web/`.
+- When the owner says "update resume_sahay", follow "Update steps" in `docs/09-interview/resume_sahay.md`.
 
 ## Commands
 ```bash
