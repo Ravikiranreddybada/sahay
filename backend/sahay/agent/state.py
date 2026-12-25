@@ -25,6 +25,7 @@ class AgentState(TypedDict, total=False):
     previous_intent: str | None
     summary: str | None
     profile: dict[str, Any]
+    offer: dict[str, Any] | None  # what was shown to choose from: open times or appointments (agent/appointments.py)
 
     # turn-level (reset each turn)
     query: str
@@ -38,6 +39,9 @@ class AgentState(TypedDict, total=False):
     urgency_unchecked: bool  # the model check for an emergency failed: the reply must show the helplines
     intent: str
     confidence: float
+    predicted: dict[str, Any] | None  # the classifier ran beside the emergency check
+    first_part: dict[str, Any] | None  # a message with two questions: the answer from the records
+    open_part: str | None  # and the question that is left for the documents
     search_query: str
     tool_results: list[dict[str, Any]]
     tool_steps: int
@@ -59,5 +63,5 @@ class AgentState(TypedDict, total=False):
 TURN_RESET: dict[str, Any] = {
     "saved_notes": [], "tool_results": [], "tool_steps": 0, "pending_action": None, "evidence": [], "corrected": False, "context_refs": [],
     "context_text": "", "grounding_text": "", "degraded": False, "draft": {}, "verify": {}, "verify_attempts": 0, "cache_hit": False,
-    "final": {}, "route": "", "triage": {}, "urgency_unchecked": False, "pii_found": {}, "injection_score": 0.0, "read_only": False,
+    "final": {}, "route": "", "triage": {}, "predicted": None, "first_part": None, "open_part": None, "urgency_unchecked": False, "pii_found": {}, "injection_score": 0.0, "read_only": False,
 }
