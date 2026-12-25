@@ -12,6 +12,7 @@ answer node can tell the user to verify, and the trace shows exactly which chunk
 
 from __future__ import annotations
 
+import logging
 import math
 import threading
 from collections import Counter
@@ -25,6 +26,8 @@ from ..obs.tracing import span
 from .artifacts import artifact_version
 from .chunker import Chunk, chunk_document, parse_doc
 from .embed import Embedder, HashingEmbedder, embed_query, normalize_terms
+
+log = logging.getLogger("sahay.rag")
 
 
 @dataclass
@@ -190,6 +193,7 @@ class HybridIndex:
                         raise ValueError("reranker score count mismatch")
                     ranked = sorted(zip((i for i, _ in selected), scores, strict=False), key=lambda item: -item[1]) + ranked[len(selected):]
                 except Exception as exc:
+                    log.warning("reranker unavailable, using the first order: %s", type(exc).__name__)
                     sp.set(rerank_fallback=type(exc).__name__)
             hits: list[Hit] = []
             per_doc: Counter[str] = Counter()

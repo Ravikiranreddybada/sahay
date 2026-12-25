@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Any
 
 from fastapi import Depends, Request
@@ -11,6 +12,8 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from .. import auth
 from ._handlers import _agent, app
+
+log = logging.getLogger("sahay.status")
 
 
 @app.get("/v1/meta", dependencies=[Depends(auth.ops_view)])
@@ -40,7 +43,8 @@ async def _readiness(req: Request) -> tuple[bool, dict[str, bool]]:
     if req.app.state.settings.redis_url:
         try:
             checks["redis"] = bool(await _agent(req).redis.ping())
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001 - the check reports it
+            log.warning("redis is not ready: %s", type(exc).__name__)
             checks["redis"] = False
     if req.app.state.settings.database_url:
         try:
@@ -48,7 +52,8 @@ async def _readiness(req: Request) -> tuple[bool, dict[str, bool]]:
                 async with req.app.state.db_pool.connection(timeout=2) as conn:
                     await conn.execute("SELECT 1")
             checks["postgres"] = True
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001 - the check reports it
+            log.warning("postgres is not ready: %s", type(exc).__name__)
             checks["postgres"] = False
     return all(checks.values()), checks
 

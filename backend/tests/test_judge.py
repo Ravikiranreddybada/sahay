@@ -4,8 +4,8 @@ from pathlib import Path
 
 import yaml
 
-import sahay.agent.graph as graph
 from sahay.agent.judge import Verdict, judge
+from sahay.agent.nodes import write
 from sahay.config import Settings
 
 
@@ -21,7 +21,7 @@ async def test_a_flagged_answer_is_withheld(agent, monkeypatch):
     async def no(router, context, answer):
         return Verdict(unsupported=["says the opposite"], supported=False)
 
-    monkeypatch.setattr(graph, "judge", no)
+    monkeypatch.setattr(write, "judge", no)
     monkeypatch.setattr(agent.deps.settings, "faithfulness_judge", True)
     result = await agent.run_turn(user_id="U1001", thread_id="judge-1", message="Can I return insulin after delivery?")
     assert result["abstained"]
@@ -31,7 +31,7 @@ async def test_an_unavailable_judge_leaves_the_answer(agent, monkeypatch):
     async def none(router, context, answer):
         return None
 
-    monkeypatch.setattr(graph, "judge", none)
+    monkeypatch.setattr(write, "judge", none)
     monkeypatch.setattr(agent.deps.settings, "faithfulness_judge", True)
     result = await agent.run_turn(user_id="U1001", thread_id="judge-2", message="Can I return insulin after delivery?")
     assert not result["abstained"]

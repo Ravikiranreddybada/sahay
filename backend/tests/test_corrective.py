@@ -83,15 +83,15 @@ async def test_without_the_flag_there_is_one_search(agent, search):
 
 def unsure(monkeypatch, says):
     """The answer model says these, one after the other. The other calls stay real."""
-    from sahay.agent import graph
-    real, asked = graph.structured, []
+    from sahay.agent.nodes import write
+    real, asked = write.structured, []
 
     async def fake(router, schema, **kwargs):
         if schema is not AnswerOut:
             return await real(router, schema, **kwargs)
         asked.append(kwargs["hints"]["evidence"])
         return says[len(asked) - 1] if len(asked) <= len(says) else await real(router, schema, **kwargs)
-    monkeypatch.setattr(graph, "structured", fake)
+    monkeypatch.setattr(write, "structured", fake)
     return asked
 
 
@@ -126,12 +126,12 @@ async def test_a_record_answer_and_a_dose_question_are_never_searched_again(agen
 
 async def test_two_searches_use_the_own_words_too(agent, search, monkeypatch):
     log = search(multi_query=True)
-    from sahay.agent import graph
-    real = graph.structured
+    from sahay.agent.nodes import understand
+    real = understand.structured
 
     async def rewritten(router, schema, **kwargs):
         out = await real(router, schema, **kwargs)
         return out.model_copy(update={"search_query": "lab test cancellation refund time"}) if hasattr(out, "search_query") else out
-    monkeypatch.setattr(graph, "structured", rewritten)
+    monkeypatch.setattr(understand, "structured", rewritten)
     await ask(agent)
     assert [c[0] for c in log.calls] == ["lab test cancellation refund time", QUESTION]

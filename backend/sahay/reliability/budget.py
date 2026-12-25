@@ -5,11 +5,14 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import hashlib
+import logging
 import time
 from dataclasses import dataclass
 from typing import Any
 
 from ..obs import metrics
+
+log = logging.getLogger("sahay.budget")
 
 _budget_context: contextvars.ContextVar[tuple[str | None, bool]] = contextvars.ContextVar("sahay_user_budget", default=(None, False))
 
@@ -77,7 +80,8 @@ class UserBudget:
                 ok, used_tokens, used_cost = await self.redis.eval(
                     self._RESERVE, 1, key, tokens, cost_usd, self.daily_tokens, self.daily_cost_usd, 172800
                 )
-            except Exception:
+            except Exception as exc:  # fail closed: without the counter nobody knows what was spent
+                log.error("AI budget store unavailable; the model is not called: %s", type(exc).__name__)
                 return None
             if not ok:
                 return None
