@@ -34,5 +34,7 @@ wait_for "$SHOWCASE_API_URL/healthz" "${PIDS[0]}" api.log
 wait_for "$SAHAY_WEB_PUBLIC_URL/workspace" "${PIDS[1]}" web.log
 for page in join connected report widget/wk_00000000000000000000; do curl -s -o /dev/null -m 60 "$SAHAY_WEB_PUBLIC_URL/$page" || true; done  # so the first click is quick
 echo; echo "  Showcase:  $SHOWCASE_API_URL/showcase"; echo "  Stop it:   Ctrl+C"; echo
-[ "${OPEN:-yes}" = yes ] && command -v open >/dev/null && open "$SHOWCASE_API_URL/showcase"
+if [ "${OPEN:-yes}" = yes ] && command -v open >/dev/null; then
+  open -a "Google Chrome" "$SHOWCASE_API_URL/showcase" 2>/dev/null || open "$SHOWCASE_API_URL/showcase"
+fi
 wait "${PIDS[@]}"

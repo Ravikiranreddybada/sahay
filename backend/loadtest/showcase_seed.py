@@ -49,7 +49,7 @@ class Seeder:
         return str(made["id"])
 
 
-async def seed(app: Any, world: Any, settings: Settings) -> dict[str, str]:
+async def seed(app: Any, settings: Settings) -> dict[str, str]:
     """Returns the key of the website chat."""
     args = argparse.Namespace(name="City Hospital", kind="hospital", city="Pune", owner_email=OWNER, owner_name="Dr Anita Rao")
     _, token = await create_org.create(app.state.agent.deps.sql, args, settings.invite_ttl_s)
@@ -59,8 +59,7 @@ async def seed(app: Any, world: Any, settings: Settings) -> dict[str, str]:
         owner = await do.join(OWNER, token)
         await _set_up(do, owner)
         apps = await _connect(do, owner)
-        hook = await do.post("/org/webhooks", owner, {"url": "https://hooks.city.test/sahay"})
-        world.hook_secret = hook["secret"]
+        await do.post("/org/webhooks", owner, {"url": "https://hooks.city.test/sahay"})
         nurse = await _nurse(do, owner, apps)
         await _patient(do, nurse)
         await do.post("/org/work-reports", owner, {"every": "week"})
