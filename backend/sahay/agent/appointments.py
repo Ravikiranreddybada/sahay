@@ -195,6 +195,12 @@ def found_slots(results: list[dict[str, Any]]) -> list[Item]:
     return next((s for s in reversed(found) if s), [])
 
 
+def _options_read(results: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The offer for a move, when the model read the other times itself instead of asking for a move."""
+    last = next((r["result"] for r in reversed(results) if r["tool"] == OPTIONS and r.get("result")), None)
+    return _offer(MOVE_TOOL, last["slots"], last["booking_id"]) if last and last.get("slots") else None
+
+
 def show_slots(draft: dict[str, Any], results: list[dict[str, Any]]) -> dict[str, Any]:
     """The same draft, with the open times when the model left them out of its answer."""
     slots = found_slots(results)[:SHOWN_SLOTS]
@@ -212,6 +218,8 @@ def next_offer(offer: dict[str, Any] | None, results: list[dict[str, Any]], *, a
         return None
     if (slots := found_slots(results)) and not abstained:
         offer = _offer(BOOK, slots)
+    elif not abstained and not (offer and offer["left"] > KEEP_TURNS):  # an offer made in this turn is already right
+        offer = _options_read(results) or offer
     if not offer or offer["left"] <= 1:
         return None
     return {**offer, "left": offer["left"] - 1}

@@ -18,7 +18,8 @@ SYSTEM = (
     "Decide whether this message describes a medical emergency happening now: a credible, immediate "
     "danger to someone's life or safety, including thoughts of self-harm. The message may be in any "
     "language. Past illness, insurance or report requests, and general health questions are not "
-    "emergencies. Do not give advice."
+    "emergencies. A question whether a hospital offers a treatment or unit, its price or its opening hours is not "
+    "an emergency either, unless the message says that somebody needs it now. Do not give advice."
 )
 
 
