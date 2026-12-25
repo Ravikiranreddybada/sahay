@@ -63,3 +63,9 @@ async def test_a_used_up_limit_is_not_tried_again(monkeypatch):
     router = ModelRouter(Settings(llm_provider="offline"), Limited())
     await router.generate(tier="fast", system="s", messages=[{"role": "user", "content": "hi"}], task="smalltalk")
     assert Limited.calls == 1
+
+
+def test_a_named_medicine_from_the_own_list_keeps_its_order_number(client):  # noqa: F811
+    _, member = login(client, "default")
+    said = ask(client, member, "can I take Combiflam with my Dolo?", "order")["answer"]
+    assert "(order ORD-104" in said and "doubles" in said, said
