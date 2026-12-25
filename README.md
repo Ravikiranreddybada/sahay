@@ -106,6 +106,11 @@ NEXT_PUBLIC_DEMO_AUTH=true BACKEND_URL=http://127.0.0.1:8000 npm run dev
 
 Open [localhost:3000/app](http://localhost:3000/app). Check API readiness at [localhost:8000/readyz](http://localhost:8000/readyz). `SAHAY_DEV_LOGIN=true` is for local development. The [local runbook](docs/08-build-plan/runbook-local-dev.md) covers tests, Compose and optional hosted services.
 
+### See the hospital side
+
+`./scripts/showcase.sh` starts a made-up hospital on your computer: hospital records, Slack, Gmail, Calendar, e-mail, webhooks and the website chat.
+The Sahay code is real; the outside services and all data are stand-ins. Read [the showcase guide](docs/11-platform/showcase.md).
+
 ## Evidence, targets and limits
 
 | Topic | What the evidence says |

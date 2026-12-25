@@ -3,6 +3,7 @@ import { Geist, Inter, JetBrains_Mono, Noto_Sans_Devanagari, Urbanist } from "ne
 import { connection } from "next/server";
 import { ServerWake } from "@/components/ServerWake";
 import { OfflineSupport } from "@/components/OfflineSupport";
+import { ShowcaseNote } from "@/components/ShowcaseNote";
 import "./globals.css";
 
 // Urbanist is the above-the-fold face. Other fonts load when their text needs them.
@@ -26,7 +27,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   await connection();
   return (
     <html lang="en" className={`${inter.variable} ${sans.variable} ${deva.variable} ${mono.variable} ${urbanist.variable}`}>
-      <body>{children}<ServerWake /><OfflineSupport /></body>
+      <body><ShowcaseNote />{children}<ServerWake /><OfflineSupport /></body>
     </html>
   );
 }
