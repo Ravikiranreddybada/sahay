@@ -35,6 +35,7 @@ from ..store.consent_grants import record_revocation_sync
 from ..store.sandbox import is_sandbox_user
 from . import client_records
 from .scope import restore_org
+from .specialties import standard_specialty
 from .store import DomainStore, PostgresDomainStore
 
 _store: DomainStore | PostgresDomainStore | None = None
@@ -174,16 +175,18 @@ def search_doctor_slots(user_id: str, specialty: str, city: str = "bangalore", m
                         org_id: str = "default") -> dict[str, Any]:
     """Find open consultation slots by specialty and city. mode: video | in_clinic | any."""
     owned, owner = _org_slots(org_id)
-    sql = (f"SELECT * FROM slots WHERE specialty=? AND booked_by IS NULL AND {owned} "
-           "AND slot_id NOT IN (SELECT slot_id FROM consults WHERE user_id=?)")
-    args: list[Any] = [specialty.lower(), *owner, user_id]
+    where = f"booked_by IS NULL AND {owned} AND slot_id NOT IN (SELECT slot_id FROM consults WHERE user_id=?)"
+    args: list[Any] = [*owner, user_id]
     if org_id == "default":  # an organisation has one location, so a city does not narrow its search
-        sql += " AND city=?"
+        where += " AND city=?"
         args.append(city.lower())
     if mode in {"video", "in_clinic"}:
-        sql += " AND mode=?"
+        where += " AND mode=?"
         args.append(mode)
-    rows = store().q(sql + " ORDER BY time LIMIT 5", tuple(args))
+    rows = store().q(f"SELECT * FROM slots WHERE {where} AND specialty=? ORDER BY time LIMIT 5", (*args, standard_specialty(specialty)))
+    if not rows:  # say what can be booked, so that "not found" is not read as "no doctors"
+        others = store().q(f"SELECT DISTINCT specialty FROM slots WHERE {where} ORDER BY specialty", tuple(args))
+        return {"slots": [], "specialties_here": [r["specialty"] for r in others]}
     return {"slots": [{"slot_id": r["slot_id"], "doctor": r["doctor"], "time": r["time"], "fee": r["fee"], "mode": r["mode"]} for r in rows]}
 
 
