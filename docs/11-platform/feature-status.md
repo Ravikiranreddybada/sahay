@@ -29,7 +29,7 @@ Status date: 2026-12-25. **Works** = in the code and covered by a test. **Planne
 
 ## What we do not claim
 
-- No page of the client workspace that was added on 2026-12-25 was used in a real browser yet.
+- E-mail, Slack, Gmail, Calendar and webhooks were tested in a browser or by tests with stand-ins. No real service was used.
 - The second search, two-query search, specialists and judge are off. They were not measured with a real model.
 - No clinical validation. No HIPAA, ISO or SOC certificate.
 - No customers. The site shows no logos, quotes or savings numbers.

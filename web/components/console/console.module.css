@@ -124,7 +124,7 @@
 @media (max-width: 900px) {
   .root { grid-template-columns: minmax(0, 1fr); align-content: start; }
   .side { position: static; height: auto; gap: 14px; border-right: 0; border-bottom: 1px solid var(--line); }
-  .side nav { display: flex; gap: 0; overflow-x: auto; }
+  .side nav { display: flex; gap: 0; overflow-x: auto; padding-right: 2px; }
   .side h2, .private { display: none; }
   .side ul { display: flex; }
   .side li button { white-space: nowrap; }

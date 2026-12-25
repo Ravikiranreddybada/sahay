@@ -113,6 +113,9 @@ jobs:
       - name: Browser tests of a live client's workspace (its own server and data)
         run: npx playwright test -c playwright.live.config.ts
         env: { PW_PYTHON: python }
+      - name: Browser test of the outside services (stand-ins)
+        run: npx playwright test -c playwright.outside.config.ts
+        env: { PW_PYTHON: python }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with: { name: site-pictures, path: /tmp/site-pictures, if-no-files-found: ignore }

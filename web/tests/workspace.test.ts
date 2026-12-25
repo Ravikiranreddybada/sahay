@@ -130,7 +130,7 @@ describe("a webhook", () => {
   it("says what happened to the last message", () => {
     expect(webhookText({ ...hook, last: null })).toBe("No message yet.");
     const last = { status: "waiting" as const, detail: "The address did not answer.", tries: 2, kind: "refill.requested", at: 0 };
-    expect(webhookText({ ...hook, last })).toMatch(/^Trying again: refill.requested.*did not answer\.$/);
+    expect(webhookText({ ...hook, last })).toMatch(/^Trying again: refill request, .*did not answer\.$/);
     expect(webhookText({ ...hook, last: { ...last, status: "failed" } })).toMatch(/^Last message was given up/);
   });
 });

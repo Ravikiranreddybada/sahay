@@ -1,5 +1,6 @@
 .row, .sure { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .row > span { color: var(--soft); }
+.row > p { margin: 0; }
 .danger { min-height: 44px; padding: 0 18px; border: 1.5px solid #8a1a12; border-radius: 8px; background: #8a1a12; color: #fff; font-size: 15.5px; font-weight: 650; }
 .danger:hover:not(:disabled) { background: #6d140e; }
 .form { display: grid; gap: 18px; justify-items: start; max-width: 640px; margin: 8px 0 24px; }
@@ -18,6 +19,7 @@
 .tag[data-state="failed"] { background: #fdeceb; color: #8a1a12; }
 .tag[data-state="draft"] { background: #fbf1dc; color: #5f3a00; }
 
+.list + .form { margin-top: 24px; }
 .list { margin: 14px 0 0; padding: 0; list-style: none; border-top: 1.5px solid var(--ink); }
 .list > li { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 12px 24px; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .list > li > :first-child { min-width: 0; flex: 1 1 320px; }
