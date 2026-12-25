@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readAnswer, slotsIn, sourceName } from "@/lib/answer";
 import { ACCENTS, AGENTS, demoLink, ORGS, orgById } from "@/lib/orgs";
+import { askSahay, LAUNCHER_ID, takeEarly } from "@/components/site/TryButton";
 import { AGENT_PAGES, FEATURES, NAV, SCENARIOS } from "@/lib/site";
 
 const catalog = readFileSync(resolve(__dirname, "../../backend/sahay/tenancy/catalog.py"), "utf8");
@@ -68,5 +69,31 @@ describe("organisation sessions", () => {
     expect(await getJSON("v1/org", inOrg("U1001", "bluebell"))).toEqual({ auth: "Bearer U1001-bluebell" });
     expect(await getJSON("v1/me", "U1001")).toEqual({ auth: "Bearer U1001-none" });
     expect(bodies.map((b) => b.org)).toEqual(["sunrise", "bluebell", undefined]);
+  });
+});
+
+describe("Try product, pressed while the page is loading", () => {
+  const opener = {} as HTMLElement;
+  const page = (heard: boolean, launcher: boolean) => {
+    vi.stubGlobal("window", { dispatchEvent: () => !heard });
+    vi.stubGlobal("document", { getElementById: (id: string) => (launcher && id === LAUNCHER_ID ? {} : null) });
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("waits for the panel, which takes it once", () => {
+    page(false, true);
+    expect(askSahay(opener, "Visiting hours?")).toBe(true);
+    expect(takeEarly()).toEqual({ opener, question: "Visiting hours?" });
+    expect(takeEarly()).toBeNull();
+  });
+  it("stays a normal link on a page with no panel", () => {
+    page(false, false);
+    expect(askSahay(opener)).toBe(false);
+    expect(takeEarly()).toBeNull();
+  });
+  it("keeps nothing when the panel heard it", () => {
+    page(true, true);
+    expect(askSahay(opener)).toBe(true);
+    expect(takeEarly()).toBeNull();
   });
 });

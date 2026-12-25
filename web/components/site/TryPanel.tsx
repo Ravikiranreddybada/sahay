@@ -6,7 +6,7 @@ import { Assistant } from "@/components/assistant/Assistant";
 import { ChatIcon, Cross } from "@/components/Icons";
 import { KIND_LABEL, ORGS } from "@/lib/orgs";
 import { useOrg } from "@/lib/useOrg";
-import { TRY_EVENT, type TryRequest } from "./TryButton";
+import { LAUNCHER_ID, takeEarly, TRY_EVENT, type TryRequest } from "./TryButton";
 import s from "./shell.module.css";
 
 const HAS_ASSISTANT = ["/demo", "/console"];
@@ -24,15 +24,16 @@ export function TryPanel() {
   useEffect(() => { setOpen(false); }, [path]);
   useEffect(() => {
     if (hidden) return;
-    const onTry = (e: Event) => {
-      e.preventDefault();
-      const { opener: from, question } = (e as CustomEvent<TryRequest>).detail;
+    const start = ({ opener: from, question }: TryRequest) => {
       opener.current = from;
       if (question) setOrg(ORGS[0].id); // the questions on the page are for the first organisation
       if (question || !open) setAsked((now) => ({ n: now.n + 1, question })); // an open chat stays, unless there is a new question
       setOpen(true);
     };
+    const onTry = (e: Event) => { e.preventDefault(); start((e as CustomEvent<TryRequest>).detail); };
     window.addEventListener(TRY_EVENT, onTry);
+    const early = takeEarly();
+    if (early) start(early);
     return () => window.removeEventListener(TRY_EVENT, onTry);
   }, [hidden, open]);
 
@@ -43,7 +44,7 @@ export function TryPanel() {
   if (hidden) return null;
   if (!open) {
     return (
-      <button type="button" ref={launcher} className={s.launcher} onClick={() => { opener.current = null; setAsked({ n: asked.n + 1 }); setOpen(true); }}>
+      <button type="button" id={LAUNCHER_ID} ref={launcher} className={s.launcher} onClick={() => { opener.current = null; setAsked({ n: asked.n + 1 }); setOpen(true); }}>
         <ChatIcon size={20} /> Ask Sahay
       </button>
     );
