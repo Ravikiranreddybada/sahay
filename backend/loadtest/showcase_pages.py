@@ -47,7 +47,7 @@ PEOPLE = (("Owner", OWNER, "Sets up the hospital: connections, documents, people
 STEPS = (
     ("Hospital records", "Patient: ask “What medicines am I taking?”. Owner or nurse: Patients, find <b>MRN-1002</b> and add her.", "FHIR R4 with a signed sign-in, read only"),
     ("Medicine check", "Owner: Reports, press “Make the report”. Warfarin with aspirin is shown as a recorded interaction.", "The hospital's own medicine source"),
-    ("E-mail", "Owner: People, invite a person. The e-mail shows in the outside world.", "Sealed queue, tries again"),
+    ("E-mail", "Owner: People, invite a new person by e-mail. The e-mail shows in the outside world, and its link works once. The first two links are used already.", "Sealed queue, tries again"),
     ("Slack sign-in", "Nurse: Apps, press “Sign in to Slack”. Then ask “Is ward 3 full?”.", "OAuth, one sign-in for each person"),
     ("Slack message", "Nurse: ask “Tell the ward on Slack that two beds are ready”. Press “Yes, do it”.", "Nothing is sent before a yes"),
     ("Gmail", "Nurse: ask “What does the mail say about the delivery?”. Then “Write to ravi@supplies.test that 4 pm is fine”.", "Reads, then sends after a yes"),

@@ -59,7 +59,7 @@ class World:
         self.hooks: deque[dict[str, Any]] = deque(maxlen=KEEP)
         self.sent: deque[dict[str, Any]] = deque(maxlen=KEEP)
         self.reads: deque[dict[str, str]] = deque(maxlen=KEEP)
-        self.hook_secret = ""
+        self.hook_secrets: list[str] = []
         self.hospital, self.drugbank, self._oauth = FhirFake(), DrugBankFake(), Outside()
         self.hospital.data = _records()
         self.apps = {"slack": self._slack(), "gmail": self._gmail(), "calendar": self._calendar()}
@@ -86,9 +86,9 @@ class World:
     def _hook(self, request: httpx.Request) -> httpx.Response:
         """A receiver must check the signature before it trusts a message. This one does."""
         name, at, mark = (request.headers[f"webhook-{x}"] for x in ("id", "timestamp", "signature"))
-        key = base64.b64decode(self.hook_secret.removeprefix("whsec_"))
-        right = base64.b64encode(hmac.new(key, f"{name}.{at}.".encode() + request.content, hashlib.sha256).digest()).decode()
-        good = bool(key) and hmac.compare_digest(mark, f"v1,{right}")
+        signed = f"{name}.{at}.".encode() + request.content
+        keys = [base64.b64decode(s.removeprefix("whsec_")) for s in self.hook_secrets]
+        good = any(hmac.compare_digest(mark, "v1," + base64.b64encode(hmac.new(k, signed, hashlib.sha256).digest()).decode()) for k in keys)
         self.hooks.append({"at": now(), "body": request.content.decode(), "signature": good})
         return httpx.Response(204 if good else 401)
 
