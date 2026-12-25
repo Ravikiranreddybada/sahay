@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ORGS, type Org } from "@/lib/orgs";
 import { attention } from "@/lib/labs";
 import { liveDestination } from "@/lib/live";
-import { blankForm, consoleAs, joinLink, missingField, readJoinToken, reasonText, savedKey, viewsFor, WORKSPACE, type Option } from "@/lib/workspace";
+import { actionLines, blankForm, consoleAs, joinLink, missingField, readAppReturn, readJoinToken, reasonText, savedKey, viewsFor, WORKSPACE, type Option } from "@/lib/workspace";
 
 const fhir: Option = {
   id: "fhir", name: "Hospital", what: "", sign_in: "signed_token", state: "ready", note: "", key_optional: false, models: [], secret_name: "Private key (PEM)",
@@ -13,7 +13,7 @@ const ai: Option = { ...fhir, id: "gemini", sign_in: "api_key", models: ["small"
 describe("who sees which page", () => {
   it("gives keys and people to an owner, and only daily work to staff", () => {
     expect(viewsFor("owner")).toEqual(expect.arrayContaining(["connections", "people", "usage", "documents", "patients"]));
-    expect(viewsFor("staff")).toEqual(["setup", "documents", "patients", "reports", "requests", "analytics"]);
+    expect(viewsFor("staff")).toEqual(["setup", "documents", "patients", "reports", "requests", "apps", "analytics"]);
   });
   it("shows nothing for a patient or an unknown role", () => {
     expect(viewsFor("patient")).toEqual([]);
@@ -27,6 +27,19 @@ describe("a care request", () => {
     expect(reasonText("emergency:cardiac")).toBe("Emergency: cardiac");
     expect(reasonText("asked_for_a_person")).toBe("Asked for a person");
   });
+});
+
+describe("a staff app", () => {
+  it("shows every argument of a prepared message, also one it does not know", () => {
+    expect(actionLines({ to: ["a@x.in", "b@x.in"], attendees: [{ email: "c@x.in" }], strange: true })).toEqual([
+      ["To", "a@x.in, b@x.in"], ["Guests (they get an invitation)", "c@x.in"], ["strange", "true"]]);
+  });
+  it("reads the return address only when the app agreed", () => {
+    expect(readAppReturn("?code=abcd&state=s1&scope=x")).toEqual({ code: "abcd", state: "s1" });
+    expect(readAppReturn("?error=access_denied&state=s1")).toBeNull();
+    expect(readAppReturn("?error=x&code=abcd&state=s1")).toBeNull();
+  });
+  it("has a page that works on a live deployment", () => { expect(liveDestination("/connected")).toBeNull(); });
 });
 
 describe("a saved key", () => {

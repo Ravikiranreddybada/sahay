@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, SecretStr
 
 from ..auth import Principal
+from ..config import Settings
 from ..connections import check, store
 from ..connections.catalog import catalogue
 from ..connections.forms import MAX_SECRET, FormError, clean
@@ -22,6 +23,13 @@ from ._handlers import _limit
 from .org_routes import org_console
 
 router = APIRouter(prefix="/v1/org/connections")
+
+
+def app_redirect(s: Settings) -> str:
+    """Where an app sends a staff member back. The owner enters this address in the OAuth app."""
+    return f"{s.web_public_url.rstrip('/')}/connected"
+
+
 NO_KEYS_HERE = "The demo has no login, so it never takes a key. Nothing was saved."
 
 
@@ -55,7 +63,7 @@ async def _test(req: Request, p: Principal, conn: store.Connection) -> store.Con
     deps = req.app.state.agent.deps
     try:
         secret = deps.clients.vault.open(p.org, conn.connection_id, conn.sealed) if conn.sealed else ""
-        outcome = await check.run(conn, secret, deps.clients.http)
+        outcome = await check.run(conn, secret, deps.clients.http, app_redirect(req.app.state.settings))
     except VaultError:
         outcome = check.Outcome(False, "The saved key cannot be opened. Delete this connection and add it again.")
     await store.record_test(deps.sql, conn, p.sub, "passed" if outcome.passed else "failed", outcome.detail)
@@ -69,7 +77,8 @@ async def list_connections(req: Request, p: Principal = Depends(org_console)) ->
     if live.is_live(p.org):
         saved = await store.everything(deps.sql, p.org)
         return {"mode": "live", "engine": next((c.public()["name"] for c in saved if c.kind == "ai" and c.enabled), "offline engine"),
-                "groups": catalogue(), "connections": [c.public() for c in saved], "can_change": p.role == "owner"}
+                "groups": catalogue(), "connections": [c.public() for c in saved], "can_change": p.role == "owner",
+                "redirect": app_redirect(req.app.state.settings)}
     engine = "offline engine" if (mode := deps.router.mode) == "offline" else mode
     return {"mode": "demo", "engine": engine, "groups": catalogue(), "connections": [], "can_change": False}
 

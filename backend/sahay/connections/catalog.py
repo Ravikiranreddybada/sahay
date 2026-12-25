@@ -9,8 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal
 
-Kind = Literal["ai", "records", "medicines", "network"]
-SignIn = Literal["api_key", "signed_token", "approval"]
+Kind = Literal["ai", "records", "medicines", "slack", "gmail", "calendar", "network"]
+SignIn = Literal["api_key", "signed_token", "staff_sign_in", "approval"]
 State = Literal["ready", "blocked"]
 
 
@@ -45,12 +45,20 @@ class Group:
     demo: str  # what the public demo uses in its place
 
 
+ONLY_LIVE = "Works in a client's own workspace only"
+
 GROUPS: tuple[Group, ...] = (
     Group("ai", "AI model", "Writes the answers from the facts that Sahay finds.", "Sahay's own demo model"),
     Group("records", "Hospital records", "Appointments, medicines and lab results.", "Synthetic patient records"),
     Group("medicines", "Medicine data", "What a medicine contains and which interactions are recorded.", "A small built-in list"),
+    Group("slack", "Slack", "Staff search channels and prepare messages.", ONLY_LIVE),
+    Group("gmail", "Gmail", "Staff search their own mail and prepare e-mails.", ONLY_LIVE),
+    Group("calendar", "Google Calendar", "Staff see their own calendar and prepare events.", ONLY_LIVE),
     Group("network", "India health network", "Record exchange with the patient's consent.", "Not used in the demo"),
 )
+
+APP_FIELDS = (Field("client_id", "Client ID", "From the OAuth app of your organisation"),
+              Field("access", "What staff may do", choices=(("read", "Read only"), ("write", "Read, and send after a yes"))))
 
 PROVIDERS: dict[str, Provider] = {p.id: p for p in (
     Provider("gemini", "ai", "Google Gemini", "Gemini models with your own Google key.", "api_key", "ready",
@@ -71,6 +79,12 @@ PROVIDERS: dict[str, Provider] = {p.id: p for p in (
                  Field("region", "Region of the product names", choices=(
                      ("us", "United States"), ("ca", "Canada"), ("eu", "European Union"), ("it", "Italy"), ("at", "Austria"), ("tr", "Turkey"),
                      ("co", "Colombia"), ("my", "Malaysia"), ("sg", "Singapore"), ("th", "Thailand"), ("idn", "Indonesia"))),)),
+    Provider("slack", "slack", "Slack", "Each staff member signs in with their own Slack account.", "staff_sign_in", "ready",
+             "Needs an internal Slack app of your workspace, with MCP switched on.", secret_name="Client secret", fields=APP_FIELDS),
+    Provider("gmail", "gmail", "Gmail", "Each staff member signs in with their own Google account.", "staff_sign_in", "ready",
+             "Needs a Google Cloud project with the Gmail MCP service and a web OAuth client.", secret_name="Client secret", fields=APP_FIELDS),
+    Provider("calendar", "calendar", "Google Calendar", "Each staff member signs in with their own Google account.", "staff_sign_in", "ready",
+             "Needs a Google Cloud project with the Calendar MCP service and a web OAuth client.", secret_name="Client secret", fields=APP_FIELDS),
     Provider("abdm", "network", "ABDM", "Consent and record exchange in India.", "approval", "blocked",
              "Not built. It needs an approved ABDM sandbox account."),
 )}

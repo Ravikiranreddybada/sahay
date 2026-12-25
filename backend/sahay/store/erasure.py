@@ -359,6 +359,22 @@ class BriefLinks(UserStore):
                            "SELECT member, created_at, expires_at, opened FROM brief_shares WHERE user_id=?", (ctx.user_id,))
 
 
+class StaffApps(UserStore):
+    """Sign-ins to Slack, Gmail and Calendar. The tokens are sealed and are not exported."""
+
+    name = "staff_apps"
+
+    async def erase(self, ctx: Context) -> StoreReport:
+        if not await ctx.sql.table_exists("domain", "app_grants"):
+            return StoreReport(self.name, "erased", 0)
+        counts = await ctx.sql.transaction("domain", [(f"DELETE FROM {table} WHERE sub=?", (ctx.user_id,))
+                                                      for table in ("app_grants", "app_sign_ins", "app_actions")])
+        return StoreReport(self.name, "erased", sum(counts))
+
+    async def export(self, ctx: Context) -> Any:
+        return await _rows(ctx, "domain", "app_grants", "SELECT connection_id, created_at FROM app_grants WHERE sub=?", (ctx.user_id,))
+
+
 class MemoryNotes(UserStore):
     """What the person asked to be remembered across chats."""
 
@@ -450,7 +466,7 @@ class DomainRecords(UserStore):
 # the links that are still present.
 REGISTRY: tuple[UserStore, ...] = (
     Conversations(), Traces(), Handoffs(), OutboundMessages(), InboundMessages(), WriteReplays(), ReminderHistory(), McpConnections(),
-    MedicineReminders(), BriefLinks(), MemoryNotes(), RefillRequests(), Membership(),
+    MedicineReminders(), BriefLinks(), MemoryNotes(), RefillRequests(), Membership(), StaffApps(),
     WhatsAppState(), AccessAudit(), ConsentRecords(), Disclaimers(), UploadedDocuments(), DomainRecords(),
 )
 

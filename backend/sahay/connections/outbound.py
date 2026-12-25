@@ -30,6 +30,7 @@ log = logging.getLogger("sahay.connections")
 logging.getLogger("httpx").setLevel(logging.WARNING)  # it writes each address, and an address can hold a patient number
 PORTS = frozenset({443, 8443, 9443})
 MAX_BYTES = 4_000_000
+GOOD = frozenset({200, 201})
 CONNECT_S = 3.0
 MIN_TIME_S = 0.05
 MAX_BREAKERS = 1024
@@ -116,13 +117,14 @@ class Outbound:
         return sorted(found, key=lambda a: ":" in a)[0]  # IPv4 first: many hosts have no IPv6 route
 
     def request(self, method: str, url: str, *, key: tuple[str, int], deadline: float, params: Mapping[str, str] | None = None,
-                headers: Mapping[str, str] | None = None, form: Mapping[str, str] | None = None) -> Answer:
+                headers: Mapping[str, str] | None = None, form: Mapping[str, str] | None = None,
+                statuses: frozenset[int] = GOOD) -> Answer:
         """`key` names the connection: a dead service stops only its own client. `deadline` is a time.monotonic() value."""
         breaker = self._breaker(key)
         if not breaker.allow():
             raise OutboundError("unavailable")
         try:
-            answer = self._send(method, url, deadline, params, headers, form)
+            answer = self._send(method, url, deadline, params, headers, form, statuses)
         except OutboundError as exc:
             OUTSIDE_ERRORS.labels(kind=exc.kind).inc()
             if exc.kind == "unavailable":
@@ -137,7 +139,7 @@ class Outbound:
         return answer
 
     def _send(self, method: str, url: str, deadline: float, params: Mapping[str, str] | None, headers: Mapping[str, str] | None,
-              form: Mapping[str, str] | None) -> Answer:
+              form: Mapping[str, str] | None, statuses: frozenset[int]) -> Answer:
         parts = urlsplit(check_url(url))
         host, port = parts.hostname or "", parts.port or 443
         address = self._pin(host, port)
@@ -153,7 +155,7 @@ class Outbound:
         try:
             response = self._client.send(request, stream=True)
             try:
-                return self._read(response, deadline)
+                return self._read(response, deadline, statuses)
             finally:
                 response.close()
         except httpx.HTTPError as exc:
@@ -161,8 +163,10 @@ class Outbound:
             raise OutboundError("unavailable") from None
 
     @staticmethod
-    def _read(response: httpx.Response, deadline: float) -> Answer:
+    def _read(response: httpx.Response, deadline: float, statuses: frozenset[int]) -> Answer:
         status = response.status_code
+        if status in statuses:
+            return Outbound._body(response, deadline)
         if status in {401, 403}:
             raise OutboundError("auth")
         if status in {404, 410}:
@@ -171,8 +175,10 @@ class Outbound:
             raise OutboundError("limit")
         if status >= 500:
             raise OutboundError("unavailable")
-        if status not in {200, 201}:  # a redirect ends here too
-            raise OutboundError("refused")
+        raise OutboundError("refused")  # a redirect ends here too
+
+    @staticmethod
+    def _body(response: httpx.Response, deadline: float) -> Answer:
         data = bytearray()
         for chunk in response.iter_bytes(65_536):
             data += chunk

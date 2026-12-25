@@ -10,6 +10,8 @@ from typing import Any
 
 from ..llm.base import LLM, LLMError, ToolSpec
 from .ai import Http, adapter
+from .app_sign_in import exchange
+from .apps import APPS
 from .fhir import FhirServer
 from .medicines import SOURCES
 from .outbound import OutboundError, outbound
@@ -82,7 +84,23 @@ def _test_service(conn: Connection, secret: str) -> Outcome:
     return Outcome(True, "The sign-in works and the service answers.") if works else Outcome(False, SERVICE_REASONS["answer"])
 
 
-async def run(conn: Connection, secret: str, http: Http) -> Outcome:
+def _test_app(conn: Connection, secret: str, redirect_uri: str) -> Outcome:
+    """Ask for a token with a code that cannot work. A known app is told that the code is wrong; an unknown app is told so."""
+    form = {"grant_type": "authorization_code", "code": "sahay-connection-test", "redirect_uri": redirect_uri}
+    try:
+        error = str(exchange(APPS[conn.provider], conn.config["client_id"], secret, form, conn.key).get("error", ""))
+    except OutboundError as exc:
+        return Outcome(False, SERVICE_REASONS[exc.kind])
+    if error in {"invalid_grant", "invalid_code"}:
+        return Outcome(True, "The client ID and the secret are correct. Switch it on, then staff can sign in.")
+    if error in {"redirect_uri_mismatch", "bad_redirect_uri"}:
+        return Outcome(False, f"Add this redirect address to your OAuth app: {redirect_uri}")
+    return Outcome(False, "The service does not accept this client ID and secret. Check both.")
+
+
+async def run(conn: Connection, secret: str, http: Http, redirect_uri: str = "") -> Outcome:
+    if conn.provider in APPS:
+        return await asyncio.to_thread(_test_app, conn, secret, redirect_uri)
     if conn.kind == "ai":
         return await test_ai(conn, secret, http)
     if conn.kind in {"records", "medicines"}:

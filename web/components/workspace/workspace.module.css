@@ -47,3 +47,12 @@
 .check input { width: 20px; height: 20px; accent-color: var(--act); }
 .opened { --paper: #fbfcfa; --ink: #13211d; --soft: #4a5953; --line: #dfe6e1; --act: #0f5c55; --act-deep: #0a4640; --act-soft: #e4efec; display: grid; gap: 18px; max-width: 900px; min-height: 100dvh; margin: 0 auto; padding: 24px 20px 48px; background: var(--paper); color: var(--ink); font-size: 17px; }
 @media print { .opened { display: block; max-width: none; padding: 0; background: #fff; } .opened [data-noprint] { display: none; } }
+.talk { display: grid; gap: 16px; max-width: 72ch; margin: 14px 0; }
+.talk p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.talk > [data-role="user"] { padding-left: 14px; border-left: 3px solid var(--line); }
+.talk small { color: var(--soft); font-size: 14.5px; }
+.exact { display: grid; gap: 10px; margin: 0; }
+.exact dt { color: var(--soft); font-size: 14.5px; }
+.exact dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-weight: 500; }
+.steps { margin: 0; padding-left: 22px; }
+.steps li { margin: 6px 0; overflow-wrap: anywhere; }

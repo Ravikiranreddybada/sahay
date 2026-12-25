@@ -4,9 +4,9 @@ import type { Org } from "./orgs";
 
 export { WORKSPACE };
 
-export type View = "setup" | "brand" | "agents" | "documents" | "connections" | "people" | "patients" | "reports" | "requests" | "analytics" | "usage";
-const DAILY: View[] = ["setup", "documents", "patients", "reports", "requests", "analytics"];
-const ALL: View[] = ["setup", "brand", "agents", "documents", "connections", "people", "patients", "reports", "requests", "analytics", "usage"];
+export type View = "setup" | "brand" | "agents" | "documents" | "connections" | "people" | "patients" | "reports" | "requests" | "apps" | "analytics" | "usage";
+const DAILY: View[] = ["setup", "documents", "patients", "reports", "requests", "apps", "analytics"];
+const ALL: View[] = ["setup", "brand", "agents", "documents", "connections", "people", "patients", "reports", "requests", "apps", "analytics", "usage"];
 
 export function viewsFor(role: string | undefined): View[] {
   if (role === "owner" || role === "admin") return ALL;
@@ -31,7 +31,7 @@ export const mailText = (state: MailState): string => ({
 
 export type FormField = { id: string; label: string; hint: string; choices: { id: string; name: string }[] };
 export type Option = {
-  id: string; name: string; what: string; sign_in: "api_key" | "signed_token" | "approval"; state: "ready" | "blocked"; note: string;
+  id: string; name: string; what: string; sign_in: "api_key" | "signed_token" | "staff_sign_in" | "approval"; state: "ready" | "blocked"; note: string;
   key_optional: boolean; models: string[]; secret_name: string; fields: FormField[];
 };
 export type Group = { id: string; title: string; what: string; demo: string; options: Option[] };
@@ -39,7 +39,7 @@ export type Connection = {
   id: string; kind: string; provider: string; name: string; config: Record<string, string>; last4: string; has_key: boolean; enabled: boolean;
   test_status: "untested" | "passed" | "failed"; test_detail: string; tested_at: number | null; created_at: number;
 };
-export type Connections = { mode: "demo" | "live"; engine: string; groups: Group[]; connections: Connection[]; can_change: boolean };
+export type Connections = { mode: "demo" | "live"; engine: string; groups: Group[]; connections: Connection[]; can_change: boolean; redirect: string };
 
 /** The reason of a care request in words: "emergency:cardiac" becomes "Emergency: cardiac". */
 export function reasonText(reason: string): string {
@@ -68,3 +68,26 @@ export function missingField(option: Option, form: Record<string, string>, secre
 export const when = (t: number | string): string =>
   new Date(typeof t === "number" ? t * 1000 : t).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 export const said = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+export type MyApps = { ai: boolean; apps: { id: string; provider: string; name: string; signed_in: boolean; may_write: boolean }[] };
+export type AppAction = { id: string; app: string; title: string; args: Record<string, unknown>; not_from_you: string[]; expires_at: number };
+export type AppAnswer = { answer: string; used: string[]; action: AppAction | null };
+export type Turn = { role: "user" | "assistant"; text: string };
+
+const LINE: Record<string, string> = {
+  to: "To", cc: "Copy to", subject: "Subject", body: "Text", channel_id: "Slack channel", message: "Text", thread_ts: "Reply in thread", summary: "Title",
+  startTime: "Start", endTime: "End", timeZone: "Time zone", location: "Place", description: "Notes", attendees: "Guests (they get an invitation)",
+};
+/** Every argument of a prepared action, in words. A name that is not known here is still shown, never hidden. */
+export function actionLines(args: Record<string, unknown>): [string, string][] {
+  const text = (v: unknown): string => Array.isArray(v) ? v.map(text).join(", ")
+    : v && typeof v === "object" ? Object.values(v).map(text).join(" ") : String(v);
+  return Object.entries(args).map(([name, value]) => [LINE[name] ?? name, text(value)]);
+}
+/** The last turns, short enough for the API. */
+export const trimHistory = (turns: Turn[]): Turn[] => turns.slice(-8).map(({ role, text }) => ({ role, text: text.slice(0, 4000) }));
+export function readAppReturn(search: string): { code: string; state: string } | null {
+  const q = new URLSearchParams(search);
+  const code = q.get("code"), state = q.get("state");
+  return code && state && !q.get("error") ? { code, state } : null;
+}

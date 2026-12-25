@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,7 +33,10 @@ def test_plan_verifier_recognizes_every_phase_2_and_3_work_order() -> None:
         "M-16",
     )
 
-    unknown = [work_order for work_order in ids if _verify(work_order).returncode == 64]
+    # Each run only reads the tree and starts its own pytest, so three can run side by side.
+    with ThreadPoolExecutor(3) as pool:
+        codes = list(pool.map(lambda work_order: _verify(work_order).returncode, ids))
+    unknown = [work_order for work_order, code in zip(ids, codes, strict=True) if code == 64]
 
     assert unknown == []
 

@@ -110,6 +110,7 @@ async def switch(sql: SqlBackend, conn: Connection, actor: str, on: bool) -> Non
 
 async def delete(sql: SqlBackend, conn: Connection, actor: str) -> None:
     await sql.transaction("domain", [
-        ("DELETE FROM org_connections WHERE org_id=? AND connection_id=?", (conn.org_id, conn.connection_id)),
+        *((f"DELETE FROM {table} WHERE org_id=? AND connection_id=?", (conn.org_id, conn.connection_id))
+          for table in ("app_grants", "app_sign_ins", "app_actions", "org_connections")),
         _audit(actor, conn.connection_id, "delete", conn.provider),
     ])
