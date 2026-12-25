@@ -27,6 +27,13 @@ renumbered or reused.
 | `026` | medicine reminders and taken or skipped doses |
 | `027` | visit-brief share links (hashed token, no health data) |
 | `028` | notes a person asked to be remembered across chats |
+| `029` | organisations: slot ownership, per-visitor settings, medicine refill requests |
+| `030` | live clients: organisations, people, invitations, patients, settings, connections, usage, documents |
+| `031` | search chunks of a client's own documents (needs pgvector) |
+| `034` | organisation reports (numbers only) and schedules |
+| `035` | events of a client (ids only), webhooks, staff alerts and the website chat |
+| `033` | staff sign-ins to Slack, Gmail and Calendar, and actions that wait for a yes (sealed) |
+| `032` | links to a report (hashed token, no health data) |
 
 `013` and `014` were reserved before `015` and `016` shipped. The runner applies every file
 that has not been applied yet, so a database already at `016` picks them up.
@@ -40,3 +47,6 @@ A file containing `CONCURRENTLY` runs outside a transaction, one statement at a 
 files to plain statements: whole-line comments only, and no semicolon inside a string or function
 body. A concurrent index build that fails leaves an invalid index that `IF NOT EXISTS` will skip;
 drop it before rerunning.
+
+A **live** database also needs the lock: `SAHAY_PLATFORM_LIVE=true python -m sahay.store.lock` after each
+migration. It turns on row-level security by organisation. Never run it on the demo database.

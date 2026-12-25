@@ -44,8 +44,25 @@ class LLMResponse:
     stop_reason: str = ""
 
 
+ErrorKind = Literal["auth", "model", "quota", "request", "unavailable"]
+
+
 class LLMError(Exception):
-    """Retryable provider error (timeout, 429, 5xx)."""
+    """A provider call that failed. `kind` is ours and safe to store; the message may hold provider text."""
+
+    def __init__(self, message: str = "", *, kind: ErrorKind = "unavailable") -> None:
+        super().__init__(message)
+        self.kind: ErrorKind = kind
+
+
+def error_kind(status: int, text: str = "") -> ErrorKind:
+    if status in (401, 403) or "API_KEY_INVALID" in text:
+        return "auth"
+    if status == 404:
+        return "model"
+    if status == 429:
+        return "quota"
+    return "unavailable" if status >= 500 else "request"
 
 
 class LLM(Protocol):

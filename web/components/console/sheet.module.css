@@ -1,0 +1,99 @@
+.sheet { page: report; container-type: inline-size; padding: 34px 38px; border: 1px solid var(--line); background: #fff; font-size: 15px; line-height: 1.45; }
+.sheet p { margin: 0; }
+
+.head { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: center; padding-bottom: 16px; border-bottom: 3px solid var(--org); }
+.head img { max-width: 160px; max-height: 64px; object-fit: contain; }
+.mark { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 8px; background: var(--org); color: #fff; font-size: 22px; font-weight: 700; }
+.name { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.name b { display: block; color: var(--org); font-size: 23px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; }
+.name p, .head address { color: var(--soft); font-size: 14px; }
+.head address { display: grid; font-style: normal; overflow-wrap: anywhere; }
+
+.title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; margin: 20px 0 12px; }
+.title h2 { margin: 0; font-size: 26px; font-weight: 650; letter-spacing: -.02em; line-height: 1.2; }
+.demo { padding: 2px 10px; border-radius: 4px; background: #fbf1dc; color: #5f3a00; font-size: 14px; font-weight: 600; }
+
+.identity { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; border: 1px solid #8b9a93; }
+.identity div { padding: 8px 12px; border-top: 1px solid var(--line); }
+.identity div:nth-child(-n + 3) { border-top: 0; }
+.identity div:not(:nth-child(3n + 1)) { border-left: 1px solid var(--line); }
+.identity dt { color: var(--soft); font-size: 13.5px; }
+.identity dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.basis { padding-top: 8px; color: var(--soft); font-size: 14px; }
+
+.marks { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 14px; padding: 9px 12px; border-radius: 6px; background: #fdeceb; color: #8a1a12; break-inside: avoid; }
+.marks ul { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 0; padding: 0; list-style: none; }
+
+.sheet section { padding-top: 24px; }
+.sheet h3 { margin: 0 0 8px; font-size: 17px; font-weight: 650; break-after: avoid; }
+.sheet table { width: 100%; border-collapse: collapse; }
+.sheet thead th { padding: 7px 10px; background: var(--org); color: #fff; font-size: 13.5px; font-weight: 600; line-height: 1.25; text-align: left; vertical-align: bottom; }
+.sheet tbody { break-inside: avoid; border-bottom: 1px solid var(--line); }
+.sheet tbody th, .sheet td { padding: 8px 10px; text-align: left; vertical-align: top; }
+.sheet tbody th { font-weight: 650; }
+.sheet [data-number] { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sheet td[data-number] { font-weight: 650; }
+.sheet em { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 4px; background: #fdeceb; color: #8a1a12; font-style: normal; font-weight: 600; }
+.sheet .under td { padding: 0 10px 9px; color: var(--soft); font-size: 13.5px; }
+.points { display: flex; flex-wrap: wrap; gap: 0 14px; }
+.points ol { display: flex; flex-wrap: wrap; gap: 0 18px; margin: 0; padding: 0; list-style: none; }
+.points b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.points b[data-flag="high"], .points b[data-flag="low"] { color: #8a1a12; }
+
+.asks { margin: 0; padding-left: 24px; }
+.asks li { padding: 4px 0; break-inside: avoid; }
+.none { padding-top: 4px; color: var(--soft); }
+.note { margin-top: 8px !important; padding: 8px 12px; border-radius: 6px; background: #f1f5f2; font-size: 14px; }
+.warn { margin-top: 10px !important; padding: 8px 12px; border-radius: 6px; background: #fbf1dc; color: #5f3a00; }
+
+.sign { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 250px); gap: 24px; align-items: end; margin-top: 34px; font-size: 14px; break-inside: avoid; }
+.sign > p { color: var(--soft); }
+.rule { display: block; margin: 44px 0 6px; padding-top: 4px; border-top: 1px solid var(--ink); color: var(--soft); }
+.blank { display: inline-block; width: 120px; border-bottom: 1px dotted var(--ink); }
+.sheet footer { display: grid; gap: 5px; margin-top: 22px; padding-top: 12px; border-top: 1.5px solid var(--ink); color: var(--soft); font-size: 13.5px; break-inside: avoid; }
+.end { text-align: center; }
+
+@media screen {
+  /* On a narrow sheet each row becomes a small list, with the heading next to each value. */
+  @container (max-width: 560px) {
+    .identity { grid-template-columns: 1fr 1fr; }
+    .identity div, .identity div:not(:nth-child(3n + 1)) { border: 0; border-top: 1px solid var(--line); }
+    .identity div:nth-child(-n + 2) { border-top: 0; }
+    .identity div:nth-child(even) { border-left: 1px solid var(--line) !important; }
+    .sheet thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .sheet table, .sheet tbody, .sheet tr, .sheet tbody th, .sheet td { display: block; }
+    .sheet tbody { padding: 9px 0; }
+    .sheet tbody:first-of-type { border-top: 2px solid var(--org); }
+    .sheet tbody th { padding: 0 0 2px; font-size: 16px; }
+    .sheet td, .sheet .under td { padding: 1px 0; }
+    .sheet td[data-number] { text-align: left; white-space: normal; }
+    .sheet td[data-label]::before { content: attr(data-label) ": "; color: var(--soft); font-weight: 500; }
+    .sign { grid-template-columns: minmax(0, 1fr); }
+  }
+}
+@media (max-width: 600px) { .sheet { padding: 20px 16px; } }
+@media print {
+  .sheet { padding: 0; border: 0; font-size: 10pt; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .sheet thead { display: table-header-group; }
+  /* Paper is tighter than the screen, so the sign-off does not fall alone on a new page. */
+  .sheet { line-height: 1.35; }
+  .head { padding-bottom: 8pt; }
+  .mark { width: 34pt; height: 34pt; font-size: 14pt; }
+  .name b { font-size: 16pt; }
+  .title h2 { font-size: 17pt; }
+  .identity div { padding: 4pt 8pt; }
+  .basis { padding-top: 5pt; }
+  .marks { margin-top: 8pt; padding: 5pt 8pt; }
+  .sheet h3 { margin-bottom: 4pt; font-size: 11.5pt; }
+  .note { margin-top: 5pt !important; padding: 5pt 8pt; }
+  .sheet section { padding-top: 11pt; }
+  .sheet tbody th, .sheet td { padding: 4.5pt 6pt; }
+  .sheet thead th { padding: 4.5pt 6pt; font-size: 9pt; }
+  .sheet .under td { padding: 0 6pt 5pt; font-size: 9pt; }
+  .title { margin: 10pt 0 7pt; }
+  .close { break-inside: avoid; break-before: avoid; }
+  .sheet section:last-of-type { break-inside: avoid; }
+  .sign { margin-top: 12pt; }
+  .rule { margin-top: 30pt; }
+  .sheet footer { margin-top: 10pt; padding-top: 6pt; font-size: 9pt; }
+}

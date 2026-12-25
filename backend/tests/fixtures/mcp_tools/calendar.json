@@ -1,0 +1,143 @@
+{
+  "list_events": {
+    "properties": [
+      "calendarId",
+      "endTime",
+      "eventType",
+      "eventTypeFilter",
+      "fullText",
+      "orderBy",
+      "pageSize",
+      "pageToken",
+      "startTime",
+      "timeZone"
+    ],
+    "required": []
+  },
+  "get_event": {
+    "properties": [
+      "calendarId",
+      "eventId"
+    ],
+    "required": [
+      "eventId"
+    ]
+  },
+  "list_calendars": {
+    "properties": [
+      "pageSize",
+      "pageToken"
+    ],
+    "required": []
+  },
+  "suggest_time": {
+    "properties": [
+      "attendeeEmails",
+      "durationMinutes",
+      "endTime",
+      "preferences",
+      "startTime",
+      "timeZone"
+    ],
+    "required": [
+      "attendeeEmails",
+      "startTime",
+      "endTime"
+    ]
+  },
+  "create_event": {
+    "properties": [
+      "addGoogleMeetUrl",
+      "allDay",
+      "attachments",
+      "attendeeEmails",
+      "attendees",
+      "availability",
+      "calendarId",
+      "colorId",
+      "description",
+      "endTime",
+      "eventType",
+      "googleMeetUrl",
+      "guestPermissions",
+      "location",
+      "notificationLevel",
+      "overrideReminders",
+      "recurrenceData",
+      "startTime",
+      "summary",
+      "timeZone",
+      "useDefaultReminders",
+      "visibility",
+      "workingLocationProperties"
+    ],
+    "required": [
+      "summary",
+      "startTime",
+      "endTime"
+    ]
+  },
+  "update_event": {
+    "properties": [
+      "addGoogleMeetUrl",
+      "addedAttachments",
+      "addedAttendeeEmails",
+      "addedAttendees",
+      "allDay",
+      "availability",
+      "calendarId",
+      "colorId",
+      "description",
+      "endTime",
+      "eventId",
+      "googleMeetUrl",
+      "guestPermissions",
+      "location",
+      "notificationLevel",
+      "overrideReminders",
+      "removedAttachmentFileUrls",
+      "removedAttendeeEmails",
+      "startTime",
+      "summary",
+      "timeZone",
+      "useDefaultReminders",
+      "visibility"
+    ],
+    "required": [
+      "eventId"
+    ]
+  },
+  "delete_event": {
+    "properties": [
+      "calendarId",
+      "eventId",
+      "notificationLevel"
+    ],
+    "required": [
+      "eventId"
+    ]
+  },
+  "respond_to_event": {
+    "properties": [
+      "calendarId",
+      "eventId",
+      "notificationLevel",
+      "responseComment",
+      "responseStatus"
+    ],
+    "required": [
+      "eventId",
+      "responseStatus"
+    ]
+  },
+  "search_events": {
+    "properties": [
+      "pageSize",
+      "pageToken",
+      "query"
+    ],
+    "required": [
+      "query"
+    ]
+  }
+}

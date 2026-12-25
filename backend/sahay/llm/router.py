@@ -8,9 +8,12 @@ they are narrow classification jobs; only synthesis and tool planning pay for th
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import random
 import time
+from collections.abc import Awaitable, Callable
+from contextvars import ContextVar
 from typing import Any
 
 from ..config import Settings
@@ -22,11 +25,23 @@ from ..reliability.bulkhead import Bulkhead, RetryBudget
 from ..reliability.deadline import bounded_timeout, current_deadline
 from ..reliability.degradation import DegradationController
 from ..safety.minimization import minimize_messages
+from ..store.tenant import current_org
 from .base import LLM, LLMError, LLMResponse, Tier, ToolSpec, cost_usd
 from .offline_llm import OfflineLLM
 
 # Call kinds that must be repeatable: routing, planning, and repairing invalid output.
 DETERMINISTIC_TASKS = {"classify", "plan_tools"}
+
+
+log = logging.getLogger("sahay.llm")
+REFUSED_PAUSE_S = 60.0  # after a provider refuses a client's key, wait before the next try
+# The AI connection of the client that this turn belongs to. Nothing else may choose a client's provider.
+_client: ContextVar[ModelRouter | None] = ContextVar("sahay_client_router", default=None)
+
+
+def use_client_router(router: ModelRouter | None) -> None:
+    """For the rest of this task, every model call goes to this client's own connection."""
+    _client.set(router)
 
 
 class BudgetExceeded(Exception):
@@ -44,8 +59,15 @@ def _content_chars(content: Any) -> int:
 
 class ModelRouter:
     def __init__(self, settings: Settings, provider: LLM | None = None, degradation: DegradationController | None = None,
-                 budget: UserBudget | None = None, local_provider: LLM | None = None) -> None:
+                 budget: UserBudget | None = None, local_provider: LLM | None = None, *, client: str | None = None,
+                 on_refused: Callable[[], Awaitable[None]] | None = None,
+                 on_used: Callable[[int, int, float], Awaitable[None]] | None = None, calls: int = 64) -> None:
         self.s = settings
+        self.client = client  # the client organisation this router belongs to; None = the platform's own
+        self._on_refused = on_refused
+        self._on_used = on_used
+        self._refused_until = float("-inf")
+        self._calls = calls
         self.degradation = degradation or DegradationController()
         self.quota: Any | None = None  # database call quota; the factory sets it when a cap is configured
         self.budget = budget or UserBudget(None, daily_tokens=settings.daily_user_token_budget,
@@ -84,10 +106,42 @@ class ModelRouter:
         self._offline = OfflineLLM()
         self.retry_budget = RetryBudget(window=100, retry_fraction=0.1, min_retries=3)
         self._bulkheads: dict[str, Bulkhead] = {}
+        self._no_connection: ModelRouter | None = None
+
+    @property
+    def active(self) -> ModelRouter:
+        """The router for the current turn. A client without a connection gets the offline engine, never our key."""
+        if self.client is not None:
+            return self
+        org = current_org()
+        router = _client.get()
+        if router is not None and router.client == org:
+            return router
+        if org is None:
+            return self
+        if self._no_connection is None:
+            self._no_connection = ModelRouter(self.s.model_copy(update={"local_llm_enabled": False}), provider=self._offline,
+                                              budget=self.budget, client="")
+        return self._no_connection
 
     @property
     def mode(self) -> str:
-        return self.provider.name
+        return self.active.provider.name
+
+    def _reason(self, exc: Exception | None) -> str:
+        """What may be stored about a failure. Text from a client's provider stays out of our traces and tickets."""
+        if self.client is not None:
+            return getattr(exc, "kind", type(exc).__name__)
+        return str(exc) or type(exc).__name__
+
+    async def _refused(self) -> None:
+        self._refused_until = time.monotonic() + REFUSED_PAUSE_S
+        if self._on_refused is None:
+            return
+        try:
+            await self._on_refused()
+        except Exception as exc:  # noqa: BLE001 - the turn still gets its safe answer
+            log.error("connection status could not be saved: %s", type(exc).__name__)
 
     def _breaker(self, model: str) -> CircuitBreaker:
         if model not in self.breakers:
@@ -125,6 +179,9 @@ class ModelRouter:
         model_override: str | None = None,
         repair: bool = False,
     ) -> LLMResponse:
+        if (active := self.active) is not self:
+            return await active.generate(tier=tier, system=system, messages=messages, task=task, tools=tools, tool_choice=tool_choice,
+                                         max_tokens=max_tokens, hints=hints, repair=repair)
         temperature = self.temperature_for(task, repair=repair)
         primary = model_override or self._model_for(tier)
         fallback = self._fallback_model()
@@ -157,7 +214,10 @@ class ModelRouter:
                 raise BudgetExceeded("daily per-user LLM budget exceeded")
         self.retry_budget.record_request()
         last_err: Exception | None = None
-        for model, lane_provider in chain:
+        refused = self.client is not None and time.monotonic() < self._refused_until
+        if refused:
+            last_err = LLMError(kind="auth")
+        for model, lane_provider in [] if refused else chain:
             breaker_key = model if lane_provider is self.provider else f"{lane_provider.name}:{model}"
             br = self._breaker(breaker_key)
             if not br.allow():
@@ -188,11 +248,19 @@ class ModelRouter:
                                 timeout=timeout,
                             )
                         except Exception as e:
+                            if getattr(e, "kind", None) == "auth":
+                                # A wrong key is not an outage and a second try cannot help: no breaker, no retry, no other model.
+                                metrics.LLM_ERRORS.labels(model, "auth").inc()
+                                sp.status = "error"
+                                sp.set(error=self._reason(e))
+                                last_err, refused = e, True
+                                await self._refused()
+                                break
                             await self.degradation.observe(error_rate=1.0, p95_s=time.monotonic() - started_at,
                                                            all_breakers_open=bool(self.breakers) and all(b.state == "open" for b in self.breakers.values()))
                             metrics.LLM_ERRORS.labels(model, type(e).__name__).inc()
                             sp.status = "error"
-                            sp.set(error=str(e) or type(e).__name__)
+                            sp.set(error=self._reason(e))
                             last_err = e
                             model_error = e
                             if attempt < self.s.llm_max_retries:
@@ -228,33 +296,39 @@ class ModelRouter:
                         if reservation and budget_user:
                             await self.budget.commit(budget_user, reservation, resp.tokens_in + resp.tokens_out, c)
                             reservation = None
+                        if self._on_used:
+                            await self._on_used(resp.tokens_in, resp.tokens_out, c)
                         return resp
                 if model_error is not None and (owns_probe or br.state == "closed"):
                     br.record_failure(time.monotonic() - started_at)
             finally:
                 if owns_probe:
                     br.release_probe()
+            if refused:
+                break
         if self.s.degrade_to_offline and self.provider.name != "offline":
             if reservation and budget_user:
                 await self.budget.commit(budget_user, reservation, 0, 0)
                 reservation = None
             # Every model is down or its breaker is open. A grounded, extractive answer from
             # the offline engine beats an error page; the trace and the UI mark the turn.
-            with span(f"llm.{task}", kind="llm", model="offline", tier=tier, degraded=True, cause=str(last_err)[:200]):
+            with span(f"llm.{task}", kind="llm", model="offline", tier=tier, degraded=True, cause=self._reason(last_err)[:200]):
                 resp = await self._offline.generate(model="offline", system=system, messages=messages, tools=tools,
                                                     tool_choice=tool_choice, max_tokens=max_tokens, task=task, hints=hints,
                                                     temperature=temperature)
             metrics.LLM_ERRORS.labels(primary, "degraded_offline").inc()
             if (tr := current_trace()) is not None:
                 tr.meta["degraded"] = True
+                if refused and self.client:
+                    tr.meta["connection"] = "refused"
             return resp
         if reservation and budget_user:
             await self.budget.commit(budget_user, reservation, 0, 0)
-        raise LLMError(f"all models failed for task={task}: {last_err}")
+        raise LLMError(f"all models failed for task={task}: {self._reason(last_err)}")
 
     async def _generate_bounded(self, model, system, messages, tools, tool_choice, max_tokens, task, hints, *,
                                 provider=None, temperature=None):
-        bulkhead = self._bulkheads.setdefault(model, Bulkhead(64))
+        bulkhead = self._bulkheads.setdefault(model, Bulkhead(self._calls))
         outbound_messages = minimize_messages(messages, enabled=self.s.phi_minimization_enabled)
         outbound_system = minimize_messages([{"content": system}], enabled=self.s.phi_minimization_enabled)[0]["content"]
         async with bulkhead:

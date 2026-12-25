@@ -1,6 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
+import { frameAncestors, liveDestination, widgetKey } from "@/lib/live";
 
-export function proxy(request: NextRequest) {
+const live = process.env.NEXT_PUBLIC_PLATFORM_LIVE === "true";
+
+const API = process.env.BACKEND_URL ?? "http://127.0.0.1:8000";
+
+/** Only the website chat may stand inside another page, and only on the websites that the client saved. */
+async function ancestors(request: NextRequest): Promise<string> {
+  const key = widgetKey(request.nextUrl.pathname);
+  if (!key) return frameAncestors([]);
+  const from = request.headers.get("x-forwarded-for");
+  try {
+    const found = await fetch(`${API.replace(/\/$/, "")}/v1/widget/${key}`, { cache: "no-store", signal: AbortSignal.timeout(8000), headers: from ? { "x-forwarded-for": from } : {} });
+    return frameAncestors(found.ok ? ((await found.json()) as { origins?: unknown }).origins : []);
+  } catch (e) {
+    console.error("The websites of a chat could not be read:", e instanceof Error ? e.name : "unknown"); // the page then opens nowhere
+    return frameAncestors([]);
+  }
+}
+
+export async function proxy(request: NextRequest) {
+  const elsewhere = live ? liveDestination(request.nextUrl.pathname) : null;
+  if (elsewhere) {
+    const url = request.nextUrl.clone();
+    url.pathname = elsewhere; // keeps ?auth_error=, so the workspace can say that sign-in failed
+    return NextResponse.redirect(url);
+  }
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV === "development";
   const policy = [
@@ -16,7 +41,7 @@ export function proxy(request: NextRequest) {
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "frame-ancestors 'none'",
+    await ancestors(request),
     "upgrade-insecure-requests",
   ].join("; ");
   const requestHeaders = new Headers(request.headers);
@@ -29,6 +54,7 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/widget/:key",
     {
       source: "/((?!api|_next/static|_next/image|favicon.ico).*)",
       missing: [

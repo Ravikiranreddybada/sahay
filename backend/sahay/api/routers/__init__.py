@@ -2,7 +2,23 @@
 
 from fastapi import APIRouter
 
-from .. import _handlers, brief_share_routes, med_reminder_routes, memory_routes
+from .. import (
+    _handlers,
+    alert_routes,
+    app_routes,
+    brief_share_routes,
+    document_routes,
+    med_reminder_routes,
+    memory_routes,
+    org_connection_routes,
+    org_report_routes,
+    org_routes,
+    patient_routes,
+    people_routes,
+    report_link_routes,
+    report_routes,
+    usage_routes,
+)
 from . import auth, channels, chat, consents, health_records, meta, ops, rights
 
 ROUTERS: tuple[APIRouter, ...] = (
@@ -17,6 +33,17 @@ ROUTERS: tuple[APIRouter, ...] = (
     med_reminder_routes.router,
     brief_share_routes.router,
     memory_routes.router,
+    org_routes.router,
+    document_routes.router,
+    people_routes.router,
+    patient_routes.router,
+    report_routes.router,
+    report_link_routes.router,
+    alert_routes.router,
+    app_routes.router,
+    org_report_routes.router,
+    usage_routes.router,
+    org_connection_routes.router,
 )
 
 

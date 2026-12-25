@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 
 const SLOW_AFTER_MS = 3_000;
 const RETRY_MS = 4_000;
@@ -10,6 +11,7 @@ const GIVE_UP_MS = 120_000;
  * visitor reads, and say so only when the answer is slow.
  */
 export function ServerWake() {
+  const onOtherSite = usePathname()?.startsWith("/widget/"); // a visitor of a client's website never hears about our server
   const [state, setState] = useState<"quiet" | "waking" | "down">("quiet");
 
   useEffect(() => {
@@ -32,7 +34,7 @@ export function ServerWake() {
     return () => { stopped = true; controller.abort(); clearTimeout(slow); clearTimeout(retry); clearTimeout(giveUp); };
   }, []);
 
-  if (state === "quiet") return null;
+  if (state === "quiet" || onOtherSite) return null;
   return (
     <div className="wake" role="status">
       {state === "waking"

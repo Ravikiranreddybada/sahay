@@ -46,5 +46,7 @@ LLM_TOKENS = Counter("sahay_llm_tokens_total", "LLM tokens", ["model", "directio
 LLM_ERRORS = Counter("sahay_llm_errors_total", "LLM call failures", ["model", "kind"])
 TOOL_CALLS = Counter("sahay_tool_calls_total", "MCP tool calls", ["server", "tool", "status"])
 CACHE = Counter("sahay_semantic_cache_total", "Semantic cache lookups", ["result"])
+CLIENT_REFUSED = Counter("sahay_client_refused_total", "Turns refused by a limit of one client", ["limit"])
+OUTSIDE_ERRORS = Counter("sahay_outside_service_errors_total", "Failed requests to a client's own services", ["kind"])
 GROUNDING = Counter("sahay_grounding_total", "Verifier verdicts", ["verdict"])
 ESCALATIONS = Counter("sahay_escalations_total", "Emergency / human escalations", ["reason"])

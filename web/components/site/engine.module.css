@@ -1,0 +1,27 @@
+.pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.pick button { min-height: 44px; padding: 0 18px; border: 1.5px solid #8b9a93; border-radius: 8px; background: #fff; font-weight: 600; transition: background-color 140ms; }
+.pick button:hover { background: var(--act-soft); }
+.pick button[aria-pressed="true"] { border-color: var(--act); background: var(--act); color: #fff; }
+.note { margin: 18px 0 26px; font-size: 19px; }
+.nodes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px 0; margin: 0; padding: 0; list-style: none; }
+.nodes li { position: relative; display: grid; align-content: start; gap: 4px; padding: 26px 22px 0 0; border-top: 3px solid var(--line); }
+.nodes li::before { content: ""; position: absolute; top: -10px; left: 0; width: 17px; height: 17px; border-radius: 50%; border: 3px solid var(--line); background: var(--paper); }
+.nodes li::after { content: ""; position: absolute; top: -3px; left: 0; width: 100%; height: 3px; background: var(--act); transform: scaleX(0); transform-origin: left; }
+.nodes li[data-on="true"]::before { border-color: var(--act); background: var(--act); animation: light 240ms both; animation-delay: calc(var(--n) * 260ms); }
+.nodes li[data-on="true"]::after { animation: draw 260ms linear both; animation-delay: calc(var(--n) * 260ms); }
+.nodes li:last-child::after { display: none; }
+.nodes b { font-size: 18px; font-weight: 650; }
+.nodes li > span { color: var(--soft); font-size: 15.5px; }
+.nodes li[data-on="false"] b { color: var(--soft); font-weight: 500; }
+.skip { font-size: 14px; font-weight: 500; }
+@keyframes draw { to { transform: scaleX(1); } }
+@keyframes light { from { border-color: var(--line); background: var(--paper); } }
+@media (max-width: 860px) {
+  .nodes { grid-template-columns: 1fr; gap: 0; }
+  .nodes li { padding: 0 0 20px 32px; border-top: 0; border-left: 3px solid var(--line); margin-left: 8px; }
+  .nodes li::before { top: 3px; left: -10px; }
+  .nodes li::after { top: 0; left: -3px; width: 3px; height: 100%; transform: scaleY(0); transform-origin: top; }
+  .nodes li:last-child { border-left-color: transparent; }
+  @keyframes draw { to { transform: none; } }
+}
+@media (prefers-reduced-motion: reduce) { .nodes li[data-on="true"]::after { transform: none; } }

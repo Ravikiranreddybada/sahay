@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 
 from .agent.graph import Deps, load_prompts
 from .agent.runner import Agent
+from .channels.email import EmailChannel
 from .channels.otp import build_otp_sender
 from .channels.outbox import Outbox, PostgresOutbox
 from .channels.ownership import WhatsAppOwnership
@@ -39,6 +40,7 @@ from .store.demo_accounts import DemoAccounts
 from .store.handoff import AsyncPostgresHandoffQueue, HandoffQueue
 from .store.sql import PostgresSql, SqliteSql
 from .store.usage import CallQuota
+from .tenancy.knowledge import build_indexes
 
 log = logging.getLogger(__name__)
 
@@ -87,22 +89,19 @@ async def build_agent(settings: Settings | None = None, *, provider: LLM | None 
             domain.bind(pool, asyncio.get_running_loop())
             sql: Any = PostgresSql(pool)
         else:
-            domain = DomainStore(d / "domain.sqlite", reseed_stale=s.env == "dev")
+            domain = DomainStore(d / "domain.sqlite", reseed_stale=s.env == "dev" and not s.platform_live)
             sql = SqliteSql({"domain": d / "domain.sqlite", "traces": d / "traces.sqlite",
                              "handoffs": d / "handoffs.sqlite", "channels": d / "channels.sqlite",
                              "checkpoints": s.checkpoint_db})
         servers.set_store(domain)
+        from .rag.choose import dense_embedder
         from .rag.rerank import TEIReranker
-        from .rag.tei_client import TEIEmbedder
 
         reranker = TEIReranker(s.reranker_endpoint, timeout_s=s.reranker_timeout_s) if s.reranker_endpoint else None
-        index: Any = HybridIndex(
-            TEIEmbedder(s.tei_endpoint, model=s.tei_model, timeout_s=s.tei_timeout_s, hashing_fallback=False)
-            if s.tei_endpoint else None,
-            reranker=reranker,
-        )
+        neural = dense_embedder(s)
+        index: Any = HybridIndex(neural, reranker=reranker)
         index.load_dir(s.kb_dir)
-        if s.tei_endpoint and not index.vectors.any(axis=1).all():
+        if neural and not index.vectors.any(axis=1).all():
             log.warning("embedding server unavailable at startup; the index uses the hashing embedder")
             index = HybridIndex(reranker=reranker)
             index.load_dir(s.kb_dir)
@@ -137,7 +136,16 @@ async def build_agent(settings: Settings | None = None, *, provider: LLM | None 
             handoffs=handoffs,
             prompts=load_prompts(),
             sql=sql,
+            org_indexes=build_indexes(s.kb_dir, index.embedder, reranker),
         )
+        if s.platform_live:
+            from .connections.ai import ClientRouters
+            from .connections.vault import Vault
+            from .tenancy.documents import ClientDocuments
+
+            deps.documents = ClientDocuments(sql, index.embedder, reranker)
+            deps.clients = ClientRouters(s, sql, Vault.from_settings(s), deps.router.budget, redis)
+            stack.push_async_callback(deps.clients.http.close)
         if s.llm_daily_call_limit or s.llm_daily_call_limit_per_user:
             deps.router.quota = CallQuota(sql, total=s.llm_daily_call_limit, per_user=s.llm_daily_call_limit_per_user)
         if s.otlp_endpoint:
@@ -165,6 +173,10 @@ async def build_agent(settings: Settings | None = None, *, provider: LLM | None 
             agent.admission = RedisAdmissionController(redis, s.max_inflight_turns)
         else:
             agent.admission = AdmissionController(s.max_inflight_turns)
+        if s.platform_live:
+            from .tenancy.gate import ClientGate
+
+            agent.client_gate = ClientGate(s, sql, redis)
         yield agent
 
 
@@ -173,6 +185,7 @@ class Channels:
     outbox: Any
     whatsapp: WhatsAppChannel
     reminders: ReminderService
+    email: EmailChannel
 
 
 def build_channels(agent: Agent, settings: Settings, data_dir: Path) -> Channels:
@@ -182,4 +195,5 @@ def build_channels(agent: Agent, settings: Settings, data_dir: Path) -> Channels
         outbox = Outbox(str(data_dir / "channels.sqlite"), max_attempts=settings.outbox_max_attempts)
         cast(Any, agent.deps.sql).paths["channels"] = data_dir / "channels.sqlite"
     wa = WhatsAppChannel(settings, agent, outbox, ownership=agent.whatsapp_ownership)
-    return Channels(outbox=outbox, whatsapp=wa, reminders=ReminderService(servers.store(), outbox, wa))
+    return Channels(outbox=outbox, whatsapp=wa, reminders=ReminderService(servers.store(), outbox, wa),
+                    email=EmailChannel(settings, outbox))

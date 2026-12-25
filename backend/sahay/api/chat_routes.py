@@ -25,7 +25,8 @@ async def chat(body: ChatIn, req: Request, p: Principal = Depends(auth.member)) 
     _ensure_accepting(req)
     await _limit(req, p.sub)
     set_context(thread_id=body.thread_id or "", user_hash=user_hash(p.sub))
-    return await _agent(req).run_turn(user_id=p.sub, thread_id=body.thread_id or f"t-{uuid.uuid4().hex[:10]}", message=body.message)
+    return await _agent(req).run_turn(user_id=p.sub, thread_id=body.thread_id or f"t-{uuid.uuid4().hex[:10]}",
+                                      message=body.message, org_id=p.org)
 
 
 @app.post("/v1/chat/stream")
@@ -38,7 +39,7 @@ async def chat_stream(body: ChatIn, req: Request, p: Principal = Depends(auth.me
     async def gen() -> AsyncIterator[bytes]:
         async for chunk in _sse_replay.stream(
             _agent(req).thread_key(p.sub, thread_id),
-            lambda: _agent(req).stream_turn(user_id=p.sub, thread_id=thread_id, message=body.message),
+            lambda: _agent(req).stream_turn(user_id=p.sub, thread_id=thread_id, message=body.message, org_id=p.org),
             last_event_id=req.headers.get("last-event-id"),
         ):
             yield chunk
@@ -63,7 +64,7 @@ async def chat_confirm(
     p: Principal = Depends(auth.member),
     agent: Agent = Depends(_pending_agent),
 ) -> dict[str, Any]:
-    return await agent.run_turn(user_id=p.sub, thread_id=body.thread_id, resume={"approved": body.approved})
+    return await agent.run_turn(user_id=p.sub, thread_id=body.thread_id, resume={"approved": body.approved}, org_id=p.org)
 
 
 @app.post("/v1/chat/confirm/stream")
@@ -73,7 +74,7 @@ async def chat_confirm_stream(
     agent: Agent = Depends(_pending_agent),
 ) -> StreamingResponse:
     async def gen() -> AsyncIterator[bytes]:
-        async for ev in agent.stream_turn(user_id=p.sub, thread_id=body.thread_id, resume={"approved": body.approved}):
+        async for ev in agent.stream_turn(user_id=p.sub, thread_id=body.thread_id, resume={"approved": body.approved}, org_id=p.org):
             yield _sse(ev)
 
     return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

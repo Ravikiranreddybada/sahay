@@ -33,6 +33,9 @@ from ..health import catalog, labs
 from ..store import access_audit
 from ..store.consent_grants import record_revocation_sync
 from ..store.sandbox import is_sandbox_user
+from . import client_records
+from .scope import restore_org
+from .specialties import standard_specialty
 from .store import DomainStore, PostgresDomainStore
 
 _store: DomainStore | PostgresDomainStore | None = None
@@ -131,55 +134,145 @@ def search_lab_tests(user_id: str, query: str) -> dict[str, Any]:
     return {"tests": [{"code": r["code"], "name": r["name"], "price": r["price"], "fasting": bool(r["fasting"]), "report_hours": r["tat_hours"]} for _, r in scored[:5]]}
 
 
+def _org_slots(org_id: str) -> tuple[str, tuple[str, ...]]:
+    """The condition that keeps one organisation's doctors out of another's search and booking."""
+    if org_id == "default":
+        return "slot_id NOT IN (SELECT slot_id FROM org_slots)", ()
+    return "slot_id IN (SELECT slot_id FROM org_slots WHERE org_id=?)", (org_id,)
+
+
+def _open_slot(user_id: str, slot_id: str, org_id: str) -> dict[str, Any]:
+    """A slot this person can take now, inside their organisation."""
+    owned, owner = _org_slots(org_id)
+    rows = store().q(f"SELECT * FROM slots WHERE slot_id=? AND booked_by IS NULL AND {owned} "
+                     "AND slot_id NOT IN (SELECT slot_id FROM consults WHERE user_id=?)", (slot_id.upper(), *owner, user_id))
+    if not rows:
+        raise ToolError("This consultation slot is unavailable. Please pick another slot.")
+    return rows[0]
+
+
+def _take_slot(user_id: str, slot_id: str) -> None:
+    """Optimistic concurrency: the UPDATE only wins if the slot is still free. A demo visitor's copy
+    records the booking for itself only, so the shared slot stays open for others."""
+    if is_sandbox_user(user_id):
+        return
+    if store().x("UPDATE slots SET booked_by=? WHERE slot_id=? AND booked_by IS NULL", (user_id, slot_id)) == 0:
+        raise ToolError(f"Slot {slot_id} was just taken. Please pick another slot.")
+
+
+def _release_slot(user_id: str, slot_id: str) -> None:
+    store().x("UPDATE slots SET booked_by=NULL WHERE slot_id=? AND booked_by=?", (slot_id, user_id))
+
+
+def _my_appointment(user_id: str, booking_id: str) -> dict[str, Any] | None:
+    rows = store().q("SELECT c.booking_id, c.slot_id, s.doctor, s.specialty, s.time, s.mode, s.fee FROM consults c "
+                     "JOIN slots s ON s.slot_id=c.slot_id WHERE c.user_id=? AND c.booking_id=?", (user_id, booking_id.upper()))
+    return rows[0] if rows else None
+
+
 @care.tool(annotations=READ)
-def search_doctor_slots(user_id: str, specialty: str, city: str = "bangalore", mode: str = "any") -> dict[str, Any]:
+def search_doctor_slots(user_id: str, specialty: str, city: str = "bangalore", mode: str = "any",
+                        org_id: str = "default") -> dict[str, Any]:
     """Find open consultation slots by specialty and city. mode: video | in_clinic | any."""
-    sql = ("SELECT * FROM slots WHERE specialty=? AND city=? AND booked_by IS NULL "
-           "AND slot_id NOT IN (SELECT slot_id FROM consults WHERE user_id=?)")
-    args: list[Any] = [specialty.lower(), city.lower(), user_id]
+    owned, owner = _org_slots(org_id)
+    where = f"booked_by IS NULL AND {owned} AND slot_id NOT IN (SELECT slot_id FROM consults WHERE user_id=?)"
+    args: list[Any] = [*owner, user_id]
+    if org_id == "default":  # an organisation has one location, so a city does not narrow its search
+        where += " AND city=?"
+        args.append(city.lower())
     if mode in {"video", "in_clinic"}:
-        sql += " AND mode=?"
+        where += " AND mode=?"
         args.append(mode)
-    rows = store().q(sql + " ORDER BY time LIMIT 5", tuple(args))
+    rows = store().q(f"SELECT * FROM slots WHERE {where} AND specialty=? ORDER BY time LIMIT 5", (*args, standard_specialty(specialty)))
+    if not rows:  # say what can be booked, so that "not found" is not read as "no doctors"
+        others = store().q(f"SELECT DISTINCT specialty FROM slots WHERE {where} ORDER BY specialty", tuple(args))
+        return {"slots": [], "specialties_here": [r["specialty"] for r in others]}
     return {"slots": [{"slot_id": r["slot_id"], "doctor": r["doctor"], "time": r["time"], "fee": r["fee"], "mode": r["mode"]} for r in rows]}
 
 
 @care.tool(annotations=READ)
-def get_consultation_preview(user_id: str, slot_id: str) -> dict[str, Any]:
+def get_consultation_preview(user_id: str, slot_id: str, org_id: str = "default") -> dict[str, Any]:
     """Read an available slot and the account holder it would be booked for."""
-    rows = store().q(
-        "SELECT doctor, time, mode, fee FROM slots WHERE slot_id=? AND booked_by IS NULL "
-        "AND slot_id NOT IN (SELECT slot_id FROM consults WHERE user_id=?)",
-        (slot_id.upper(), user_id),
-    )
+    slot = _open_slot(user_id, slot_id, org_id)
     patient = store().q("SELECT name FROM users WHERE user_id=?", (user_id,))
-    if not rows or not patient:
+    if not patient:
         raise ToolError("This consultation slot is unavailable. Please pick another slot.")
-    return {**rows[0], "patient": patient[0]["name"]}
+    return {**{k: slot[k] for k in ("doctor", "time", "mode", "fee")}, "patient": patient[0]["name"]}
 
 
 @care.tool(annotations=WRITE)
-def book_consultation(user_id: str, slot_id: str, idempotency_key: str) -> dict[str, Any]:
+def book_consultation(user_id: str, slot_id: str, idempotency_key: str, org_id: str = "default") -> dict[str, Any]:
     """Book a consultation slot for the user. Requires user confirmation."""
     s = store()
-    if (prev := s.idem_get(idempotency_key)) is not None:
-        return {**prev, "idempotent_replay": True}
-    rows = s.q("SELECT * FROM slots WHERE slot_id=?", (slot_id.upper(),))
-    if not rows:
-        raise ToolError(f"Slot {slot_id} does not exist.")
-    r = rows[0]
-    mine = s.q("SELECT 1 AS hit FROM consults WHERE user_id=? AND slot_id=?", (user_id, r["slot_id"]))
-    if r["booked_by"] or mine:
-        raise ToolError(f"Slot {slot_id} was just taken. Please pick another slot.")
-    # optimistic concurrency: the UPDATE only wins if the slot is still free
-    # A demo visitor's copy records the booking for itself only, so the shared slot stays open for others.
-    changed = 1 if is_sandbox_user(user_id) else s.x(
-        "UPDATE slots SET booked_by=? WHERE slot_id=? AND booked_by IS NULL", (user_id, r["slot_id"]))
-    if changed == 0:
-        raise ToolError(f"Slot {slot_id} was just taken. Please pick another slot.")
-    booking_id = "BKG-" + str(int(hashlib.sha1(idempotency_key.encode()).hexdigest(), 16) % 900000 + 100000)
+    prev = s.idem_get(idempotency_key)
+    if prev is not None and (kept := _my_appointment(user_id, prev["booking_id"])) and kept["slot_id"] == slot_id.upper():
+        return {**prev, "idempotent_replay": True}  # a booking that was cancelled or moved since is a new request
+    r = _open_slot(user_id, slot_id, org_id)
+    _take_slot(user_id, r["slot_id"])
+    booking_id = _new_booking_id(idempotency_key)
     s.create_consult(booking_id, user_id, r["slot_id"])
     result = {"booking_id": booking_id, "doctor": r["doctor"], "time": r["time"], "fee": r["fee"], "mode": r["mode"]}
+    s.idem_put(idempotency_key, result, user_id)
+    return result
+
+
+def _new_booking_id(key: str) -> str:
+    """Six digits from the request key; the next candidate is used when a number is already taken."""
+    for attempt in range(20):
+        digest = hashlib.sha1((key if attempt == 0 else f"{key}|{attempt}").encode()).hexdigest()
+        booking_id = f"BKG-{int(digest, 16) % 900000 + 100000}"
+        if not store().q("SELECT 1 AS hit FROM consults WHERE booking_id=?", (booking_id,)):
+            return booking_id
+    raise ToolError("The booking could not be numbered. Please try again.")
+
+
+@care.tool(annotations=READ)
+def list_appointments(user_id: str) -> dict[str, Any]:
+    """List the consultations the user booked here, soonest first, with their booking ids."""
+    if org := client_records.live_org():
+        records = client_records.ClientRecords(store(), org, client_records.patient(store(), org, user_id))
+        return {"appointments": records.appointments()[:10], **records.source()}
+    rows = store().q("SELECT c.booking_id, s.doctor, s.specialty, s.time, s.mode, s.fee FROM consults c "
+                     "JOIN slots s ON s.slot_id=c.slot_id WHERE c.user_id=? ORDER BY s.time LIMIT 10", (user_id,))
+    return {"appointments": rows}
+
+
+@care.tool(annotations=WRITE)
+def cancel_appointment(user_id: str, booking_id: str, idempotency_key: str) -> dict[str, Any]:
+    """Cancel one booked consultation by its booking id (e.g. BKG-123456). Requires user confirmation."""
+    s = store()
+    found = _my_appointment(user_id, booking_id)
+    if found is None:
+        if (prev := s.idem_get(idempotency_key)) is not None:
+            return {**prev, "idempotent_replay": True}
+        raise ToolError(f"No appointment {booking_id} found on your account.")
+    s.x("DELETE FROM consults WHERE booking_id=? AND user_id=?", (found["booking_id"], user_id))
+    _release_slot(user_id, found["slot_id"])
+    result = {"booking_id": found["booking_id"], "doctor": found["doctor"], "time": found["time"], "status": "cancelled"}
+    s.idem_put(idempotency_key, result, user_id)
+    return result
+
+
+@care.tool(annotations=WRITE)
+def reschedule_appointment(user_id: str, booking_id: str, slot_id: str, idempotency_key: str,
+                           org_id: str = "default") -> dict[str, Any]:
+    """Move a booked consultation to another open slot. The booking id stays the same. Requires user confirmation."""
+    s = store()
+    found = _my_appointment(user_id, booking_id)
+    if found is None:
+        raise ToolError(f"No appointment {booking_id} found on your account.")
+    if found["slot_id"] != slot_id.upper():  # already there: a repeated request changes nothing
+        new = _open_slot(user_id, slot_id, org_id)
+        _take_slot(user_id, new["slot_id"])
+        moved = s.x("UPDATE consults SET slot_id=? WHERE booking_id=? AND user_id=? AND slot_id=?",
+                    (new["slot_id"], found["booking_id"], user_id, found["slot_id"]))
+        if moved == 0:  # cancelled or moved in another tab since the read above
+            _release_slot(user_id, new["slot_id"])
+            raise ToolError(f"No appointment {booking_id} found on your account.")
+        _release_slot(user_id, found["slot_id"])
+        found = {**found, **new}
+    result = {"booking_id": found["booking_id"], "doctor": found["doctor"], "time": found["time"], "fee": found["fee"],
+              "mode": found["mode"], "status": "rescheduled"}
     s.idem_put(idempotency_key, result, user_id)
     return result
 
@@ -275,6 +368,11 @@ def get_surgery_checklist(user_id: str, procedure: str) -> dict[str, Any]:
 @journeys.tool(annotations=READ)
 def get_member_profile(user_id: str) -> dict[str, Any]:
     """Get the member's profile: first name, city, membership plan, preferred language and children's names."""
+    if org := client_records.live_org():
+        who = client_records.person(store(), org, user_id)
+        if who is None:
+            raise ToolError("Profile not found.")
+        return {"first_name": who["name"].split()[0]}
     rows = store().q("SELECT name, city, plan, language FROM users WHERE user_id=?", (user_id,))
     if not rows:
         raise ToolError("Profile not found.")
@@ -319,8 +417,15 @@ def list_reminders(user_id: str) -> dict[str, Any]:
 health = MCPServer("health_records", instructions=(
     "Family health records: medication list resolved to molecules, duplicate-therapy and recorded-interaction checks, "
     "lab trends on one unit axis, and a pre-visit brief. Facts only; never advice."))
-MED_NOTE = ("Interactions are those recorded in Sahay's curated medicine database. An empty list means none is recorded "
+MED_NOTE = ("Interactions are those recorded in {source}. An empty list means none is recorded "
             "here, not that a combination is safe. Never start, stop or change a medicine without the prescriber.")
+
+
+def _med_note() -> str:
+    if not catalog.has_source():
+        return "No medicine source is connected, so interactions were not checked. Never start, stop or change a medicine without the prescriber."
+    live_source = client_records.live_org() is not None
+    return MED_NOTE.format(source=catalog.source_name() if live_source else "Sahay's curated medicine database")
 
 
 def parse_clinical_datetime(value: str | date | datetime) -> datetime:
@@ -353,6 +458,9 @@ def _audit(user_id: str, member_id: str | None, scope: str, outcome: str, reason
 def _member(user_id: str, member: str | None, scope: str) -> dict[str, Any]:
     """Resolve a member *inside this account* and enforce consent. The account holder is
     always allowed their own records; anyone else's need an unexpired consent with `scope`."""
+    catalog.use_client_source(None)
+    if org := client_records.live_org():
+        return _live_member(org, user_id, member)
     rows = store().q("SELECT * FROM members WHERE account_user_id=?", (user_id,))
     want = (member or "").strip().lower().removesuffix("'s").removesuffix("’s")
     want = catalog.RELATIONS.get(want, want)
@@ -400,12 +508,37 @@ def _member(user_id: str, member: str | None, scope: str) -> dict[str, Any]:
     return m
 
 
+def _live_member(org: str, user_id: str, member: str | None) -> dict[str, Any]:
+    """The patient of a live client. Family records need a consent that the client's system does not give us."""
+    asked = (member or "").strip().lower() or "self"
+    own = catalog.RELATIONS.get(asked, asked)
+    who = client_records.patient(store(), org, user_id)
+    if own not in {"self", who.name.lower(), who.name.split()[0].lower()}:
+        raise ToolError(client_records.OWN_ONLY)
+    catalog.use_client_source(client_records.medicine_source(store(), org))
+    return {"member_id": who.patient_id, "name": who.name, "relation": "self", "live": client_records.ClientRecords(store(), org, who)}
+
+
 def _who(m: dict[str, Any]) -> dict[str, str]:
     return {"member": m["name"].split()[0], "relation": m["relation"]}
 
 
-def _med_rows(member_id: str) -> list[dict[str, Any]]:
-    return store().q("SELECT * FROM medications WHERE member_id=? ORDER BY started_on", (member_id,))
+def _medicines(m: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """The medicine rows, and for a live client where they come from and what a person must check."""
+    if records := m.get("live"):
+        rows, check = records.medicines()
+        return rows, {**({"check_status": check} if check else {}), **records.source()}
+    return store().q("SELECT * FROM medications WHERE member_id=? ORDER BY started_on", (m["member_id"],)), {}
+
+
+def _labs(m: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    if records := m.get("live"):
+        rows, other = records.labs()
+        return rows, {**({"other_results": other[:MAX_OTHER_RESULTS], "other_results_total": len(other)} if other else {}), **records.source()}
+    return store().q("SELECT * FROM lab_results WHERE member_id=?", (m["member_id"],)), {}
+
+
+MAX_OTHER_RESULTS = 25
 
 
 def _coverage(status: str, unchecked: list[str]) -> dict[str, Any]:
@@ -432,6 +565,7 @@ def _list_coverage(active: list[dict[str, Any]]) -> dict[str, Any]:
 
 def _analyse(meds: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     active = []
+    catalog.prepare([r["name"] for r in meds])
     for r in meds:
         res = catalog.resolve_medicine(r["name"])
         active.append({"name": res.brand or r["name"], "molecules": res.molecules, "strength": res.strength, "instructions": r["instructions"],
@@ -470,10 +604,34 @@ def get_medication_list(user_id: str, member: str | None = None) -> dict[str, An
     """Current medicines of the user or a family member (e.g. member='father'), each resolved to molecules,
     with duplicate molecules across products and interactions recorded in the medicine database."""
     m = _member(user_id, member, "medications")
-    rows = _med_rows(m["member_id"])
+    rows, more = _medicines(m)
     active, dups, inter = _analyse([r for r in rows if r["status"] == "active"])
     return {**_who(m), "medications": active, "stopped": [r["name"] for r in rows if r["status"] == "stopped"],
-            "duplicates": dups, "interactions": inter, **_list_coverage(active), "note": MED_NOTE}
+            "source_name": catalog.source_name(),
+            "duplicates": dups, "interactions": inter, **_list_coverage(active), **more, "note": _med_note()}
+
+
+@health.tool(annotations=WRITE)
+def request_refill(user_id: str, medicine: str, idempotency_key: str) -> dict[str, Any]:
+    """Record a request to refill a medicine on the user's own current list. A pharmacist must review it;
+    nothing is supplied by this call. Requires user confirmation."""
+    s, wanted = store(), " ".join(medicine.lower().split())
+    current = [r["name"] for r in _medicines(_member(user_id, None, "medications"))[0] if r["status"] == "active"]
+    match = next((n for n in current if n.lower() == wanted), None)
+    if match is None:
+        partial = [n for n in current if n.lower().split()[0] == (wanted.split() or [""])[0]]
+        match = partial[0] if len(partial) == 1 and len(wanted.split()) == 1 else None
+    if match is None:  # a different strength is a different medicine
+        raise ToolError(f"{medicine} is not on your current medicine list.")
+    waiting = s.q("SELECT request_id, medicine, status FROM refill_requests WHERE user_id=? AND medicine=? AND status='waiting_for_pharmacist'",
+                  (user_id, match))
+    if waiting:
+        return {**waiting[0], "already_requested": True}
+    request_id = "RFL-" + hashlib.sha1(idempotency_key.encode()).hexdigest()[:8].upper()
+    s.x("INSERT INTO refill_requests (request_id, user_id, medicine, status, created_at) VALUES (?,?,?,?,?) "
+        "ON CONFLICT (request_id) DO NOTHING",
+        (request_id, user_id, match, "waiting_for_pharmacist", datetime.now(UTC).isoformat(timespec="seconds")))
+    return {"request_id": request_id, "medicine": match, "status": "waiting_for_pharmacist"}
 
 
 @health.tool(annotations=READ)
@@ -484,8 +642,9 @@ def check_medication_safety(user_id: str, medicine: str, member: str | None = No
     res = catalog.resolve_medicine(medicine)
     if not res.resolved:
         return {**_who(m), "medicine": medicine, "result": "unknown_medicine", **_coverage(catalog.UNKNOWN, [medicine]),
-                "note": f"{medicine} is not in Sahay's medicine database, so it cannot be checked here. Please ask the pharmacist or prescriber."}
-    active, _, _ = _analyse([r for r in _med_rows(m["member_id"]) if r["status"] == "active"])
+                "note": f"{medicine} is not in {catalog.source_name()}, so it cannot be checked here. Please ask the pharmacist or prescriber."}
+    rows, more = _medicines(m)
+    active, _, _ = _analyse([r for r in rows if r["status"] == "active"])
     held: dict[str, str] = {}
     for a in active:
         for mol in a["molecules"]:
@@ -520,7 +679,7 @@ def check_medication_safety(user_id: str, medicine: str, member: str | None = No
         extra["coverage_note"] = catalog.UNKNOWN_ADVICE
     return {**_who(m), "medicine": res.brand or medicine, "molecules": res.molecules,
             "result": "flags_found" if dup or inter else "none_recorded", "duplicates_with": dup, "interactions": inter,
-            **extra, "note": MED_NOTE}
+            **extra, **more, "source_name": catalog.source_name(), "note": _med_note()}
 
 
 @health.tool(annotations=READ)
@@ -528,12 +687,15 @@ def get_lab_trends(user_id: str, analyte: str | None = None, member: str | None 
     """Lab results over time for the user or a family member, converted to one unit per test with the
     conversion cited, flagged against the reference range, with direction of change. analyte: hba1c, ldl,
     fasting_glucose, vitamin_d, creatinine, tsh (or omit for all)."""
-    m = _member(user_id, member, "labs")
+    return _lab_trends(_member(user_id, member, "labs"), analyte)
+
+
+def _lab_trends(m: dict[str, Any], analyte: str | None) -> dict[str, Any]:
     key = labs.analyte_from_text(analyte) if analyte and analyte not in labs.ANALYTES else analyte
-    rows = store().q("SELECT * FROM lab_results WHERE member_id=?", (m["member_id"],))
+    rows, more = _labs(m)
     keys = [key] if key else sorted({r["analyte"] for r in rows})
     trends = [labs.trend(k, [r for r in rows if r["analyte"] == k]) for k in keys if any(r["analyte"] == k for r in rows)]
-    out: dict[str, Any] = {**_who(m), "trends": trends}
+    out: dict[str, Any] = {**_who(m), "trends": trends, **more}
     if not trends:
         out["note"] = f"No {labs.ANALYTES[key].name if key in labs.ANALYTES else 'lab'} results on record."
     return out
@@ -545,26 +707,34 @@ def get_visit_brief(user_id: str, member: str | None = None) -> dict[str, Any]:
     database, lab values outside range or steadily rising, and the questions worth asking."""
     m = _member(user_id, member, "medications")
     first = m["name"].split()[0] if m["relation"] != "self" else "you"
-    appt = store().q("SELECT doctor, specialty, time, mode FROM appointments WHERE member_id=? AND time >= ? ORDER BY time LIMIT 1",
-                     (m["member_id"], date.today().isoformat()))
-    active, dups, inter = _analyse([r for r in _med_rows(m["member_id"]) if r["status"] == "active"])
+    appt = m["live"].appointments() if m.get("live") else store().q(
+        "SELECT doctor, specialty, time, mode FROM appointments WHERE member_id=? AND time >= ? ORDER BY time LIMIT 1",
+        (m["member_id"], date.today().isoformat()))
+    rows, more = _medicines(m)
+    active, dups, inter = _analyse([r for r in rows if r["status"] == "active"])
     try:
-        trends = get_lab_trends(user_id, None, member)["trends"]
+        trends = _lab_trends(m, None)["trends"] if m.get("live") else get_lab_trends(user_id, None, member)["trends"]
     except ToolError:
         trends = []  # consent covers medicines but not labs
-    attention = sorted([t for t in trends if t.get("latest_flag") != "in_range" or t.get("steady_rise")], key=lambda t: t.get("latest_flag") == "in_range")
+        if m.get("live"):
+            more = {**more, "unread": ["labs"]}
+    if m.get("live"):  # again, now that every part was read
+        source = m["live"].source()["record_source"]
+        more = {**more, "record_source": {**source, "complete": source["complete"] and "unread" not in more}}
+    attention = sorted([t for t in trends if t.get("latest_flag") in {"high", "low"} or t.get("steady_rise")],
+                       key=lambda t: t.get("latest_flag") not in {"high", "low"})
     qs = []
     gets = "You get" if first == "you" else f"{first} gets"
     for d_ in dups:
         qs.append(f"{gets} {d_['molecule']} from both {' and '.join(d_['products'])} ({', '.join(d_['prescribers'])}). Should both continue?")
     for i in inter:
-        qs.append(f"Sahay's medicine database records an interaction between {i['products'][0]} and {i['products'][1]} ({i['severity']}: {i['effect']}). Is this combination intended?")
+        qs.append(f"{catalog.source_name()} records an interaction between {i['products'][0]} and {i['products'][1]} ({i['severity']}: {i['effect']}). Is this combination intended?")
     for t in attention:
-        why = "is above the reference range" if t["latest_flag"] == "high" else "is below the reference range" if t["latest_flag"] == "low" else "has risen on every report while staying in range"
+        why = "is above the reference range" if t["latest_flag"] == "high" else "is below the reference range" if t["latest_flag"] == "low" else "has risen on every report while staying in range" if t["latest_flag"] == "in_range" else "has risen on every report"
         qs.append(f"{t['analyte']} {why} ({t.get('change') or str(t['points'][-1]['value']) + ' ' + t['unit']}). What should we watch?")
     return {**_who(m), "appointment": appt[0] if appt else None, "medications": [f"{a['name']} - {a['instructions']}" for a in active],
             "duplicates": dups, "interactions": inter, **_list_coverage(active), "labs_to_discuss": attention,
-            "questions": qs[:6], "note": MED_NOTE}
+            "questions": qs[:6], **more, "note": _med_note()}
 
 
 @health.tool(annotations=WRITE)
@@ -585,6 +755,8 @@ def revoke_care_access(user_id: str, member: str, idempotency_key: str) -> dict[
 
 
 SERVERS: dict[str, MCPServer] = {"orders": orders, "care_services": care, "claims": claims, "care_journeys": journeys, "health_records": health}
+for _server in SERVERS.values():
+    _server.middleware.append(restore_org)
 
 
 class BearerAuth:

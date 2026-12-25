@@ -16,6 +16,7 @@ Everything that used to gate progress is kept in [deferred.md](deferred.md). Do 
 | D Features | [phase-d-features.md](phase-d-features.md) | Document intake, reminders queue, warehouse export, Java MCP server, portfolio docs | 0 (8 built, SDE-2 skipped) | JDK 21 and Maven for the Java server |
 | E Next level | [phase-e-next-level.md](phase-e-next-level.md) | Flaws found on 2026-12-10: safety, privacy, product, AI quality, proof | 8 blocked, 26 built | See the tracker for each dependency |
 | F Standout | [phase-f-standout.md](phase-f-standout.md) | New features: photo records, outside MCP access, red-team report, reminders, voice, proof | 4 blocked, 10 built | See the tracker for each dependency |
+| G Client platform | [phase-g-client-platform.md](phase-g-client-platform.md) | Client API keys, healthcare connections, report templates, staff accounts, scale | 21 open, 1 blocked | Starts with the demo; see the file for order |
 | Built | [phase-built.md](phase-built.md) | Index of work already in the tree | 0 | - |
 
 Status of every ID: [tracker.md](tracker.md). How to work: [agent-protocol.md](agent-protocol.md).

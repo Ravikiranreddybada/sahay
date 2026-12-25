@@ -1,11 +1,11 @@
 # Tracker
 
 Rules: [agent-protocol.md](agent-protocol.md). `TODO` -> `BUILT` (written and wired, **not** a test or approval claim), or `SKIPPED` with a reason.
-Phases E and F are stricter (owner rule, 2026-12-11): `BUILT` there means wired in, a passing test, and used in a real
+Phases E and F are stricter (owner rule, 2026-12-11), and G follows the same rule: `BUILT` there means wired in, a passing test, and used in a real
 browser if a user can see it. `BLOCKED` names the key, account or person needed.
 `DEFERRED` rows block nothing ([deferred.md](deferred.md)). History up to 2026-11-28: [archive/tracker-2026-11-28.md](archive/tracker-2026-11-28.md).
 
-## Summary (2026-12-17)
+## Summary (2026-12-25)
 | Group | TODO | BUILT | BLOCKED | DEFERRED |
 |---|---:|---:|---:|---:|
 | A Core | 0 | 20 | 0 | 0 |
@@ -16,7 +16,8 @@ browser if a user can see it. `BLOCKED` names the key, account or person needed.
 | No build work | 0 | 0 | 0 | 8 |
 | E Next level | 0 | 26 | 8 | 0 |
 | F Standout | 0 | 10 | 4 | 0 |
-| **Total work items** | **0** | **166** | **12** | **8** |
+| G Client platform (on branch `feat/platform-b2b`, not deployed) | 0 | 19 | 3 | 0 |
+| **Total work items** | **0** | **185** | **15** | **8** |
 
 Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.
 
@@ -294,3 +295,41 @@ Areas: [phase-built.md](phase-built.md).
 - Chat refresh restores saved server history using a thread pointer scoped to the selected account in the current browser tab. Incomplete turns are never automatically resubmitted. Sign-out and chat erasure remove the local pointer.
 - Vercel marked the chat and contrast fixes current in production on `3172fdf`. Render auto-deployed the backend changes from `47c20fe`. The live browser showed the new emergency copy, saved transcript after reload, message-length validation, and updated helper-text color.
 - External verification still needs a dedicated email and Google test account, a Meta app with a registered number and approved template, an authorized OTLP collector, and sufficient provider quota for a complete model run. Resets for demo passwords require a verified email and reset-delivery configuration. AWS deployment and repository license selection remain owner decisions.
+
+## Phase G: Client platform
+
+Plan: [phase-g-client-platform.md](phase-g-client-platform.md).
+
+Evidence, 2026-12-25, on one Mac with the offline engine: 748 backend tests passed and 6 skipped (PostgreSQL 16 and Redis 7 were on);
+the guided demo passed for four organisations on wide and narrow screens; `web/e2e-live/workspace.spec.ts` took one hospital from the
+owner's invitation to a patient's answer, a refill closed by staff, and a second hospital that saw none of it.
+
+| ID | Item | Status |
+|---|---|---|
+| G-1 | Report engine | BUILT |
+| G-2 | Report screen | BUILT |
+| G-3 | Connections screen | BUILT |
+| G-4 | Demo walk | BUILT |
+| G-5 | Organisation tables | BUILT |
+| G-6 | Staff accounts | BUILT |
+| G-7 | Database lock | BUILT |
+| G-8 | Split demo and live | BLOCKED: code and tests are ready (`SAHAY_PLATFORM_LIVE`); the separate live deployment and database need a hosting budget |
+| G-9 | Key vault | BUILT |
+| G-10 | Connect screen | BUILT |
+| G-11 | Provider per client | BUILT (tests use stand-ins for Gemini and Anthropic; no real client key was used) |
+| G-12 | Fault isolation | BUILT |
+| G-13 | Cache by setup | BUILT |
+| G-14 | Connector contract | BUILT |
+| G-15 | Hospital records (FHIR R4), read only | BUILT (tests and browser use a made-up FHIR server; no real hospital) |
+| G-16 | Medicine data | BUILT (tests use stand-ins for DrugBank and openFDA; no real licence) |
+| G-17 | ABDM (India) | BLOCKED: ABDM sandbox registration |
+| G-18 | Live reports | BUILT |
+| G-19 | Limits per client | BUILT |
+| G-20 | Search per client | BUILT |
+| G-21 | Load test | BUILT |
+| G-22 | Live operations | BLOCKED: restore, full client delete and the usage page are built and tested, alert rules are written; always-on hosting, scheduled backups and alert delivery need a hosting budget |
+| G-23 | E-mail: invitations, report links | BUILT (tests and browser); nothing was really sent (needs a Resend key) |
+| G-24 | Staff apps over MCP: Slack, Gmail, Calendar | BUILT (tests; Gmail and Slack used in a browser, Calendar not); stand-ins only (needs OAuth apps) |
+| G-25 | Work reports, schedules, staff questions | BUILT (tests and browser) |
+| G-26 | Second search, two-query search, MCP documents and prompts | BUILT for MCP; the two search flags are off until a real model is measured |
+| G-27 | Website chat, webhooks, staff alerts | BUILT (tests and browser). The security headers were checked over HTTP, and the new SQL on PostgreSQL 17 with the row lock (without the vector tables) |

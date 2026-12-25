@@ -14,6 +14,7 @@ Responsibilities (each one is a bug I would otherwise debug in production):
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import os
@@ -31,9 +32,14 @@ from ..obs.tracing import span
 from ..reliability.breaker import CircuitBreaker
 from ..reliability.bulkhead import Bulkhead
 from ..reliability.deadline import bounded_timeout, current_deadline
+from . import client_records
+from .scope import org_meta
 from .servers import SERVERS
 
-INJECTED = {"user_id", "idempotency_key"}
+MAX_CLIENT_BREAKERS = 2048
+CLIENT_CALLS = 6  # calls one live client may have open for each server; the 32 places are shared by all
+LIVE_TIMEOUT_S = client_records.CALL_S + 2  # the reader stops first and says why
+INJECTED = {"user_id", "idempotency_key", "org_id"}
 _TRACEPARENT = __import__("re").compile(r"^00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]$")
 
 
@@ -53,6 +59,12 @@ def safe_tool_error(message: str) -> str:
         return f"No child named {match.group(1).strip()} on your account."
     if "changed while cancelling" in normalized:
         return "The order changed while cancelling. Please check its latest status."
+    if "no appointment" in normalized:
+        return "No appointment with that number was found on your account."
+    if "was just taken" in normalized or "consultation slot is unavailable" in normalized or re.search(r"slot \S+ does not exist", normalized):
+        return "That slot is not available. Please choose another slot."
+    if "not on your current medicine list" in normalized:
+        return "That medicine is not on your current medicine list, so a refill cannot be requested here."
     if "already cancelled" in normalized:
         return "This order is already cancelled."
     if "already" in normalized and "can no longer be cancelled" in normalized:
@@ -63,6 +75,8 @@ def safe_tool_error(message: str) -> str:
         return "No claim with that identifier was found on your account."
     if "no child profile found" in normalized:
         return "No child profile is available. Add a child profile to start the vaccination journey."
+    if message in client_records.SAID:
+        return message
     if "no health records on this account yet" in normalized:
         return "There are no health records on this account yet. You can add sample records on the Health page."
     if "no family member" in normalized:
@@ -78,12 +92,12 @@ INTENT_TOOLS: dict[str, list[str]] = {
     "order_status": ["get_order_status", "list_recent_orders"],
     "refund_cancel": ["get_order_status", "list_recent_orders", "cancel_order"],
     "lab_booking": ["get_lab_report_status", "search_lab_tests"],
-    "consult_booking": ["search_doctor_slots", "book_consultation"],
+    "consult_booking": ["search_doctor_slots", "book_consultation", "list_appointments", "cancel_appointment", "reschedule_appointment"],
     "claim_status": ["get_claim_status", "list_claims", "find_network_hospitals"],
     "vaccination_journey": ["get_vaccination_schedule", "set_vaccination_reminder", "list_reminders"],
     "surgery_journey": ["get_surgery_journey", "get_surgery_checklist", "find_network_hospitals"],
     "health_records": ["get_medication_list", "check_medication_safety", "get_lab_trends", "get_visit_brief",
-                       "list_care_members", "revoke_care_access"],
+                       "list_care_members", "revoke_care_access", "request_refill"],
 }
 
 
@@ -107,11 +121,29 @@ class MCPHub:
         self.clients: dict[str, Client] = {}
         self._bulkheads = {name: Bulkhead(32) for name in SERVERS}
         self._breakers = {name: CircuitBreaker(f"mcp:{name}", failure_threshold=3) for name in SERVERS}
+        self._client_guards: dict[str, tuple[CircuitBreaker, Bulkhead]] = {}
         self.tools: dict[str, ToolSpec] = {}
+        self._org_scoped: set[str] = set()  # tools whose data belongs to one organisation
         self._ready = asyncio.Event()
         self._stop = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         self._error: BaseException | None = None
+
+    def _guards(self, server: str) -> tuple[CircuitBreaker, Bulkhead | None]:
+        """A live client has its own breaker and its own places: its slow record system must not stop another client."""
+        org = client_records.live_org()
+        if org is None:
+            return self._breakers[server], None
+        key = f"{server}:{org}"
+        guards = self._client_guards.pop(key, None) or (CircuitBreaker(f"mcp:{key}", failure_threshold=3), Bulkhead(CLIENT_CALLS))
+        self._client_guards[key] = guards
+        if len(self._client_guards) > MAX_CLIENT_BREAKERS:
+            self._client_guards.pop(next(iter(self._client_guards)))
+        return guards
+
+    async def _send(self, server: str, tool: str, payload: dict[str, Any], own: Bulkhead | None) -> Any:
+        async with own or contextlib.nullcontext(), self._bulkheads[server]:
+            return await self.clients[server].call_tool(tool, payload, meta=org_meta())
 
     async def start(self) -> None:
         # MCP clients hold anyio cancel scopes that must be entered and exited by the *same*
@@ -155,6 +187,8 @@ class MCPHub:
             for t in listed.tools:
                 schema = json.loads(json.dumps(t.input_schema))
                 props = schema.get("properties", {})
+                if "org_id" in props:
+                    self._org_scoped.add(t.name)
                 for k in INJECTED:
                     props.pop(k, None)
                 schema["required"] = [r for r in schema.get("required", []) if r not in INJECTED]
@@ -168,8 +202,8 @@ class MCPHub:
         if self._task:
             await self._task
 
-    def tools_for(self, intent: str, read_only: bool = False) -> list[ToolSpec]:
-        allowed = INTENT_TOOLS.get(intent, [])
+    def tools_for(self, intent: str, read_only: bool = False, org: dict[str, Any] | None = None) -> list[ToolSpec]:
+        allowed = [n for n in INTENT_TOOLS.get(intent, []) if org is None or n in org["tools"]]
         return [self.tools[n] for n in allowed if n in self.tools and not (read_only and self.tools[n].writes)]
 
     @staticmethod
@@ -179,31 +213,35 @@ class MCPHub:
         canon = json.dumps(args, sort_keys=True, default=str)
         return hashlib.sha256(f"{user_id}|{thread_id}|{tool}|{canon}".encode()).hexdigest()[:32]
 
-    async def call(self, tool: str, args: dict[str, Any], *, user_id: str, thread_id: str) -> ToolResult:
+    async def call(self, tool: str, args: dict[str, Any], *, user_id: str, thread_id: str,
+                   org: dict[str, Any] | None = None) -> ToolResult:
         spec = self.tools.get(tool)
         ref = f"tool:{tool}"
         if spec is None:
             return ToolResult(tool, "?", args, None, f"unknown tool {tool}", 0.0, ref)
         clean = {k: v for k, v in args.items() if k not in INJECTED}
+        if org is not None and tool not in org["tools"]:  # checked again here: the planner's list is not the only guard
+            return ToolResult(tool, spec.server, clean, None, "this service is not switched on for this organisation", 0.0, ref)
         payload = {**clean, "user_id": user_id}
+        if tool in self._org_scoped:
+            payload["org_id"] = org["id"] if org else "default"
         if spec.writes:
             payload["idempotency_key"] = self.idempotency_key(user_id, thread_id, tool, clean)
         with span(f"tool.{tool}", kind="tool", server=spec.server, args=clean, writes=spec.writes) as sp:
-            breaker = self._breakers[spec.server]
+            breaker, own = self._guards(spec.server)
             if not breaker.allow():
                 metrics.TOOL_CALLS.labels(spec.server, tool, "breaker_open").inc()
                 return ToolResult(tool, spec.server, clean, None, "the service is temporarily unavailable", 0.0, ref)
             try:
                 timeout = bounded_timeout(
-                    configured=self.timeout,
+                    configured=LIVE_TIMEOUT_S if client_records.live_org() else self.timeout,
                     deadline=current_deadline(),
                     now=asyncio.get_running_loop().time(),
                     minimum=0.05,
                 )
                 if timeout is None:
                     raise TimeoutError("insufficient turn deadline for tool call")
-                async with self._bulkheads[spec.server]:
-                    res = await asyncio.wait_for(self.clients[spec.server].call_tool(tool, payload), timeout=timeout)
+                res = await asyncio.wait_for(self._send(spec.server, tool, payload, own), timeout=timeout)  # the wait for a place counts too
             except TimeoutError:
                 breaker.record_failure()
                 metrics.TOOL_CALLS.labels(spec.server, tool, "timeout").inc()

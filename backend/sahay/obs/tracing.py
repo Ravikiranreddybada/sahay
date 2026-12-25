@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..store.sql import store_call
+from ..store.tenant import current_org, org_scope
 
 _current_trace: contextvars.ContextVar[Trace | None] = contextvars.ContextVar("trace", default=None)
 _current_span: contextvars.ContextVar[Span | None] = contextvars.ContextVar("span", default=None)
@@ -84,6 +85,7 @@ class Trace:
     t0: float = field(default_factory=time.perf_counter)
     spans: list[Span] = field(default_factory=list)
     meta: dict[str, Any] = field(default_factory=dict)
+    org: str | None = None  # the client scope it was made in; the writer runs outside any request
 
     def totals(self) -> dict[str, Any]:
         tok_in = sum(s.attributes.get("tokens_in", 0) for s in self.spans)
@@ -285,6 +287,12 @@ class AsyncPostgresTraceStore:
         self.dropped = 0
 
     async def _write(self, batch: Sequence[Trace]) -> None:
+        # One writer serves every client, so each trace is written in the scope it was made in.
+        for org in dict.fromkeys(trace.org for trace in batch):
+            with org_scope(org):
+                await self._write_one_org([trace for trace in batch if trace.org == org])
+
+    async def _write_one_org(self, batch: Sequence[Trace]) -> None:
         async with self.pool.connection() as conn:
             for trace in batch:
                 body = trace.to_dict()
@@ -331,6 +339,7 @@ class AsyncPostgresTraceStore:
     async def save(self, trace: Trace) -> None:
         if self.exporter is not None:
             self.exporter.submit(trace.to_dict())
+        trace.org = current_org()
         if self._writer_task is None:
             self._writer_task = asyncio.create_task(self._write_loop())
         try:

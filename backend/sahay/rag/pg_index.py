@@ -10,7 +10,7 @@ import numpy as np
 
 from .artifacts import artifact_version
 from .chunker import Chunk
-from .embed import Embedder
+from .embed import Embedder, embed_query
 from .index import Hit
 
 
@@ -53,7 +53,7 @@ class PostgresHybridIndex:
         return self.kb_version
 
     async def search(self, query: str, top_k: int = 5, candidates: int = 20, intent: str | None = None) -> list[Hit]:
-        vector = self.embedder.embed([query])[0]
+        vector = embed_query(self.embedder, query)
         async with self.pool.connection() as conn:
             cursor = await conn.execute(
                 """SELECT chunk_json, (1 - (embedding <=> %s::vector)) +

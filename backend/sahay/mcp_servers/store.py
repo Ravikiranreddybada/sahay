@@ -91,13 +91,53 @@ CREATE INDEX IF NOT EXISTS mcp_tokens_grant_idx ON mcp_tokens (grant_id);
 -- per-visitor demo copies and model-call quotas (migration 023)
 CREATE TABLE IF NOT EXISTS demo_sandboxes (user_id TEXT PRIMARY KEY, persona TEXT NOT NULL, visitor TEXT NOT NULL, created_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS llm_usage (day TEXT NOT NULL, subject TEXT NOT NULL, calls INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, subject));
+-- organisations (migration 029)
+CREATE TABLE IF NOT EXISTS org_slots (slot_id TEXT PRIMARY KEY, org_id TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS org_settings (scope TEXT PRIMARY KEY, org_id TEXT NOT NULL, body TEXT NOT NULL, updated_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS refill_requests (request_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, medicine TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS refill_requests_user_idx ON refill_requests (user_id);
+-- client organisations of a live deployment (migration 030)
+CREATE TABLE IF NOT EXISTS live_orgs (org_id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, city TEXT NOT NULL, status TEXT NOT NULL, limits TEXT NOT NULL, created_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS org_people (sub TEXT PRIMARY KEY, person_id TEXT NOT NULL UNIQUE, org_id TEXT NOT NULL, role TEXT NOT NULL, email TEXT NOT NULL, name TEXT NOT NULL, patient_id TEXT, joined_at REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS org_people_org_idx ON org_people (org_id, role);
+CREATE UNIQUE INDEX IF NOT EXISTS org_people_patient_idx ON org_people (org_id, patient_id) WHERE patient_id IS NOT NULL;
+CREATE TABLE IF NOT EXISTS org_patients (patient_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, name TEXT NOT NULL, record_ref TEXT NOT NULL, system_id TEXT NOT NULL, confirmed_by TEXT NOT NULL, created_at REAL NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS org_patients_record_idx ON org_patients (org_id, system_id, record_ref);
+CREATE TABLE IF NOT EXISTS org_invites (invite_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, email TEXT NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL, patient_id TEXT, created_by TEXT NOT NULL, created_at REAL NOT NULL, expires_at REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS org_invites_org_idx ON org_invites (org_id);
+CREATE TABLE IF NOT EXISTS live_settings (org_id TEXT PRIMARY KEY, body TEXT NOT NULL, version INTEGER NOT NULL, updated_at REAL NOT NULL, updated_by TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS org_connections (connection_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, kind TEXT NOT NULL, provider TEXT NOT NULL, config TEXT NOT NULL, secret TEXT NOT NULL, last4 TEXT NOT NULL, enabled INTEGER NOT NULL, version INTEGER NOT NULL, test_status TEXT NOT NULL, test_detail TEXT NOT NULL, tested_at REAL, created_by TEXT NOT NULL, created_at REAL NOT NULL, updated_at REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS org_connections_org_idx ON org_connections (org_id, kind);
+CREATE UNIQUE INDEX IF NOT EXISTS org_connections_one_on_idx ON org_connections (org_id, kind) WHERE enabled = 1;
+CREATE TABLE IF NOT EXISTS org_usage (org_id TEXT NOT NULL, day TEXT NOT NULL, turns INTEGER NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0, tokens_in INTEGER NOT NULL DEFAULT 0, tokens_out INTEGER NOT NULL DEFAULT 0, cost_usd REAL NOT NULL DEFAULT 0, PRIMARY KEY (org_id, day));
+CREATE TABLE IF NOT EXISTS org_documents (org_id TEXT NOT NULL, doc_id TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL, version INTEGER NOT NULL, review_by TEXT NOT NULL, created_by TEXT NOT NULL, decided_by TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL, PRIMARY KEY (org_id, doc_id));
+-- links to a report (migration 032)
+CREATE TABLE IF NOT EXISTS report_links (link_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, patient_id TEXT NOT NULL, template TEXT NOT NULL, sent_to TEXT NOT NULL, created_by TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL, expires_at DOUBLE PRECISION NOT NULL, tries INTEGER NOT NULL DEFAULT 0, opened INTEGER NOT NULL DEFAULT 0, opened_at DOUBLE PRECISION);
+CREATE INDEX IF NOT EXISTS report_links_org_idx ON report_links (org_id, created_at);
+-- staff sign-ins to outside apps (migration 033)
+CREATE TABLE IF NOT EXISTS app_grants (org_id TEXT NOT NULL, sub TEXT NOT NULL, connection_id TEXT NOT NULL, sealed TEXT NOT NULL, expires_at DOUBLE PRECISION, refreshing_until DOUBLE PRECISION NOT NULL DEFAULT 0, created_at DOUBLE PRECISION NOT NULL, PRIMARY KEY (org_id, sub, connection_id));
+CREATE TABLE IF NOT EXISTS app_sign_ins (state_hash TEXT PRIMARY KEY, org_id TEXT NOT NULL, sub TEXT NOT NULL, connection_id TEXT NOT NULL, sealed TEXT NOT NULL, expires_at DOUBLE PRECISION NOT NULL);
+CREATE TABLE IF NOT EXISTS app_actions (action_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, sub TEXT NOT NULL, connection_id TEXT NOT NULL, tool TEXT NOT NULL, sealed TEXT NOT NULL, status TEXT NOT NULL, expires_at DOUBLE PRECISION NOT NULL);
+CREATE INDEX IF NOT EXISTS app_actions_person_idx ON app_actions (org_id, sub);
+-- organisation reports and schedules (migration 034)
+CREATE TABLE IF NOT EXISTS org_reports (report_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, every TEXT NOT NULL, first_day TEXT NOT NULL, last_day TEXT NOT NULL, body TEXT NOT NULL, made_by TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL, UNIQUE (org_id, every, first_day));
+CREATE TABLE IF NOT EXISTS schedules (schedule_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, kind TEXT NOT NULL, every TEXT NOT NULL, who TEXT NOT NULL, question TEXT NOT NULL DEFAULT '', answer TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL, done_day TEXT NOT NULL, ran_at DOUBLE PRECISION, tries INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS schedules_org_idx ON schedules (org_id, kind);
+-- events, webhooks, alerts and the website chat (migration 035)
+CREATE TABLE IF NOT EXISTS org_events (event_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, kind TEXT NOT NULL, ref TEXT NOT NULL, urgent INTEGER NOT NULL, at DOUBLE PRECISION NOT NULL, told INTEGER NOT NULL DEFAULT 0, UNIQUE (org_id, kind, ref));
+CREATE TABLE IF NOT EXISTS webhooks (hook_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, url TEXT NOT NULL, secret TEXT NOT NULL, created_by TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL);
+CREATE INDEX IF NOT EXISTS webhooks_org_idx ON webhooks (org_id);
+CREATE TABLE IF NOT EXISTS webhook_sends (event_id TEXT NOT NULL, hook_id TEXT NOT NULL, org_id TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0, next_at DOUBLE PRECISION NOT NULL, status TEXT NOT NULL DEFAULT 'waiting', detail TEXT NOT NULL DEFAULT '', done_at DOUBLE PRECISION, PRIMARY KEY (event_id, hook_id));
+CREATE INDEX IF NOT EXISTS webhook_sends_due_idx ON webhook_sends (next_at) WHERE status = 'waiting';
+CREATE TABLE IF NOT EXISTS staff_alerts (org_id TEXT NOT NULL, sub TEXT NOT NULL, level TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL, PRIMARY KEY (org_id, sub));
+CREATE TABLE IF NOT EXISTS widgets (org_id TEXT PRIMARY KEY, public_key TEXT NOT NULL UNIQUE, origins TEXT NOT NULL, enabled INTEGER NOT NULL, daily_limit INTEGER NOT NULL, day TEXT NOT NULL DEFAULT '', used INTEGER NOT NULL DEFAULT 0, updated_by TEXT NOT NULL, updated_at DOUBLE PRECISION NOT NULL);
 -- erasure bookkeeping (migration 020)
 CREATE TABLE IF NOT EXISTS idempotency_owners (key TEXT PRIMARY KEY, user_id TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idempotency_owners_user_idx ON idempotency_owners(user_id);
 CREATE TABLE IF NOT EXISTS erasure_requests (user_id TEXT PRIMARY KEY, pending TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, requested_at TEXT NOT NULL, next_attempt_at TEXT NOT NULL);
 """
 # Bump when the schema or seed shape changes; a dev DB from an older shape is rebuilt.
-SCHEMA_VERSION = "7"
+SCHEMA_VERSION = "9"
 
 
 class DomainRepository(Protocol):

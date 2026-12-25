@@ -1,0 +1,305 @@
+{
+  "create_draft": {
+    "properties": [
+      "attachments",
+      "bcc",
+      "body",
+      "cc",
+      "htmlBody",
+      "includeSignature",
+      "replyToMessageId",
+      "subject",
+      "to"
+    ],
+    "required": []
+  },
+  "update_draft": {
+    "properties": [
+      "attachments",
+      "bcc",
+      "body",
+      "cc",
+      "draftId",
+      "htmlBody",
+      "subject",
+      "to"
+    ],
+    "required": [
+      "draftId"
+    ]
+  },
+  "send_message": {
+    "properties": [
+      "attachments",
+      "bcc",
+      "body",
+      "cc",
+      "draftId",
+      "htmlBody",
+      "includeSignature",
+      "replyThreadId",
+      "replyToMessageId",
+      "subject",
+      "to"
+    ],
+    "required": []
+  },
+  "reply": {
+    "properties": [
+      "attachments",
+      "bcc",
+      "body",
+      "cc",
+      "htmlBody",
+      "includeSignature",
+      "messageId",
+      "replyAll",
+      "to"
+    ],
+    "required": [
+      "messageId"
+    ]
+  },
+  "forward": {
+    "properties": [
+      "attachments",
+      "bcc",
+      "cc",
+      "forwardText",
+      "htmlBody",
+      "includeSignature",
+      "messageId",
+      "to"
+    ],
+    "required": [
+      "messageId"
+    ]
+  },
+  "list_drafts": {
+    "properties": [
+      "pageSize",
+      "pageToken",
+      "query",
+      "view"
+    ],
+    "required": []
+  },
+  "get_draft": {
+    "properties": [
+      "draftId",
+      "messageFormat"
+    ],
+    "required": [
+      "draftId"
+    ]
+  },
+  "get_thread": {
+    "properties": [
+      "messageFormat",
+      "threadId"
+    ],
+    "required": [
+      "threadId"
+    ]
+  },
+  "get_message": {
+    "properties": [
+      "messageFormat",
+      "messageId"
+    ],
+    "required": [
+      "messageId"
+    ]
+  },
+  "search_threads": {
+    "properties": [
+      "includeTrash",
+      "pageSize",
+      "pageToken",
+      "query",
+      "view"
+    ],
+    "required": []
+  },
+  "label_thread": {
+    "properties": [
+      "labelIds",
+      "threadId"
+    ],
+    "required": [
+      "threadId",
+      "labelIds"
+    ]
+  },
+  "unlabel_thread": {
+    "properties": [
+      "labelIds",
+      "threadId"
+    ],
+    "required": [
+      "threadId",
+      "labelIds"
+    ]
+  },
+  "apply_sensitive_thread_label": {
+    "properties": [
+      "labelOption",
+      "threadId"
+    ],
+    "required": [
+      "threadId",
+      "labelOption"
+    ]
+  },
+  "trash_thread": {
+    "properties": [
+      "threadId"
+    ],
+    "required": [
+      "threadId"
+    ]
+  },
+  "untrash_thread": {
+    "properties": [
+      "threadId"
+    ],
+    "required": [
+      "threadId"
+    ]
+  },
+  "mark_thread_spam": {
+    "properties": [
+      "threadId"
+    ],
+    "required": [
+      "threadId"
+    ]
+  },
+  "unmark_thread_spam": {
+    "properties": [
+      "threadId"
+    ],
+    "required": [
+      "threadId"
+    ]
+  },
+  "list_labels": {
+    "properties": [],
+    "required": []
+  },
+  "label_message": {
+    "properties": [
+      "labelIds",
+      "messageId"
+    ],
+    "required": [
+      "messageId",
+      "labelIds"
+    ]
+  },
+  "update_message_labels": {
+    "properties": [
+      "addLabelIds",
+      "messageId",
+      "removeLabelIds"
+    ],
+    "required": [
+      "messageId"
+    ]
+  },
+  "unlabel_message": {
+    "properties": [
+      "labelIds",
+      "messageId"
+    ],
+    "required": [
+      "messageId",
+      "labelIds"
+    ]
+  },
+  "apply_sensitive_message_label": {
+    "properties": [
+      "labelOption",
+      "messageId"
+    ],
+    "required": [
+      "messageId",
+      "labelOption"
+    ]
+  },
+  "trash_message": {
+    "properties": [
+      "messageId"
+    ],
+    "required": [
+      "messageId"
+    ]
+  },
+  "untrash_message": {
+    "properties": [
+      "messageId"
+    ],
+    "required": [
+      "messageId"
+    ]
+  },
+  "mark_message_spam": {
+    "properties": [
+      "messageId"
+    ],
+    "required": [
+      "messageId"
+    ]
+  },
+  "unmark_message_spam": {
+    "properties": [
+      "messageId"
+    ],
+    "required": [
+      "messageId"
+    ]
+  },
+  "create_label": {
+    "properties": [
+      "autoCreateParentLabels",
+      "color",
+      "colorPreset",
+      "displayName",
+      "labelListVisibility",
+      "messageListVisibility"
+    ],
+    "required": [
+      "displayName"
+    ]
+  },
+  "create_filter": {
+    "properties": [
+      "action",
+      "criteria"
+    ],
+    "required": [
+      "criteria",
+      "action"
+    ]
+  },
+  "update_label": {
+    "properties": [
+      "color",
+      "colorPreset",
+      "displayName",
+      "labelId",
+      "labelListVisibility",
+      "messageListVisibility"
+    ],
+    "required": [
+      "labelId"
+    ]
+  },
+  "list_filters": {
+    "properties": [
+      "pageSize",
+      "pageToken"
+    ],
+    "required": []
+  }
+}

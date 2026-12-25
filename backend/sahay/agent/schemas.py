@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from .verify import CITE
 
-_REF = r"(?:[a-z_]+#[a-z0-9-]+|tool:[a-z_]+)"
+_REF = r"(?:[a-z_][a-z0-9_-]*#[a-z0-9-]+|tool:[a-z_]+)"
 # "[[tool:x]]", "[tool:x, doc#part]" and "[tool:x], [doc#part]": the ways a model writes sources other than "[tool:x]"
 _CITE_GROUP = re.compile(rf"\[[\[ ]*{_REF}(?:[ ,;\[\]]+{_REF})*[ \]]*\]")
 

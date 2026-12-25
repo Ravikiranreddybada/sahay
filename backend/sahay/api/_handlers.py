@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import hmac
 import json
 import logging
@@ -31,11 +32,15 @@ from ..obs.logging import configure_logging, request_context
 from ..obs.sse import SSEReplayBuffer
 from ..reliability.ratelimit import TokenBucket
 from ..store import sandbox
-from ..store.checkpoint import setup_checkpointer
+from ..store.checkpoint import open_checkpointer
 from ..store.demo_accounts import Account, DemoAccounts, EmailTaken
 from ..store.erasure import retry_pending
+from ..store.lock import verify as verify_lock
 from ..store.retention import run_if_enabled
 from ..store.sandbox import sweep_sandboxes
+from ..tenancy import events, jobs
+from ..tenancy.catalog import DEFAULT_ORG, ORGS
+from ..tenancy.settings import scope_key
 from .client_ip import client_ip, proxy_networks, public_rate_limit
 from .idle import keep_awake, maintenance_due, note_visit
 
@@ -63,6 +68,7 @@ class FeedbackIn(BaseModel):
 class LoginIn(BaseModel):
     persona: str = Field(description="U1001 | U1002 | U1003 | ops")
     visitor: str | None = Field(None, max_length=64, description="signed demo visitor token from an earlier login")
+    org: str | None = Field(None, max_length=16, pattern=r"^[a-z]+$", description="a fictional demo organisation from /v1/orgs")
 
 
 class ResolveIn(BaseModel):
@@ -98,7 +104,24 @@ class DocumentConfirmIn(BaseModel):
     results: list[LabValue] | None = Field(None, max_length=40)
 
 
+def check_platform(s: Settings) -> None:
+    """Rules for a deployment that serves real clients."""
+    if not s.platform_live:
+        return
+    if s.env == "demo":
+        raise RuntimeError("SAHAY_PLATFORM_LIVE needs its own deployment and database, not the public demo")
+    if s.mcp_public_url:
+        raise RuntimeError("SAHAY_MCP_PUBLIC_URL is not supported with SAHAY_PLATFORM_LIVE")
+    if s.env == "dev":
+        return
+    if not s.connection_keys:
+        raise RuntimeError("SAHAY_CONNECTION_KEYS is required with SAHAY_PLATFORM_LIVE")
+    if s.connection_keys == s.auth_secret or s.connection_keys == s.outbox_encryption_key:
+        raise RuntimeError("SAHAY_CONNECTION_KEYS must not reuse another secret")
+
+
 def check_settings(s: Settings) -> None:
+    check_platform(s)
     if s.env == "demo":
         if not s.dev_login:
             raise RuntimeError("demo requires the public demo login (SAHAY_DEV_LOGIN=true)")
@@ -155,14 +178,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             app.state.db_pool = create_pool(s)
             await app.state.db_pool.open()
             stack.push_async_callback(app.state.db_pool.close)
-            from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
-
-            cp: Any = await stack.enter_async_context(AsyncPostgresSaver.from_conn_string(s.database_url))
-            await setup_checkpointer(s.database_url, cp)
-        else:
-            from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
-
-            cp = await stack.enter_async_context(AsyncSqliteSaver.from_conn_string(str(s.checkpoint_db)))
+        cp = await stack.enter_async_context(open_checkpointer(s, getattr(app.state, "db_pool", None)))
+        if s.platform_live and s.database_url:
+            await verify_lock(app.state.db_pool)
         redis = None
         if s.redis_url:
             redis = create_redis_client(s)
@@ -197,7 +215,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
             assert agent.deps.sql is not None  # build_agent always sets one
             gateway, app.state.mcp, app.state.mcp_app = mcp_gateway.build(
-                hub=lambda: agent.deps.hub, allow=allow, sql=agent.deps.sql, base_url=s.mcp_public_url, web_url=s.web_public_url)
+                hub=lambda: agent.deps.hub, allow=allow, sql=agent.deps.sql, base_url=s.mcp_public_url, web_url=s.web_public_url,
+                documents=lambda: agent.deps.index.chunks)
             await stack.enter_async_context(gateway.session_manager.run())
         sweeper = asyncio.create_task(_reminder_loop(app, s.reminder_interval_s)) if s.env == "dev" and s.reminder_interval_s > 0 else None
         # Outside dev the worker process owns retention and erasure retries.
@@ -258,6 +277,8 @@ async def _maintenance_loop(app: FastAPI, every_s: int = 60) -> None:
         try:
             await retry_pending(agent)
             await sweep_sandboxes(agent)
+            await events.run_once(agent.deps, app.state.channels.email, app.state.settings)
+            await jobs.run_once(agent.deps, app.state.channels.email, app.state.settings)
             await agent.deps.sql.execute("domain", "DELETE FROM revoked_sessions WHERE expires_at < ?", (time.time(),))
             if loop.time() >= next_retention:
                 await run_if_enabled(agent.deps.sql, app.state.settings, agent.flags)
@@ -411,16 +432,29 @@ def _sse(ev: dict[str, Any]) -> bytes:
 
 
 # ------------------------------------------------------------------------------- auth
+def _demo_only(s: Settings) -> None:
+    """The demo sign-ins exist on the demo and on a laptop, never on a platform that serves clients."""
+    if not s.dev_login or s.platform_live:
+        raise HTTPException(404, "Not found")
+
+
 async def dev_login(body: LoginIn, req: Request) -> dict[str, Any]:
     """Public demo sign-in. Members are synthetic families; "ops" is read-only without the ops key."""
     s: Settings = req.app.state.settings
-    if not s.dev_login:
-        raise HTTPException(404, "Not found")
+    _demo_only(s)
     await _limit(req, f"login:{client_ip(req)}")
     visitor, signed = sandbox.read_visitor(s.auth_secret, body.visitor)
 
+    org = body.org or DEFAULT_ORG
+    if org != DEFAULT_ORG and org not in ORGS:
+        raise HTTPException(400, "Unknown demo organisation")
+    scope = scope_key(visitor, org)
+
     def session(sub: str, role: str) -> dict[str, Any]:
-        return {"token": auth.issue(s.auth_secret, sub, role, s.token_ttl_s), "role": role, "sub": sub, "visitor": signed}
+        return {"token": auth.issue(s.auth_secret, sub, role, s.token_ttl_s, org), "role": role, "sub": sub, "visitor": signed, "org": org}
+
+    if body.persona == "ops" and org != DEFAULT_ORG:
+        return session(f"viewer-{scope}", "viewer")  # an organisation's console sees its own visitor only
 
     if body.persona == "ops":
         supplied = req.headers.get("x-ops-key")
@@ -433,9 +467,9 @@ async def dev_login(body: LoginIn, req: Request) -> dict[str, Any]:
         return session(f"viewer-{visitor}", "viewer")
     if body.persona not in DEMO_PERSONAS:
         raise HTTPException(400, "Unknown demo persona")
-    if not _sandboxed(s):
+    if org == DEFAULT_ORG and not _sandboxed(s):
         return session(body.persona, "member")
-    return session(await sandbox.ensure_sandbox(_agent(req).deps.sql, body.persona, visitor), "member")
+    return session(await sandbox.ensure_sandbox(_agent(req).deps.sql, body.persona, scope, org), "member")
 
 
 def _sandboxed(s: Settings) -> bool:
@@ -465,8 +499,7 @@ def _account_session(s: Settings, a: Account) -> dict[str, Any]:
 
 async def dev_signup(body: SignupIn, req: Request) -> dict[str, Any]:
     s: Settings = req.app.state.settings
-    if not s.dev_login:
-        raise HTTPException(404, "Not found")
+    _demo_only(s)
     await _limit(req, f"login:{client_ip(req)}")
     try:
         account = await _demo_accounts(req).create(body.email, body.name, body.city, body.password)
@@ -477,8 +510,7 @@ async def dev_signup(body: SignupIn, req: Request) -> dict[str, Any]:
 
 async def dev_signin(body: SigninIn, req: Request) -> dict[str, Any]:
     s: Settings = req.app.state.settings
-    if not s.dev_login:
-        raise HTTPException(404, "Not found")
+    _demo_only(s)
     await _limit(req, f"login:{client_ip(req)}")
     account = await _demo_accounts(req).check(body.email, body.password)
     if account is None:
@@ -492,7 +524,8 @@ class NeonIn(BaseModel):
 
 async def neon_signin(body: NeonIn, req: Request) -> dict[str, Any]:
     s: Settings = req.app.state.settings
-    if not s.dev_login or not s.neon_auth_url:
+    _demo_only(s)
+    if not s.neon_auth_url:
         raise HTTPException(404, "Not found")
     await _limit(req, f"login:{client_ip(req)}")
     who = await asyncio.to_thread(auth.verify_neon, s.neon_auth_url, body.token)
@@ -503,6 +536,23 @@ async def neon_signin(body: NeonIn, req: Request) -> dict[str, Any]:
     return _account_session(s, account)
 
 
+class DevStaffIn(BaseModel):
+    email: str = Field(min_length=3, max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+async def dev_staff(body: DevStaffIn, req: Request) -> dict[str, Any]:
+    """Laptop only: stands in for the identity provider, so the live console can be used without one."""
+    s: Settings = req.app.state.settings
+    if s.env != "dev" or not s.dev_login or not s.platform_live:
+        raise HTTPException(404, "Not found")
+    await _limit(req, f"login:{client_ip(req)}")
+    email = body.email.casefold()
+    sub = "dev-" + hashlib.sha256(email.encode()).hexdigest()[:16]
+    return {"token": auth.issue(s.auth_secret, sub, "member", s.token_ttl_s, email=email), "role": "member", "sub": sub, "email": email}
+
+
+if Settings().env == "dev":
+    app.add_api_route("/v1/auth/dev-staff", dev_staff, methods=["POST"], dependencies=[Depends(public_rate_limit)])
 if Settings().env in {"dev", "demo"}:
     app.add_api_route("/v1/auth/neon", neon_signin, methods=["POST"], dependencies=[Depends(public_rate_limit)])
     app.add_api_route("/v1/auth/dev-login", dev_login, methods=["POST"], dependencies=[Depends(public_rate_limit)])

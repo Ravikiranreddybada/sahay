@@ -24,7 +24,7 @@ from typing import Any
 import numpy as np
 
 from ..obs import metrics
-from ..rag.embed import Embedder
+from ..rag.embed import Embedder, embed_query
 from .cache import CACHEABLE_INTENTS
 from .ratelimit import REDIS_LUA, TokenBucket
 
@@ -59,7 +59,8 @@ return 1
 class RedisAdmissionController:
     """Atomic per-turn leases bound global provider concurrency across replicas."""
 
-    def __init__(self, redis: Any, limit: int, *, key: str = "sahay:admission:turns", lease_s: float = 120) -> None:
+    def __init__(self, redis: Any, limit: int, *, key: str = "sahay:admission:turns", lease_s: float = 120,
+                 report: bool = True) -> None:
         if limit < 1 or lease_s <= 0:
             raise ValueError("limit and lease_s must be positive")
         self.r, self.limit, self.key, self.lease_ms = redis, limit, key, max(1, int(lease_s * 1000))
@@ -67,11 +68,13 @@ class RedisAdmissionController:
         self._release = redis.register_script(ADMISSION_RELEASE_LUA)
         self._renew = redis.register_script(ADMISSION_RENEW_LUA)
         self._held: dict[asyncio.Task, list[str]] = {}
+        self._report = report  # only the platform-wide limit is shown in the metrics
 
     async def _acquire_lease(self, token: str) -> tuple[bool, int]:
         try:
             allowed, active = await self._acquire(keys=[self.key], args=[self.limit, self.lease_ms, token])
-            metrics.GLOBAL_IN_FLIGHT.set(int(active))
+            if self._report:
+                metrics.GLOBAL_IN_FLIGHT.set(int(active))
             return bool(allowed), int(active)
         except Exception as exc:
             log.error("redis admission unavailable; rejecting turn: %s", type(exc).__name__)
@@ -80,7 +83,8 @@ class RedisAdmissionController:
     async def _release_lease(self, token: str) -> int:
         try:
             active = int(await self._release(keys=[self.key], args=[token]))
-            metrics.GLOBAL_IN_FLIGHT.set(active)
+            if self._report:
+                metrics.GLOBAL_IN_FLIGHT.set(active)
             return active
         except Exception as exc:
             log.error("redis admission release failed: %s", type(exc).__name__)
@@ -216,7 +220,7 @@ class RedisSemanticCache:
         if not rows:
             metrics.CACHE.labels("miss").inc()
             return None
-        q = (await asyncio.get_running_loop().run_in_executor(None, self.e.embed, [query]))[0]
+        q = await asyncio.get_running_loop().run_in_executor(None, embed_query, self.e, query)
         sims = await asyncio.get_running_loop().run_in_executor(None, _score_cache_rows, rows, q)
         i = int(np.argmax(sims))
         if sims[i] >= self.threshold:
@@ -241,7 +245,7 @@ class RedisSemanticCache:
         if intent not in CACHEABLE_INTENTS or not shared:
             return
         key = self._key(intent, prompt_version, kb_version, language, tenant, channel)
-        vec = (await asyncio.get_running_loop().run_in_executor(None, self.e.embed, [query]))[0]
+        vec = await asyncio.get_running_loop().run_in_executor(None, embed_query, self.e, query)
         entry = {"vec": [round(float(x), 5) for x in vec], "value": value, "exp": time.time() + self.ttl}
         try:
             await self.r.eval("""

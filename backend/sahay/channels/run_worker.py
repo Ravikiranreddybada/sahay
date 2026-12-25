@@ -1,4 +1,4 @@
-"""Process entrypoint for the durable WhatsApp worker.
+"""Process entrypoint for the durable message worker (WhatsApp and e-mail).
 
 Example (run as a separate ECS/Kubernetes worker deployment):
 ``python -m sahay.channels.run_worker``.
@@ -22,9 +22,14 @@ from typing import Any
 from ..config import get_settings
 from ..factory import build_agent, build_channels, create_redis_client
 from ..obs import metrics
-from ..store.checkpoint import setup_checkpointer
+from ..store.checkpoint import open_checkpointer
 from ..store.erasure import retry_pending
+from ..store.lock import verify as verify_lock
+from ..store.pool import create_pool
 from ..store.retention import run_if_enabled
+from ..store.tenant import every_org
+from ..tenancy import events, jobs
+from .dispatch import by_channel
 from .whatsapp import Inbound
 from .worker import OutboxWorker
 
@@ -157,36 +162,37 @@ async def _main() -> None:
         if settings.redis_url:
             redis = create_redis_client(settings)
             stack.push_async_callback(redis.aclose)
+        pool = None
         if settings.database_url:
-            # The same durable conversation state as the API, so a confirmation that is
-            # waiting survives a restart and any worker can resume it.
-            from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
-
-            checkpointer: Any = await stack.enter_async_context(AsyncPostgresSaver.from_conn_string(settings.database_url))
-            await setup_checkpointer(settings.database_url, checkpointer)
-        else:
-            from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
-
-            checkpointer = await stack.enter_async_context(
-                AsyncSqliteSaver.from_conn_string(str(settings.checkpoint_db)))
-        agent = await stack.enter_async_context(build_agent(settings, checkpointer=checkpointer, redis=redis))
+            pool = create_pool(settings)
+            await pool.open()
+            stack.push_async_callback(pool.close)
+        if settings.platform_live:
+            stack.enter_context(every_org())  # the worker serves every client: queues, retention, erasure
+            if pool is not None:
+                await verify_lock(pool)
+        # The same durable conversation state as the API, so a confirmation that is
+        # waiting survives a restart and any worker can resume it.
+        checkpointer = await stack.enter_async_context(open_checkpointer(settings, pool))
+        agent = await stack.enter_async_context(build_agent(settings, checkpointer=checkpointer, redis=redis, pool=pool))
         channels = build_channels(agent, settings, settings.data_dir)
-        worker = OutboxWorker(channels.outbox, channels.whatsapp.deliver_outbox, lease_s=settings.outbox_lease_s)
+        worker = OutboxWorker(channels.outbox, by_channel({"whatsapp": channels.whatsapp.deliver_outbox, "email": channels.email.deliver_outbox}),
+                              lease_s=settings.outbox_lease_s)
         if not settings.database_url:
             # Dev: the API process runs reminders and maintenance against the same SQLite files.
             await _run_until_stopped([supervise("outbound", worker.dispatch_once, idle_s=1)])
             return
         from .inbound_jobs import AsyncInboundJobs
 
-        jobs = AsyncInboundJobs(agent.db_pool)
-        await jobs.check_schema()
+        intake = AsyncInboundJobs(agent.db_pool)
+        await intake.check_schema()
         owner = f"{socket.gethostname()}-{uuid.uuid4().hex[:8]}"
 
         async def inbound() -> bool:
-            job = await jobs.claim(owner, INBOUND_LEASE_S)
+            job = await intake.claim(owner, INBOUND_LEASE_S)
             if job is None:
                 return False
-            await process_inbound_job(jobs, channels, job, owner)
+            await process_inbound_job(intake, channels, job, owner)
             return True
 
         async def retention() -> bool:
@@ -198,11 +204,19 @@ async def _main() -> None:
             await retry_pending(agent)
             return False
 
+        async def scheduled() -> bool:
+            return await jobs.run_once(agent.deps, channels.email, settings)
+
+        async def told() -> bool:
+            return await events.run_once(agent.deps, channels.email, settings)
+
         loops: list[Awaitable[None]] = [
             supervise("inbound", inbound, idle_s=1),
             supervise("outbound", worker.dispatch_once, idle_s=1),
             supervise("retention", retention, idle_s=settings.retention_interval_s),
             supervise("erasure", erasure, idle_s=ERASURE_RETRY_INTERVAL_S),
+            supervise("scheduled", scheduled, idle_s=jobs.JOBS_EVERY_S),
+            supervise("events", told, idle_s=events.EVENTS_EVERY_S),
         ]
         if settings.reminder_interval_s > 0:
             loops.append(supervise("reminders", lambda: sweep_reminders_once(agent.db_pool, channels.reminders),

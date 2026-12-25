@@ -359,6 +359,24 @@ class BriefLinks(UserStore):
                            "SELECT member, created_at, expires_at, opened FROM brief_shares WHERE user_id=?", (ctx.user_id,))
 
 
+class StaffApps(UserStore):
+    """Sign-ins to Slack, Gmail and Calendar, and work on a schedule. The tokens and the questions are sealed and are not exported."""
+
+    name = "staff_apps"
+
+    async def erase(self, ctx: Context) -> StoreReport:
+        if not await ctx.sql.table_exists("domain", "app_grants"):
+            return StoreReport(self.name, "erased", 0)
+        counts = await ctx.sql.transaction("domain", [
+            *((f"DELETE FROM {table} WHERE sub=?", (ctx.user_id,)) for table in ("app_grants", "app_sign_ins", "app_actions", "staff_alerts")),
+            ("DELETE FROM schedules WHERE created_by=?", (ctx.user_id,)),
+            ("UPDATE org_reports SET made_by='' WHERE made_by=?", (ctx.user_id,))])  # the report itself has no person in it
+        return StoreReport(self.name, "erased", sum(counts))
+
+    async def export(self, ctx: Context) -> Any:
+        return await _rows(ctx, "domain", "app_grants", "SELECT connection_id, created_at FROM app_grants WHERE sub=?", (ctx.user_id,))
+
+
 class MemoryNotes(UserStore):
     """What the person asked to be remembered across chats."""
 
@@ -373,6 +391,32 @@ class MemoryNotes(UserStore):
     async def export(self, ctx: Context) -> Any:
         return await _rows(ctx, "domain", "memory_notes", "SELECT text, created_at FROM memory_notes WHERE user_id=?",
                            (ctx.user_id,))
+
+
+class RefillRequests(UserStore):
+    """Requests to refill a medicine that wait for a pharmacist."""
+
+    name = "refill_requests"
+
+    async def erase(self, ctx: Context) -> StoreReport:
+        if not await ctx.sql.table_exists("domain", "refill_requests"):
+            return StoreReport(self.name, "erased", 0)
+        return StoreReport(self.name, "erased",
+                           await ctx.sql.execute("domain", "DELETE FROM refill_requests WHERE user_id=?", (ctx.user_id,)))
+
+    async def export(self, ctx: Context) -> Any:
+        return await _rows(ctx, "domain", "refill_requests",
+                           "SELECT request_id, medicine, status, created_at FROM refill_requests WHERE user_id=?", (ctx.user_id,))
+
+
+class Membership(UserStore):
+    """The sign-in's place in a live client. The client decides who has access, so the client removes it."""
+
+    name = "organisation_membership"
+    retention_reason = "your organisation manages your access; ask them to remove it"
+
+    async def export(self, ctx: Context) -> Any:
+        return await _rows(ctx, "domain", "org_people", "SELECT role, email, name, joined_at FROM org_people WHERE sub=?", (ctx.user_id,))
 
 
 class UploadedDocuments(UserStore):
@@ -424,7 +468,7 @@ class DomainRecords(UserStore):
 # the links that are still present.
 REGISTRY: tuple[UserStore, ...] = (
     Conversations(), Traces(), Handoffs(), OutboundMessages(), InboundMessages(), WriteReplays(), ReminderHistory(), McpConnections(),
-    MedicineReminders(), BriefLinks(), MemoryNotes(),
+    MedicineReminders(), BriefLinks(), MemoryNotes(), RefillRequests(), Membership(), StaffApps(),
     WhatsAppState(), AccessAudit(), ConsentRecords(), Disclaimers(), UploadedDocuments(), DomainRecords(),
 )
 
