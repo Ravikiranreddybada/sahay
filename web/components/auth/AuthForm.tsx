@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Clover, { Arrow } from "@/components/Icons";
 import { enterAsPersona, getAccount, logIn, signUp } from "@/lib/account";
 import { finishGoogle, googleEnabled, isGoogleReturn, startGoogle } from "@/lib/neonAuth";
+import { wakeServer } from "@/lib/wake";
 import { PERSONAS } from "@/lib/personas";
 import s from "./auth.module.css";
 
@@ -35,6 +36,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
   const [show, setShow] = useState(false);
   const [pending, setPending] = useState<Pending>(null);
   const [ready, setReady] = useState(false);
+  const [waking, setWaking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState<string | null>(null);
@@ -46,6 +48,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
     const a = getAccount();
     if (a) setSignedIn(a.name);
     setReady(true);
+    void wakeServer(setWaking);
     if (!isGoogleReturn()) return;
     setPending("google");
     finishGoogle().then(() => window.location.assign("/app")).catch(failed);
@@ -105,6 +108,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
           <h1 id="auth-title" className={s.title}>{title}</h1>
           <p className={s.lede}>{lede}</p>
           {notice && <p className={s.notice} role="status">{notice}</p>}
+          {waking && <p className={s.notice} role="status">Waking the server. The free demo can take up to a minute.</p>}
           {signedIn && mode === "login" && (
             <p className={s.notice}>You are signed in as <b>{signedIn}</b>. <a href="/app">Open Sahay</a></p>
           )}
