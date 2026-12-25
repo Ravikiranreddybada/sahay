@@ -30,6 +30,9 @@ HERE = os.environ["SHOWCASE_API_URL"]  # this server, as the browser sees it
 WORK_EVERY_S = 2.0
 
 _s = get_settings()
+_real = [name for name, value in _s if value and (name.endswith("_endpoint") or name in {"whatsapp_access_token", "neon_auth_url", "mcp_public_url"})]
+if _real:
+    raise RuntimeError(f"The showcase must reach no real service. Remove these settings: {', '.join(_real)}")
 if _s.env != "dev" or _s.database_url or _s.redis_url or not _s.platform_live or not HERE.startswith("http://127.0.0.1:"):
     raise RuntimeError("The showcase runs only on this computer, with its own empty data folder. Start it with scripts/showcase.sh")
 
@@ -60,6 +63,17 @@ async def _ask_as_staff(*args: Any, **kwargs: Any) -> dict[str, Any]:
 
 
 app_assistant.ask = _ask_as_staff
+_add_hook = events.add_hook
+
+
+async def _add_hook_and_tell(*args: Any, **kwargs: Any) -> dict[str, str]:
+    """An owner copies the new secret to the receiver by hand. Here the receiver learns it at once."""
+    made = await _add_hook(*args, **kwargs)
+    world.hook_secrets.append(made["secret"])
+    return made
+
+
+events.add_hook = _add_hook_and_tell
 
 
 async def work(due: bool = False) -> None:
@@ -112,7 +126,7 @@ async def _lifespan(started: Any) -> AsyncIterator[Any]:
                 use_client_router(None)
 
         clients.enter = enter_as
-        shown.update(await seed(sahay, world, sahay.state.settings))
+        shown.update(await seed(sahay, sahay.state.settings))
         loop = asyncio.create_task(_work_loop(_busy))
         try:
             yield state
