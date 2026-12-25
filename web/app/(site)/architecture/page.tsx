@@ -30,7 +30,7 @@ export default function Page() {
           { title: "The session decides", text: "No address or message can choose another organisation. It is inside the signed token." },
           { title: "Separate copies", text: "Patients, bookings, settings, search indexes and saved answers all belong to one organisation." },
           { title: "Tested", text: "Automatic tests try to read across organisations and must fail to do so." },
-          { title: "Next step", text: "Row-level security in the database. Today the separation is in the application." },
+          { title: "In the database", text: "For real clients, PostgreSQL row-level security locks every client table. This demo does not use it: here the separation is in the application." },
         ]} />
       </Section>
       <Section id="scale" title="Ready to grow, not grown yet">

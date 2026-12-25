@@ -12,5 +12,6 @@ A message that should get emergency guidance and does not is a safety problem. R
 The code in this repository and the public demo. Please do not run load tests or automated scans against the demo.
 
 ## What is not there yet
-Tenant separation is in the application only (no PostgreSQL row-level security), and no external penetration test was done.
+The public demo separates its invented organisations in the application only. The PostgreSQL row-level security for real clients
+(`backend/sahay/store/lock.py`) is not used there. No external penetration test was done.
 See [the safety design](docs/03-architecture/safety-and-guardrails.md).

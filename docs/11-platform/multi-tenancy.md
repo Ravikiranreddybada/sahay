@@ -56,6 +56,7 @@ A free-text prompt box would let a tenant remove the safety rules, so there is n
 ## Known limits
 
 - The catalogue is code (`sahay/tenancy/catalog.py`). Adding an organisation needs a deploy.
-- Isolation is by application checks. There is no PostgreSQL row-level security on these tables yet.
+- On the demo, isolation is by application checks. A database for real clients also gets PostgreSQL row-level security on every client table
+  (`backend/sahay/store/lock.py`, `tests/test_live_lock.py`); the API refuses to start without it.
 - The console opens without a login, because every visitor only sees a private copy. A real product needs
   staff accounts for each organisation.
