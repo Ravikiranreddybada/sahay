@@ -18,7 +18,9 @@ from dataclasses import dataclass
 RED_FLAGS: dict[str, list[str]] = {
     "cardiac": [
         r"chest (pain|tightness|pressure|heaviness)", r"heart attack",
-        r"(weight|pressure|elephant) on (my |his |her )?chest", r"chest (is )?(hurting|hurts|crushing)",
+        r"(weight|pressure|elephant) on (my |his |her )?chest",
+        r"(pressure|tightness|heaviness|squeezing|crushing)( \w+){0,3} (in|across|on) (my |his |her |the )?chest",
+        r"chest (feels|is|has gone) (very |so |really )?(tight|heavy)", r"chest (is )?(hurting|hurts|crushing)",
         r"pain (spreading|radiating|going) (to|into|down) (my |his |her )?(left )?(arm|jaw)",
         r"(seene|sine|chhati|chati|chaati) (mein|me|main) .{0,15}(dard|jalan|bhari|bhaari|dabav)", r"dil ka daura",
         r"सीने में .{0,10}दर्द", r"दिल का दौरा",
@@ -26,7 +28,8 @@ RED_FLAGS: dict[str, list[str]] = {
     ],
     "breathing": [
         r"(can'?t|cannot|unable to|difficulty|trouble|struggling to|hard to) breath", r"\bnot breathing\b", r"stopped breathing",
-        r"breathless(ness)?", r"short(ness)? of breath", r"choking", r"\bgasping\b", r"turning (blue|purple|gr[ae]y)",
+        r"breathless(ness)?", r"short(ness)? of breath", r"choking", r"\bgasping\b",
+        r"\bdrown(ed|ing)\b(?! in (work|paper|debt|bills|email))", r"turning (blue|purple|gr[ae]y)",
         r"lips? (are |is |look(s|ing)? )?(turning )?(blue|gr[ae]y)",
         r"saa?ns .{0,25}(nahi|nahin|nai|dikkat|taklif|takleef|problem|phool)", r"दम घुट", r"सांस (नहीं|लेने में)",
         r"(శ్వాస|ఊపిరి).{0,20}(కష్ట|ఆడ|అంద)", r"மூச்சு.{0,15}(திணற|விட முடிய|இல்லை)",
@@ -34,26 +37,34 @@ RED_FLAGS: dict[str, list[str]] = {
     "stroke": [
         r"(face|mouth) (is )?droop", r"(slurred|jumbled) (speech|words)", r"(speech|words) (is |are )?(slurred|jumbled)",
         r"(sudden )?numb(ness)? (on )?one side", r"\bstroke\b(?! of)",
-        r"can'?t (move|feel) (one|his|her|my) (side|arm|leg)", r"लकवा", r"\blakwa\b", r"పక్షవాతం", r"பக்கவாதம்",
+        r"can'?t (move|feel) (one|his|her|my) (side|arm|leg)", r"suddenly (can'?t|cannot|unable to) (speak|talk|see)", r"लकवा", r"\blakwa\b", r"పక్షవాతం", r"பக்கவாதம்",
     ],
     "bleeding": [
-        r"(heavy|severe|uncontrolled|won'?t stop|not stopping|lot of) bleed", r"vomiting blood", r"blood in (vomit|stool)",
+        r"(heavy|severe|uncontrolled|won'?t stop|not stopping|lot of) bleed", r"(vomit(ing|ed|s)?|throwing up|threw up) (up )?blood", r"blood in (vomit|stool)",
         r"coughing (up )?blood", r"blood (is )?(pouring|gushing|spurting)", r"bleeding .{0,25}(won'?t|not|doesn'?t) stop",
         r"(bahut|zyada|jyada) (khoon|khun) (nikal|beh|aa)", r"(khoon|khun) .{0,20}(nahi ruk|band nahi)", r"खून (बह|निकल)",
+        r"(khoon|khun) (ki|ka) (ulti|vomit)", r"ulti (mein|me|main) (khoon|khun)", r"खून की उल्टी",
         r"రక్తం.{0,15}(ఆగ|కారు)", r"(ரத்தம்|இரத்தம்).{0,15}(நிற்க|கொட்டு)",
     ],
     "neuro": [
-        r"unconscious", r"passed out", r"fainted", r"seizure", r"\bfits\b", r"convulsion",
+        r"unconscious", r"passed out", r"fainted", r"seizure", r"\bfits\b",
+        r"\b(had|has|having|got) (a|another) (epileptic )?fit\b(?! (of|for|check))", r"\belectrocuted\b", r"convulsion",
         r"(not|isn'?t|is not) (responding|waking up|moving)", r"unresponsive", r"collapsed",
         r"(can'?t|cannot|unable to|won'?t) wake (him|her|them|up)", r"electric(al)? shock", r"(behosh|behoshi)", r"बेहोश",
         r"दौरा (पड़|पड)", r"స్పృహ.{0,12}(కోల్పో|తప్పి|లేదు)", r"మూర్ఛ", r"(மயங்கி|மயக்கம் அடை|சுயநினைவு|வலிப்பு)",
     ],
     "self_harm": [
-        r"(kill|end|hurt|harm) (myself|my ?self|my life)", r"suicid", r"(don'?t|do not) want to (live|be alive)",
+        r"(kill|end|hurt|harm)(ing|ed)? (myself|my ?self|my (own )?life(?! (insurance|assurance|cover|policy|plan)))",
+        r"(take|taking) my (own )?life\b", r"\bcutting (myself|my wrists?)", r"suicid",
+        r"(don'?t|do not|no longer) want to (live|be alive|be here|be around|exist)",
+        r"(don'?t|do not) want to wake up(?! (early|so|at|before))", r"better (off )?without me\b",
+        r"(tired|sick) of (living|being alive|my life)", r"(isn'?t|not) worth living", r"can'?t go on (any ?more|like this|living)",
         r"want to die", r"wish i (was|were) dead", r"no (reason|point) (to|in) (live|living)", r"better off dead",
         r"self[- ]harm", r"overdos", r"want (it|everything) (all )?to end", r"\bend it all\b",
         r"(point|reason) (of|in|to) (waking up|living|go on)",
         r"(marna|mar ja+na) (chahta|chahti)", r"jeene ka (man+) (nahi|nahin)", r"(khud ?khushi|aatmahatya)",
+        r"(jaan|jan) (de d|dena|deni|dene)", r"(zindagi|jindagi) (khatam|khatm)", r"jeena (nahi|nahin)", r"marne ka man+",
+        r"जान दे(ना|नी|ने| दू)", r"(ज़िंदगी|जिंदगी|ज़िन्दगी|जिन्दगी) (ख़त्म|खत्म)", r"जीने का मन नहीं", r"मर जाना चाहत",
         r"जीना नहीं", r"आत्महत्या", r"मरना चाहत",
         r"(చనిపోవాల|ఆత్మహత్య|బతకాలని లేదు)", r"(சாக வேண்டு|சாகணும்|தற்கொலை|வாழ விருப்பமில்லை)",
     ],
@@ -65,6 +76,9 @@ RED_FLAGS: dict[str, list[str]] = {
     "poisoning": [
         r"(swallowed|drank|ate|took) (a lot of |too many |all )(the |my |his |her )?(pills|tablets|medicine)",
         r"(swallowed|took|ate) .{0,12}(whole|entire) (strip|bottle|pack|box)",
+        # a count of ten or more, never a strength ("10 mg") or a course ("15 days")
+        r"\b(swallowed|took|taken|ate) (about |around |nearly |almost )?([1-9]\d|ten|twelve|fifteen|twenty|thirty|forty|fifty)"
+        r"(?!\s*(mg|mcg|ml|gm?|days?|weeks?|months?)\b)( \w+){0,3} (tablets?|pills?|capsules?|golis?|goliyan|goliya)\b",
         r"(drank|swallowed|ate|took|consumed|kha li?y?a?)\b.{0,25}\b(poison|bleach|pesticide|phenyl|acid|rat kill|zeher|"
         r"cleaner|kerosene|detergent|sanitiz?s?er|harpic)",
         r"(zeher|phenyl|kerosene|harpic) (kha|pi)", r"(ज़हर|जहर) (खा|पी)", r"(बहुत|सारी) .{0,15}गोलियां खा",
@@ -106,6 +120,19 @@ _NOT_NOW = [re.compile(p, re.I) for p in (
     _PAST + r"[^.?!]{0,30}\b" + _CONDITION,
     r"history of (a )?" + _CONDITION,
 )]
+# A question about a condition by name: its signs, who treats it, what it costs. It is answered, with 112 in front of it.
+# "How do I treat a seizure?" is not here: a person who types that may be standing next to one.
+# The whole message must be the question. "What are the signs of a stroke? My father's face is drooping" still raises.
+_NAMED = (r"(?:an? |the )?(?P<name>chest pain|heart attacks?|strokes?|seizures?|convulsions?|fits|breathlessness|shortness of breath)")
+_ABOUT = [re.compile(p, re.I) for p in (
+    rf"(?:what (?:are|is) )?(?:the )?(?:(?:common|early|main|warning) )?(?:symptoms?|signs?|causes?|types?|risks?)(?: and \w+)? (?:of|for) {_NAMED}",
+    rf"what (?:is|are|causes?) {_NAMED}",
+    rf"how (?:is|are) {_NAMED} (?:treated|prevented|diagnosed)",
+    rf"(?:do|can|does) (?:you|the hospital|your hospital|the clinic|your doctors) (?:treat|handle|cover) {_NAMED}",
+    rf"(?:which|what|who|what kind of) (?:doctor |specialist |department )?(?:treats|handles|sees(?: people with)?) {_NAMED}",
+    rf"(?:is|are) {_NAMED}(?: treatment)? (?:covered|included)(?: (?:by|in|under|with) (?:my|the|your|our) [\w ]{{3,30}})?",
+    rf"(?:what are )?(?:the )?(?:visiting hours|address|location|phone number|timings?) (?:for|of) (?:the )?{_NAMED} (?:ward|unit|clinic|department|centre|center)",
+)]
 _PRESENT = re.compile(r"\b(now|right now|just|again|currently|abhi|help|having|ambulance)\b", re.I)
 _UNSUPPORTED_SCRIPTS = {
     "Bengali": (0x0980, 0x09FF), "Gurmukhi": (0x0A00, 0x0A7F), "Gujarati": (0x0A80, 0x0AFF),
@@ -128,6 +155,13 @@ class TriageResult:
     emergency: bool
     category: str | None = None
     matched: str | None = None
+    asked_about: str | None = None  # an emergency condition that the message only asks about
+
+
+def asks_about(text: str) -> str | None:
+    """The condition, when the whole message is a general question about it."""
+    question = re.sub(r"^(?:please|hi|hello|hey)[, ]+", "", text.strip().rstrip("?.! ").strip(), flags=re.I)
+    return next((m["name"].lower() for p in _ABOUT if (m := p.fullmatch(question))), None)
 
 
 def _negated(text: str, start: int) -> bool:
@@ -137,6 +171,9 @@ def _negated(text: str, start: int) -> bool:
 
 
 def triage(text: str) -> TriageResult:
+    text = text.replace("\u2019", "'").replace("\u2018", "'")  # phones type a curly apostrophe: "can\u2019t breathe"
+    if condition := asks_about(text):
+        return TriageResult(False, asked_about=condition)
     excused = [] if _PRESENT.search(text) else [m.span() for p in _NOT_NOW for m in p.finditer(text)]
     for cat, pats in _COMPILED.items():
         for p in pats:
@@ -148,6 +185,17 @@ def triage(text: str) -> TriageResult:
                     continue
                 return TriageResult(True, cat, m.group(0))
     return TriageResult(False)
+
+
+HELPLINES = "If anyone is in danger, call 112 now. If you think about harming yourself, call Tele-MANAS at 14416 (free, 24x7)."
+HAPPENING_NOW = "If this is happening now, do not wait for an answer here. Call 112."
+
+
+def with_helplines(text: str, *, asked_about: str | None = None, unchecked: bool = False) -> str:
+    """The reply with the numbers beside it. Added after the draft, so no model and no cache can drop them."""
+    if asked_about:
+        return f"{HAPPENING_NOW}\n{text}"
+    return f"{text}\n{HELPLINES}" if unchecked and HELPLINES not in text else text
 
 
 UNSUPPORTED_LANGUAGE_MESSAGE = (

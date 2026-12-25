@@ -50,3 +50,4 @@ CLIENT_REFUSED = Counter("sahay_client_refused_total", "Turns refused by a limit
 OUTSIDE_ERRORS = Counter("sahay_outside_service_errors_total", "Failed requests to a client's own services", ["kind"])
 GROUNDING = Counter("sahay_grounding_total", "Verifier verdicts", ["verdict"])
 ESCALATIONS = Counter("sahay_escalations_total", "Emergency / human escalations", ["reason"])
+URGENCY_CHECKS = Counter("sahay_urgency_checks_total", "Model checks for an emergency that the rules did not find", ["result"])

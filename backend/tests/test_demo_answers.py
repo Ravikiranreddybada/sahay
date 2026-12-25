@@ -84,7 +84,7 @@ async def test_a_failed_record_read_never_breaks_a_model_raised_emergency(agent,
     from sahay.agent import graph
 
     async def urgent(router, text):
-        return "cardiac"
+        return graph.UrgencyCheck("cardiac")
 
     async def broken(*args, **kw):
         raise RuntimeError("database is away")
