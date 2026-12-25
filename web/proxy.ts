@@ -3,6 +3,9 @@ import { frameAncestors, liveDestination, widgetKey } from "@/lib/live";
 
 const live = process.env.NEXT_PUBLIC_PLATFORM_LIVE === "true";
 
+// scripts/showcase.sh only: its made-up hospital website has a local address, which a client can never save.
+const showcaseSite = process.env.NODE_ENV === "development" ? process.env.SHOWCASE_SITE : undefined;
+
 const API = process.env.BACKEND_URL ?? "http://127.0.0.1:8000";
 
 /** Only the website chat may stand inside another page, and only on the websites that the client saved. */
@@ -12,7 +15,8 @@ async function ancestors(request: NextRequest): Promise<string> {
   const from = request.headers.get("x-forwarded-for");
   try {
     const found = await fetch(`${API.replace(/\/$/, "")}/v1/widget/${key}`, { cache: "no-store", signal: AbortSignal.timeout(8000), headers: from ? { "x-forwarded-for": from } : {} });
-    return frameAncestors(found.ok ? ((await found.json()) as { origins?: unknown }).origins : []);
+    const saved = frameAncestors(found.ok ? ((await found.json()) as { origins?: unknown }).origins : []);
+    return found.ok && showcaseSite ? `${saved} ${showcaseSite}` : saved;
   } catch (e) {
     console.error("The websites of a chat could not be read:", e instanceof Error ? e.name : "unknown"); // the page then opens nowhere
     return frameAncestors([]);
