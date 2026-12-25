@@ -116,3 +116,11 @@ def org_report_ready(organisation: str, period: str, link: str) -> Letter:
                   (f"The report about {organisation} for {period} is ready.",
                    "Sign in to read it. The numbers are not in this message."),
                   "Open the report", link)
+
+
+def staff_alert(what: str, urgent: bool, link: str) -> Letter:
+    """It says that something waits, not who or what: an e-mail box is not a place for health data."""
+    if urgent:
+        return Letter("Urgent: an emergency was reported in Sahay", ("The chat gave its emergency answer. Sign in and look at the request now.",),
+                      "Open the requests", link)
+    return Letter(f"{what[0].upper()}{what[1:]} waits in Sahay", ("Sign in to read it and to answer.",), "Open the requests", link)

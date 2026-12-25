@@ -31,6 +31,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)  # it writes each address, 
 PORTS = frozenset({443, 8443, 9443})
 MAX_BYTES = 4_000_000
 GOOD = frozenset({200, 201})
+ACCEPTED = frozenset(range(200, 300))
 CONNECT_S = 3.0
 MIN_TIME_S = 0.05
 MAX_BREAKERS = 1024
@@ -116,15 +117,22 @@ class Outbound:
             raise OutboundError("address")
         return sorted(found, key=lambda a: ":" in a)[0]  # IPv4 first: many hosts have no IPv6 route
 
+    def post(self, url: str, body: bytes, *, key: tuple[str, int], deadline: float, headers: Mapping[str, str]) -> None:
+        """Send a finished body. Every 2xx is a yes, and the answer itself is not read."""
+        self._guarded(key, lambda: self._send("POST", url, deadline, None, headers, None, ACCEPTED, body))
+
     def request(self, method: str, url: str, *, key: tuple[str, int], deadline: float, params: Mapping[str, str] | None = None,
                 headers: Mapping[str, str] | None = None, form: Mapping[str, str] | None = None,
                 statuses: frozenset[int] = GOOD) -> Answer:
         """`key` names the connection: a dead service stops only its own client. `deadline` is a time.monotonic() value."""
+        return self._guarded(key, lambda: self._send(method, url, deadline, params, headers, form, statuses))
+
+    def _guarded(self, key: tuple[str, int], send: Callable[[], Answer]) -> Answer:
         breaker = self._breaker(key)
         if not breaker.allow():
             raise OutboundError("unavailable")
         try:
-            answer = self._send(method, url, deadline, params, headers, form, statuses)
+            answer = send()
         except OutboundError as exc:
             OUTSIDE_ERRORS.labels(kind=exc.kind).inc()
             if exc.kind == "unavailable":
@@ -139,7 +147,7 @@ class Outbound:
         return answer
 
     def _send(self, method: str, url: str, deadline: float, params: Mapping[str, str] | None, headers: Mapping[str, str] | None,
-              form: Mapping[str, str] | None, statuses: frozenset[int]) -> Answer:
+              form: Mapping[str, str] | None, statuses: frozenset[int], content: bytes | None = None) -> Answer:
         parts = urlsplit(check_url(url))
         host, port = parts.hostname or "", parts.port or 443
         address = self._pin(host, port)
@@ -148,14 +156,14 @@ class Outbound:
             raise OutboundError("unavailable")
         target = httpx.URL(scheme="https", host=address, port=port, path=parts.path or "/", params=dict(params) if params else None)
         request = self._client.build_request(
-            method, target, data=dict(form) if form else None, timeout=httpx.Timeout(left, connect=min(CONNECT_S, left)),
+            method, target, data=dict(form) if form else None, content=content, timeout=httpx.Timeout(left, connect=min(CONNECT_S, left)),
             headers={"Accept": "application/json", **(headers or {}), "Accept-Encoding": "identity",
                      "Host": host if port == 443 else f"{host}:{port}"},
             extensions={"sni_hostname": host})  # the certificate is checked against the name, not the address
         try:
             response = self._client.send(request, stream=True)
             try:
-                return self._read(response, deadline, statuses)
+                return self._read(response, deadline, statuses, wanted=content is None)
             finally:
                 response.close()
         except httpx.HTTPError as exc:
@@ -163,10 +171,10 @@ class Outbound:
             raise OutboundError("unavailable") from None
 
     @staticmethod
-    def _read(response: httpx.Response, deadline: float, statuses: frozenset[int]) -> Answer:
+    def _read(response: httpx.Response, deadline: float, statuses: frozenset[int], *, wanted: bool = True) -> Answer:
         status = response.status_code
         if status in statuses:
-            return Outbound._body(response, deadline)
+            return Outbound._body(response, deadline) if wanted else Answer(None, {})
         if status in {401, 403}:
             raise OutboundError("auth")
         if status in {404, 410}:

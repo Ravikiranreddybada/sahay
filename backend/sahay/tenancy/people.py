@@ -151,6 +151,6 @@ async def remove(sql: SqlBackend, org_id: str, actor: str, person_id: str) -> bo
     if counts[0] == 1:
         # The person's own sign-ins to Slack, Gmail and Calendar end with the access.
         await sql.transaction("domain", [
-            *((f"DELETE FROM {table} WHERE org_id=? AND sub=?", (org_id, person.sub)) for table in ("app_grants", "app_sign_ins", "app_actions")),
+            *((f"DELETE FROM {table} WHERE org_id=? AND sub=?", (org_id, person.sub)) for table in ("app_grants", "app_sign_ins", "app_actions", "staff_alerts")),
             ("DELETE FROM schedules WHERE org_id=? AND created_by=?", (org_id, person.sub))])
     return counts[0] == 1

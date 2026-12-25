@@ -16,11 +16,14 @@ from .vault import Vault
 
 async def rotate_all(sql: SqlBackend, vault: Vault) -> int:
     with every_org():
-        rows = await sql.fetch("domain", "SELECT connection_id, secret FROM org_connections WHERE secret <> ''")
-        fresh = [(vault.rotate(row["secret"]), row["connection_id"], row["secret"]) for row in rows]  # all must open first
-        if fresh:
+        fresh = []
+        for table, name in (("org_connections", "connection_id"), ("webhooks", "hook_id")):
+            rows = await sql.fetch("domain", f"SELECT {name} AS id, secret FROM {table} WHERE secret <> ''")
             # The old text is part of the condition, so a key that was replaced meanwhile is left alone.
-            await sql.transaction("domain", [("UPDATE org_connections SET secret=? WHERE connection_id=? AND secret=?", x) for x in fresh])
+            fresh += [(f"UPDATE {table} SET secret=? WHERE {name}=? AND secret=?", (vault.rotate(r["secret"]), r["id"], r["secret"]))
+                      for r in rows]  # all must open first
+        if fresh:
+            await sql.transaction("domain", fresh)
     return len(fresh)
 
 

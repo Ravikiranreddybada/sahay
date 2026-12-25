@@ -38,7 +38,7 @@ from ..store.erasure import retry_pending
 from ..store.lock import verify as verify_lock
 from ..store.retention import run_if_enabled
 from ..store.sandbox import sweep_sandboxes
-from ..tenancy import jobs
+from ..tenancy import events, jobs
 from ..tenancy.catalog import DEFAULT_ORG, ORGS
 from ..tenancy.settings import scope_key
 from .client_ip import client_ip, proxy_networks, public_rate_limit
@@ -277,6 +277,7 @@ async def _maintenance_loop(app: FastAPI, every_s: int = 60) -> None:
         try:
             await retry_pending(agent)
             await sweep_sandboxes(agent)
+            await events.run_once(agent.deps, app.state.channels.email, app.state.settings)
             await jobs.run_once(agent.deps, app.state.channels.email, app.state.settings)
             await agent.deps.sql.execute("domain", "DELETE FROM revoked_sessions WHERE expires_at < ?", (time.time(),))
             if loop.time() >= next_retention:

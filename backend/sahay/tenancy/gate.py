@@ -61,7 +61,7 @@ class ClientGate:
                      RedisAdmissionController(self.redis, at_once, key=f"sahay:admission:org:{org_id}", report=False), limits, now)
 
     @asynccontextmanager
-    async def turn(self, org_id: str, *, on_lease_lost: Callable[[], None]) -> AsyncIterator[bool]:
+    async def turn(self, org_id: str, *, on_lease_lost: Callable[[], None], count: bool = True) -> AsyncIterator[bool]:
         gate = await self._for(org_id)
         allowed, _ = await gate.rate.acquire(org_id)
         if not allowed:
@@ -69,8 +69,8 @@ class ClientGate:
             yield False
             return
         async with gate.running.slot(on_lease_lost=on_lease_lost) as admitted:
-            if admitted:
+            if admitted and count:
                 await usage.add(self.sql, org_id, turns=1)
-            else:
+            elif not admitted:
                 CLIENT_REFUSED.labels(limit="at_once").inc()
             yield admitted

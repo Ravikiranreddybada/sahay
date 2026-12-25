@@ -4,9 +4,9 @@ import type { Org } from "./orgs";
 
 export { WORKSPACE };
 
-export type View = "setup" | "brand" | "agents" | "documents" | "connections" | "people" | "patients" | "reports" | "requests" | "apps" | "analytics" | "orgreport" | "usage";
+export type View = "setup" | "brand" | "agents" | "documents" | "connections" | "people" | "patients" | "reports" | "requests" | "apps" | "analytics" | "orgreport" | "usage" | "website";
 const DAILY: View[] = ["setup", "documents", "patients", "reports", "requests", "apps", "analytics", "orgreport"];
-const ALL: View[] = ["setup", "brand", "agents", "documents", "connections", "people", "patients", "reports", "requests", "apps", "analytics", "orgreport", "usage"];
+const ALL: View[] = ["setup", "brand", "agents", "documents", "connections", "website", "people", "patients", "reports", "requests", "apps", "analytics", "orgreport", "usage"];
 
 export function viewsFor(role: string | undefined): View[] {
   if (role === "owner" || role === "admin") return ALL;
@@ -113,3 +113,19 @@ export function change(now: number, before: number | undefined, every: string): 
   if (now === before) return `same as the ${every} before`;
   return `${Math.abs(now - before)} ${now > before ? "more" : "fewer"} than the ${every} before`;
 }
+
+export type Widget = { key: string; origins: string[]; enabled: boolean; daily_limit: number; used_today: number };
+/** The line that a client puts on its website. */
+export const widgetCode = (address: string, key: string): string => `<script src="${address}/widget.js" data-key="${key}" async></script>`;
+/** One website on each line. Spaces and empty lines do not matter. */
+export const originList = (text: string): string[] => text.split(/[\s,]+/).filter(Boolean);
+
+export type Webhook = { hook_id: string; url: string; created_at: number; last: { status: "waiting" | "sent" | "failed"; detail: string; tries: number; kind: string; at: number } | null };
+export function webhookText({ last }: Webhook): string {
+  if (!last) return "No message yet.";
+  const about = `${last.kind}, ${when(last.at)}`;
+  if (last.status === "sent") return `Last message arrived: ${about}.`;
+  if (last.status === "failed") return `Last message was given up: ${about}. ${last.detail}`;
+  return last.tries ? `Trying again: ${about}. ${last.detail}` : `Waiting to send: ${about}.`;
+}
+export type AlertLevel = "off" | "urgent" | "all";

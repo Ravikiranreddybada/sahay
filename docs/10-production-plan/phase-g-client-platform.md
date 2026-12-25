@@ -112,6 +112,17 @@ Background: [scalability.md](../11-platform/scalability.md).
 Known numbers (2026-12-11, offline engine, **before** organisations): 4 workers served 50 turns a second with p95 of 119 ms.
 At 150 offered, they served 129 with p95 of 15 s. For many clients, see the dated G-21 results in [load-testing.md](../04-system-design/load-testing.md).
 
+## G6 Connect and tell
+Built 2026-12-25 on `feat/connectors-email`. All have tests. None is `BUILT` in the strict meaning below, because no page was used in a real browser and no outside service was real.
+
+| ID | Item | Where | State |
+|---|---|---|---|
+| G-23 | E-mail: invitations, report links | `channels/email.py`, `reports/links.py` | Tests pass; needs a Resend key |
+| G-24 | Staff apps over MCP: Slack, Gmail, Calendar | `connections/app_*.py` | Tests pass; needs OAuth apps |
+| G-25 | Work reports, schedules, staff questions | `reports/organisation.py`, `tenancy/jobs.py` | Tests pass |
+| G-26 | Second search, two-query search, MCP documents ([ADR-0027](../05-decisions/ADR-0027-second-search-and-mcp-documents.md)) | `rag/fuse.py`, `mcp_gateway.py` | Tests pass; search flags off until measured |
+| G-27 | Website chat, webhooks, staff alerts ([ADR-0028](../05-decisions/ADR-0028-website-chat-webhooks-and-alerts.md)) | `tenancy/widget.py`, `tenancy/events.py` | Tests pass |
+
 ## Order
 G1, then G2, then G3, then G4, then G5. Two exceptions: G-19 comes before the second live client, and G-22 before the first one.
 
@@ -123,7 +134,7 @@ G1, then G2, then G3, then G4, then G5. Two exceptions: G-19 comes before the se
 
 ## Not in this phase
 Writing into a hospital system, phone calls, payments, a marketplace for other developers' connectors, client-written prompts,
-custom report code, email delivery of reports.
+custom report code. A report goes out as an expiring link, never as an attachment.
 
 ## What only you can provide
 | Need | For |
@@ -132,6 +143,10 @@ custom report code, email delivery of reports.
 | Budget for always-on hosting | G-8, G-22 |
 | Test keys for a second AI provider and one medicine API | G-11, G-16 |
 | ABDM sandbox registration | G-17 |
+| Resend key and a verified sender domain | G-23 and the alerts of G-27 |
+| A Slack app and a Google OAuth client | G-24 |
+| A paid Gemini key for one measured run | G-26 |
+| Yes for a browser test | G-23 to G-27 |
 | Legal contract and privacy review | Before any real patient data |
 
 Do not claim HIPAA, ISO or clinical approval. None exists.

@@ -62,11 +62,11 @@ export const SCENARIOS: Scenario[] = [
 
 export type Feature = { name: string; works: string; planned: string };
 export const FEATURES: Feature[] = [
-  { name: "Conversation", works: "Chat with sources, live steps and confirmations", planned: "A widget for your own website" },
+  { name: "Conversation", works: "Chat with sources, live steps and confirmations. A client can also put a small chat on its own website", planned: "A hand-off to a person from that chat" },
   { name: "Appointments", works: "Find, book, list, move and cancel", planned: "Real calendar systems" },
   { name: "Medical knowledge", works: "Ten MedlinePlus topics and each organisation's documents", planned: "WHO, DailyMed, ICMR and PubMed" },
   { name: "Documents", works: "Upload and check a report or prescription in the family app", planned: "Upload inside an organisation's assistant" },
-  { name: "Reports", works: "One report for each organisation type; you choose the sections, language and reader", planned: "Email delivery" },
+  { name: "Reports", works: "One report for each organisation type; you choose the sections, language and reader", planned: "Electronic signature" },
   { name: "Medicines", works: "List, recorded interactions and refill requests", planned: "Sending a refill to a pharmacy system" },
   { name: "Billing and insurance", works: "Claims, missing documents and network hospitals", planned: "Eligibility checks" },
   { name: "Languages", works: "English, Hindi and Hinglish in the family app", planned: "Telugu and more" },
@@ -92,6 +92,7 @@ export const INTEGRATIONS: { group: string; items: Integration[] }[] = [
     { name: "WhatsApp", what: "A Cloud API adapter; the demo uses a simulator", state: "Simulated" },
     { name: "Contact centre", what: "Hand a call or chat to an agent desk", state: "Planned" },
     { name: "Slack, Gmail, Google Calendar", what: "Staff ask about their own messages and approve each send; tested with stand-in servers", state: "Simulated" },
+    { name: "Webhooks", what: "Signed messages to a client's own system when a request arrives; an id and a time only", state: "Works" },
     { name: "CRM", what: "Create a case for a care request", state: "Planned" },
   ] },
   { group: "Identity and operations", items: [

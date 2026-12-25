@@ -31,6 +31,7 @@ renumbered or reused.
 | `030` | live clients: organisations, people, invitations, patients, settings, connections, usage, documents |
 | `031` | search chunks of a client's own documents (needs pgvector) |
 | `034` | organisation reports (numbers only) and schedules |
+| `035` | events of a client (ids only), webhooks, staff alerts and the website chat |
 | `033` | staff sign-ins to Slack, Gmail and Calendar, and actions that wait for a yes (sealed) |
 | `032` | links to a report (hashed token, no health data) |
 

@@ -28,7 +28,7 @@ from ..store.lock import verify as verify_lock
 from ..store.pool import create_pool
 from ..store.retention import run_if_enabled
 from ..store.tenant import every_org
-from ..tenancy import jobs
+from ..tenancy import events, jobs
 from .dispatch import by_channel
 from .whatsapp import Inbound
 from .worker import OutboxWorker
@@ -207,12 +207,16 @@ async def _main() -> None:
         async def scheduled() -> bool:
             return await jobs.run_once(agent.deps, channels.email, settings)
 
+        async def told() -> bool:
+            return await events.run_once(agent.deps, channels.email, settings)
+
         loops: list[Awaitable[None]] = [
             supervise("inbound", inbound, idle_s=1),
             supervise("outbound", worker.dispatch_once, idle_s=1),
             supervise("retention", retention, idle_s=settings.retention_interval_s),
             supervise("erasure", erasure, idle_s=ERASURE_RETRY_INTERVAL_S),
             supervise("scheduled", scheduled, idle_s=jobs.JOBS_EVERY_S),
+            supervise("events", told, idle_s=events.EVENTS_EVERY_S),
         ]
         if settings.reminder_interval_s > 0:
             loops.append(supervise("reminders", lambda: sweep_reminders_once(agent.db_pool, channels.reminders),

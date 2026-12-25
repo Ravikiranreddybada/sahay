@@ -247,6 +247,13 @@ export async function publicJSON<T>(path: string): Promise<T> {
   return r.json();
 }
 
+/** A question from the chat on a client's website. No session goes with it. */
+export async function askWidget(key: string, message: string): Promise<{ answer: string; emergency: boolean; sources: string[] }> {
+  const r = await fetch(`/api/v1/widget/${key}/ask`, { method: "POST", credentials: "omit", headers: { "content-type": "application/json" }, body: JSON.stringify({ message }) });
+  if (!r.ok) throw await failure(r);
+  return r.json();
+}
+
 /** POST + parse an SSE stream of node events (chat turns and confirmations). */
 async function streamTurn(as: As, path: string, body: unknown, onNode?: (node: string) => void): Promise<TurnResult> {
   const r = await authed(as, path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

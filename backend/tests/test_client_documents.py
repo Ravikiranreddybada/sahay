@@ -126,3 +126,17 @@ def test_a_noisy_client_is_slowed_and_another_is_not(client):  # noqa: F811
 def test_an_empty_document_is_refused(client, bad):  # noqa: F811
     _, a = new_client(client, "Empty Doc", f"o@empty{bad}.test")
     assert client.post("/v1/org/documents", headers=a, json={"title": "Empty", "body": bad, "review_by": REVIEW}).status_code == 422
+
+
+def test_a_source_of_a_clients_own_document_is_checked_and_hidden_like_any_other():
+    from sahay.agent.schemas import AnswerOut
+    from sahay.agent.verify import verify_draft
+    from sahay.channels.whatsapp import to_whatsapp_text
+
+    real, invented = "doc-8079f75a2cc5#visiting-hours", "doc-000000000000#visiting-hours"
+    text = "Visiting is from 4 pm to 6 pm."
+    draft = AnswerOut(answer=f"{text} [{real}, {invented}]", citations=[real]).model_dump()
+    assert draft["answer"] == f"{text} [{real}][{invented}]"
+    checked = verify_draft(draft, text, [real], False)
+    assert not checked["ok"] and not checked["scorecard"]["citation_integrity"]
+    assert "doc-" not in to_whatsapp_text(f"{text} [{real}]")
