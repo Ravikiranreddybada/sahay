@@ -1,5 +1,6 @@
 """A client's systems and staff hear that something happened, once, and never about whom."""
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -176,3 +177,56 @@ def test_a_webhook_secret_moves_to_a_new_key(client):  # noqa: F811
         return Vault([new]).open(org_id, made["hook_id"], row["secret"])
 
     assert client.portal.call(turn) == made["secret"]
+
+
+def test_one_bad_address_does_not_stop_the_others(client, mail, monkeypatch):  # noqa: F811
+    org_id, owner = new_client(client, "Split Hospital", "o@split.test")
+    for name in ("bad", "good"):
+        client.post("/v1/org/alerts", headers=add(client, owner, f"{name}@split.test", "staff"), json={"level": "all"})
+    patient, down, real = patient_of(client, org_id, "pat@split.test"), [True], mail.send
+
+    async def send(to, letter, **more):
+        if to == "bad@split.test":
+            raise ValueError("not an address")
+        if down[0]:
+            raise RuntimeError("queue is down")
+        return await real(to, letter, **more)
+
+    monkeypatch.setattr(mail, "send", send)
+    say(client, patient, "I have crushing chest pain")
+    run(client)
+    assert mail.sent == {}
+    down[0] = False
+    run(client)  # the queue is back: the good address gets it, and the bad one does not block the next event
+    assert [to for to, _ in mail.sent.values()] == ["good@split.test"]
+    left = client.portal.call(client.app.state.agent.deps.sql.fetch, "domain", "SELECT told FROM org_events WHERE org_id=?", (org_id,))
+    assert left == [{"told": 1}]
+
+
+def test_a_name_with_an_apostrophe_is_an_address():
+    from sahay.channels.email import ADDRESS
+
+    assert ADDRESS.fullmatch("o'brien@hospital.test")
+    assert not any(ADDRESS.fullmatch(x) for x in ("a@b.test, c@d.test", "A <a@b.test>", "a@b.test\nBcc: c@d.test"))
+
+
+def test_a_message_that_waits_for_a_free_place_keeps_its_full_time(monkeypatch):
+    import time
+
+    limits = []
+
+    class Slow:
+        def post(self, url, body, *, key, deadline, headers):
+            limits.append(deadline - time.monotonic())
+            time.sleep(0.05)
+
+    monkeypatch.setattr(events, "outbound", lambda: Slow())
+    vault = Vault([Fernet.generate_key()])
+    hook_row = {"org_id": "c-1", "hook_id": "WH-1", "url": URL, "secret": vault.seal("c-1", "WH-1", "whsec_" + base64.b64encode(b"k" * 32).decode())}
+    event = {"event_id": "EV-1", "kind": "test", "ref": "r", "urgent": 0, "at": 0.0}
+
+    async def many():
+        return await asyncio.gather(*(events.send(vault, hook_row, event) for _ in range(24)))
+
+    assert asyncio.run(many()) == [""] * 24
+    assert min(limits) > events.SEND_S - 0.04

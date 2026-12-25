@@ -111,7 +111,7 @@ def test_a_noisy_client_is_slowed_and_another_is_not(client):  # noqa: F811
     assert urgent["intent"] == "emergency"  # an emergency never waits
 
     async def one_place():
-        gate = await agent.client_gate._for(quiet)
+        _name, gate = await agent.client_gate._for(quiet, False)
         gate.running.limit = 1
         async with agent.client_gate.turn(quiet, on_lease_lost=lambda: None) as first:
             async with agent.client_gate.turn(quiet, on_lease_lost=lambda: None) as second:

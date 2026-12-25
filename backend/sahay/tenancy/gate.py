@@ -1,6 +1,7 @@
 """How much one client may use at the same time, so a noisy client cannot slow the others down.
 
-Two limits for each client: turns a minute and turns that run at once. With Redis they hold across all
+Two limits for each client: turns a minute and turns that run at once. The chat on the client's website has a share of
+its own, a quarter of each, so strangers can never take the place of a patient. With Redis they hold across all
 replicas. An emergency message never waits here.
 """
 
@@ -22,6 +23,8 @@ from ..store.sql import SqlBackend
 from . import live, usage
 
 BUSY = "Many people are using this service right now. Please try again in a moment."
+WEBSITE = ":web"
+WEBSITE_SHARE = 4
 _LIMITS_TTL_S = 30.0
 _MAX_CLIENTS = 1000
 
@@ -39,37 +42,40 @@ class ClientGate:
         self.settings, self.sql, self.redis = settings, sql, redis
         self._gates: OrderedDict[str, _Gate] = OrderedDict()
 
-    async def _for(self, org_id: str) -> _Gate:
-        gate, now = self._gates.get(org_id), time.monotonic()
+    async def _for(self, org_id: str, website: bool) -> tuple[str, _Gate]:
+        name = org_id + WEBSITE if website else org_id
+        gate, now = self._gates.get(name), time.monotonic()
         if gate is None or now - gate.read_at > _LIMITS_TTL_S:
             saved = await live.limits(self.sql, org_id)
             limits = (int(saved.get("turns_per_min", self.settings.org_turns_per_min)), int(saved.get("max_inflight", self.settings.org_max_inflight)))
+            if website:
+                limits = (max(1, limits[0] // WEBSITE_SHARE), max(1, limits[1] // WEBSITE_SHARE))
             if gate is None or gate.limits != limits:
-                gate = self._new(org_id, limits, now)
+                gate = self._new(name, limits, now)
             gate.read_at = now
-            self._gates[org_id] = gate
-        self._gates.move_to_end(org_id)
+            self._gates[name] = gate
+        self._gates.move_to_end(name)
         while len(self._gates) > _MAX_CLIENTS:
             self._gates.popitem(last=False)
-        return gate
+        return name, gate
 
-    def _new(self, org_id: str, limits: tuple[int, int], now: float) -> _Gate:
+    def _new(self, name: str, limits: tuple[int, int], now: float) -> _Gate:
         per_min, at_once = limits
         if self.redis is None:
             return _Gate(TokenBucket(per_min), AdmissionController(at_once, report=False), limits, now)
         return _Gate(RedisTokenBucket(self.redis, per_min, prefix="sahay:rl:org:", expected_replicas=self.settings.expected_replicas),
-                     RedisAdmissionController(self.redis, at_once, key=f"sahay:admission:org:{org_id}", report=False), limits, now)
+                     RedisAdmissionController(self.redis, at_once, key=f"sahay:admission:org:{name}", report=False), limits, now)
 
     @asynccontextmanager
-    async def turn(self, org_id: str, *, on_lease_lost: Callable[[], None], count: bool = True) -> AsyncIterator[bool]:
-        gate = await self._for(org_id)
-        allowed, _ = await gate.rate.acquire(org_id)
+    async def turn(self, org_id: str, *, on_lease_lost: Callable[[], None], website: bool = False) -> AsyncIterator[bool]:
+        name, gate = await self._for(org_id, website)
+        allowed, _ = await gate.rate.acquire(name)
         if not allowed:
             CLIENT_REFUSED.labels(limit="rate").inc()
             yield False
             return
         async with gate.running.slot(on_lease_lost=on_lease_lost) as admitted:
-            if admitted and count:
+            if admitted and not website:  # the website chat counts after its own limit of the day
                 await usage.add(self.sql, org_id, turns=1)
             elif not admitted:
                 CLIENT_REFUSED.labels(limit="at_once").inc()

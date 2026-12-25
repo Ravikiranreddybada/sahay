@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import hmac
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
@@ -137,9 +138,10 @@ async def ask_widget(req: Request, key: Key, body: WidgetAsk) -> dict[str, Any]:
     _ensure_accepting(req)
     org_id, _ = await _client_of(req, key)
     agent = req.app.state.agent
-    visitor = hashlib.sha256(client_ip(req).encode()).hexdigest()[:16]
+    # Keyed: a plain hash of an address can be turned back by trying every address.
+    visitor = hmac.new(agent.deps.settings.auth_secret.encode(), client_ip(req).encode(), hashlib.sha256).hexdigest()[:16]
     with org_scope(org_id):
-        async with agent.client_gate.turn(org_id, on_lease_lost=lambda: None, count=False) as allowed:
+        async with agent.website_place(org_id) as allowed:
             if not allowed:
                 raise HTTPException(429, "Many people are asking right now. Please try again in a moment.", headers={"Retry-After": "10"})
             try:

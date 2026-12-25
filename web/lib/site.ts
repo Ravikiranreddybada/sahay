@@ -92,7 +92,7 @@ export const INTEGRATIONS: { group: string; items: Integration[] }[] = [
     { name: "WhatsApp", what: "A Cloud API adapter; the demo uses a simulator", state: "Simulated" },
     { name: "Contact centre", what: "Hand a call or chat to an agent desk", state: "Planned" },
     { name: "Slack, Gmail, Google Calendar", what: "Staff ask about their own messages and approve each send; tested with stand-in servers", state: "Simulated" },
-    { name: "Webhooks", what: "Signed messages to a client's own system when a request arrives; an id and a time only", state: "Works" },
+    { name: "Webhooks", what: "Signed messages to a client's own system when a request arrives; an id and a time only; tested with a stand-in server", state: "Simulated" },
     { name: "CRM", what: "Create a case for a care request", state: "Planned" },
   ] },
   { group: "Identity and operations", items: [

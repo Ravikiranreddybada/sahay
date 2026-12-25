@@ -19,7 +19,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from ..channels.email import staff_alert
+from ..channels.email import Letter, staff_alert
 from ..connections.outbound import OutboundError, check_url, outbound
 from ..connections.vault import VaultError
 from ..store.sql import SqlBackend, Statement, store_call
@@ -35,6 +35,7 @@ MAX_HOOKS = 3
 MAX_TRIES = 8
 FIRST_WAIT_S, LONGEST_WAIT_S = 60.0, 6 * 3600.0
 SEND_S = 10.0
+AT_ONCE = 4  # each send holds a thread; one slow address must not take them all
 SECRET_PREFIX = "whsec_"
 SAID = {"address": "The address is not a public HTTPS address.", "auth": "The address refused the message (401 or 403).",
         "missing": "The address does not exist (404).", "refused": "The address did not accept the message.",
@@ -112,11 +113,25 @@ async def _tell_staff(sql: SqlBackend, email: Any, settings: Any, org_id: str) -
                               "JOIN org_people p ON p.sub = a.sub AND p.org_id = a.org_id WHERE a.org_id=?", (org_id,))
     link = f"{settings.web_public_url.rstrip('/')}/workspace?view=requests"
     for event in events:
-        for r in readers if event["kind"] != "work_report.ready" else []:  # a report has its own e-mail
-            if r["role"] in people.STAFF and event["at"] >= r["created_at"] and (event["urgent"] or r["level"] == "all"):
-                await email.send(r["email"], staff_alert(KINDS[event["kind"]], bool(event["urgent"]), link), kind="staff_alert",
-                                 user_id=r["sub"], dedupe_key=f"alert:{event['event_id']}:{r['person_id']}")
+        wanted = [r for r in readers if event["kind"] != "work_report.ready"  # a report has its own e-mail
+                  and r["role"] in people.STAFF and event["at"] >= r["created_at"] and (event["urgent"] or r["level"] == "all")]
+        letter = staff_alert(KINDS[event["kind"]], bool(event["urgent"]), link)
+        told = [await _queued(email, r, letter, event["event_id"]) for r in wanted]
+        if not all(told):
+            continue  # the next pass tries again; the key stops a second e-mail to the others
         await sql.execute("domain", "UPDATE org_events SET told=1 WHERE org_id=? AND event_id=?", (org_id, event["event_id"]))
+
+
+async def _queued(email: Any, reader: dict[str, Any], letter: Letter, event_id: str) -> bool:
+    """False when it is worth to try again. One reader's problem never stops the others."""
+    try:
+        await email.send(reader["email"], letter, kind="staff_alert", user_id=reader["sub"], dedupe_key=f"alert:{event_id}:{reader['person_id']}")
+    except ValueError:
+        log.error("an alert has no usable address: %s", reader["person_id"])
+    except Exception as exc:  # noqa: BLE001 - the queue can be down for a moment
+        log.error("an alert was not queued: %s", type(exc).__name__)
+        return False
+    return True
 
 
 async def alert_level(sql: SqlBackend, org_id: str, sub: str) -> str:
@@ -177,8 +192,12 @@ async def send(vault: Any, hook: dict[str, Any], event: dict[str, Any]) -> str:
     body = json.dumps({"type": event["kind"], "timestamp": datetime.fromtimestamp(event["at"], UTC).isoformat(timespec="seconds"),
                        "data": {"id": event["ref"], "urgent": bool(event["urgent"]), "organisation": hook["org_id"]}}).encode()
     headers = signed(secret, event["event_id"], int(time.time()), body)
+
+    def post() -> None:  # the time starts here, in the thread, not while the message waits for one
+        outbound().post(hook["url"], body, key=(hook["hook_id"], 1), deadline=time.monotonic() + SEND_S, headers=headers)
+
     try:
-        await asyncio.to_thread(outbound().post, hook["url"], body, key=(hook["hook_id"], 1), deadline=time.monotonic() + SEND_S, headers=headers)
+        await asyncio.to_thread(post)
     except OutboundError as exc:
         return exc.kind
     return ""
@@ -199,7 +218,13 @@ async def deliver_due(deps: Any) -> int:
             "domain", "SELECT s.event_id, s.hook_id, s.org_id, s.tries, w.url, w.secret, e.kind, e.ref, e.urgent, e.at FROM webhook_sends s "
             "JOIN webhooks w ON w.hook_id = s.hook_id JOIN org_events e ON e.event_id = s.event_id "
             "WHERE s.status='waiting' AND s.next_at <= ? ORDER BY s.next_at LIMIT 50", (time.time(),))
-    done = await asyncio.gather(*(_deliver(deps, row) for row in due), return_exceptions=True)
+    free = asyncio.Semaphore(AT_ONCE)
+
+    async def one(row: dict[str, Any]) -> None:
+        async with free:
+            await _deliver(deps, row)
+
+    done = await asyncio.gather(*(one(row) for row in due), return_exceptions=True)
     for problem in (x for x in done if isinstance(x, BaseException)):
         log.error("a webhook could not be handled: %s", type(problem).__name__)
     return len(due)

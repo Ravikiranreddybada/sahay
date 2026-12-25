@@ -15,7 +15,9 @@ person opened the workspace.
 2. **Where the chat may stand.** `frame-ancestors` is `'none'` for every page. For `/widget/<key>` it is the list of https
    addresses that the client saved. If that list cannot be read, the page opens nowhere. The key in the page is public; it is
    not a password. This rule stops browsers only, so the limits below also protect the client's model bill.
-3. **Limits of the chat.** For each address (IP), for each client (rate and at the same time), and questions for each day.
+3. **Limits of the chat.** For each address (IP), for each client (rate and at the same time, a
+   quarter of the patient limits and counted apart), and questions for each day. The daily AI limit in tokens and cost is
+   shared with the patients' chat.
 4. **Events.** A job finds new care requests, refill requests and work reports, and writes each one down once. The chat does
    not wait for it. An event has an id, a kind, a time and "urgent". It has no name, no medicine and no text.
 5. **Webhooks.** At most three https addresses. They go through the same outbound guard as every client address (public
