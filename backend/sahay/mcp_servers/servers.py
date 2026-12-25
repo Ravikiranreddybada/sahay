@@ -237,6 +237,18 @@ def list_appointments(user_id: str) -> dict[str, Any]:
     return {"appointments": rows}
 
 
+@care.tool(annotations=READ)
+def get_reschedule_options(user_id: str, booking_id: str, org_id: str = "default") -> dict[str, Any]:
+    """Open times of the same doctor, for moving one booked consultation."""
+    found = _my_appointment(user_id, booking_id)
+    if found is None:
+        raise ToolError(f"No appointment {booking_id} found on your account.")
+    owned, owner = _org_slots(org_id)
+    rows = store().q(f"SELECT slot_id, doctor, time, fee, mode FROM slots WHERE booked_by IS NULL AND {owned} AND doctor=? "
+                     "AND slot_id NOT IN (SELECT slot_id FROM consults WHERE user_id=?) ORDER BY time LIMIT 8", (*owner, found["doctor"], user_id))
+    return {"booking_id": found["booking_id"], "slots": rows}
+
+
 @care.tool(annotations=WRITE)
 def cancel_appointment(user_id: str, booking_id: str, idempotency_key: str) -> dict[str, Any]:
     """Cancel one booked consultation by its booking id (e.g. BKG-123456). Requires user confirmation."""
@@ -635,21 +647,29 @@ def request_refill(user_id: str, medicine: str, idempotency_key: str) -> dict[st
 
 
 @health.tool(annotations=READ)
-def check_medication_safety(user_id: str, medicine: str, member: str | None = None) -> dict[str, Any]:
+def check_medication_safety(user_id: str, medicine: str, member: str | None = None, with_medicine: str | None = None) -> dict[str, Any]:
     """Check one medicine (brand or molecule, e.g. 'Brufen' or 'Combiflam') against the current medicine list:
-    same molecule already taken, and interactions recorded in the database. Reports facts; never says 'safe'."""
-    m = _member(user_id, member, "medications")
+    same molecule already taken, and interactions recorded in the database. Reports facts; never says 'safe'.
+    with_medicine: a second medicine that the question names. It is checked too, also when there is no list to read."""
+    try:
+        m = _member(user_id, member, "medications")
+    except ToolError:
+        if not with_medicine:
+            raise
+        m = None  # the two named medicines can still be compared: that reads nobody's record
+    who = _who(m) if m else {"member": member, "relation": "not_available"}
     res = catalog.resolve_medicine(medicine)
     if not res.resolved:
-        return {**_who(m), "medicine": medicine, "result": "unknown_medicine", **_coverage(catalog.UNKNOWN, [medicine]),
+        return {**who, "medicine": medicine, "result": "unknown_medicine", **_coverage(catalog.UNKNOWN, [medicine]),
                 "note": f"{medicine} is not in {catalog.source_name()}, so it cannot be checked here. Please ask the pharmacist or prescriber."}
-    rows, more = _medicines(m)
+    rows, more = _medicines(m) if m else ([], {})
     active, _, _ = _analyse([r for r in rows if r["status"] == "active"])
-    held: dict[str, str] = {}
+    named = catalog.resolve_medicine(with_medicine) if with_medicine else None
+    held: dict[str, str] = {mol: str(with_medicine) for mol in named.molecules} if named else {}
     for a in active:
         for mol in a["molecules"]:
             held.setdefault(mol, a["name"])
-    if m["relation"] == "self":
+    if m and m["relation"] == "self":
         # the Dolo-from-last-week + Combiflam-today case: recent pharmacy orders count too
         since = (date.today() - timedelta(days=30)).isoformat()
         for o in store().q("SELECT order_id, items FROM orders WHERE user_id=? AND placed_at>=? AND status!='cancelled'", (user_id, since)):
@@ -667,7 +687,7 @@ def check_medication_safety(user_id: str, medicine: str, member: str | None = No
             checked.append(pair)
             if i := pair.interaction:
                 inter.append({"between": [mol, other], "with_product": prod, "severity": i.severity, "effect": i.effect, "source": i.source})
-    unchecked = [a["name"] for a in active if not a["resolved"]]
+    unchecked = [a["name"] for a in active if not a["resolved"]] + ([str(with_medicine)] if named and not named.resolved else [])
     if inter:
         coverage = catalog.KNOWN_INTERACTION
     elif checked and not unchecked and all(p.status == catalog.KNOWN_NONE for p in checked):
@@ -677,7 +697,7 @@ def check_medication_safety(user_id: str, medicine: str, member: str | None = No
     extra = _coverage(coverage, unchecked)
     if inter and any(p.status == catalog.UNKNOWN for p in checked):
         extra["coverage_note"] = catalog.UNKNOWN_ADVICE
-    return {**_who(m), "medicine": res.brand or medicine, "molecules": res.molecules,
+    return {**who, "medicine": res.brand or medicine, "molecules": res.molecules, **({"with_medicine": with_medicine} if with_medicine else {}),
             "result": "flags_found" if dup or inter else "none_recorded", "duplicates_with": dup, "interactions": inter,
             **extra, **more, "source_name": catalog.source_name(), "note": _med_note()}
 

@@ -35,7 +35,7 @@ test("a visit is booked only after a yes, and the steps are shown", async ({ pag
   const ready = acceptIfAsked(page);
   await page.goto("/demo?org=sunrise&q=Find%20a%20cardiologist");
   await ready;
-  await log(page).getByRole("button", { name: "Book S-201" }).click({ timeout: 30_000 });
+  await log(page).getByRole("button", { name: /^Book Dr\. Ishaan Varma/ }).first().click({ timeout: 30_000 });
   const confirm = page.getByRole("group", { name: "Confirmation needed" });
   await expect(confirm).toContainText("Ishaan Varma");
   await confirm.getByRole("button", { name: "Yes, go ahead" }).click();

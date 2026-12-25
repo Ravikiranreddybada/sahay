@@ -70,11 +70,16 @@ def introduction(org: dict[str, Any]) -> str:
             "I do not diagnose or prescribe. In an emergency, call 112.")
 
 
+# What a patient calls the service. The name of an agent means nothing to them.
+_SERVICE = {"doctors": "doctor search", "appointments": "booking and changing appointments", "reports": "lab reports", "medicines": "medicine records",
+            "billing": "claims and cashless hospitals", "journeys": "vaccine and surgery plans", "pharmacy": "medicine orders"}
+
+
 def not_offered(org: dict[str, Any], tools: list[str]) -> str:
     """Why nothing happened: the agent that owns these tools is switched off here."""
-    names = [a.name.lower() for a in AGENTS.values() if a.tools.intersection(tools) and a.id not in org["agents"]]
-    what = _join(names[:2]) if names else "service"
-    return (f"{org['name']} has not switched on the {what} for this assistant, so I did not look anything up. "
+    off = [_SERVICE[a.id] for a in AGENTS.values() if a.tools.intersection(tools) and a.id not in org["agents"]]
+    what = _join(off[:2]) if off else "this service"
+    return (f"{org['name']} has not switched on {what} in this chat, so I did not look anything up. "
             "I can record a care request if you want a person to help.")
 
 

@@ -263,6 +263,8 @@ class ModelRouter:
                             sp.set(error=self._reason(e))
                             last_err = e
                             model_error = e
+                            if getattr(e, "kind", None) == "quota":
+                                break  # the limit is per minute: a second try in this turn only uses more of it
                             if attempt < self.s.llm_max_retries:
                                 delay = min(2.0, 0.2 * 2**attempt) * (0.5 + random.random())
                                 next_attempt = bounded_timeout(

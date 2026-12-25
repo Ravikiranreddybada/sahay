@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Check, Refresh, Send } from "@/components/Icons";
-import { inOrg, WORKSPACE, type TurnResult } from "@/lib/api";
-import { readAnswer, slotsIn } from "@/lib/answer";
+import { inOrg, WORKSPACE, type Choice, type TurnResult } from "@/lib/api";
+import { readAnswer, withoutList } from "@/lib/answer";
 import type { Org } from "@/lib/orgs";
 import { MESSAGE_LIMIT, useAssistant, type Turn } from "./useAssistant";
 import s from "./assistant.module.css";
@@ -84,20 +84,32 @@ export function Assistant({ org, firstMessage, onTurn, focusOnOpen }: Props) {
 
 function Reply({ result, live, latest, onPick }: { result: TurnResult; live: boolean; latest: boolean; onPick: (text: string) => boolean }) {
   const { paragraphs, sources } = readAnswer(result.answer);
-  const slots = latest && result.status === "answered" ? slotsIn(result.answer) : [];
+  const choices = latest && result.status === "answered" ? result.choices ?? [] : [];
   const urgent = result.intent === "emergency";
   if (result.status === "needs_confirmation") return latest ? null : <p className={s.sahay}>{result.pending_action?.summary ?? result.answer}</p>;
   return (
     <div className={urgent ? `${s.sahay} ${s.urgent}` : s.sahay}>
-      {paragraphs.map((p, i) => <p key={i}>{p}</p>)}
-      {!!slots.length && (
-        <div className={s.slots}>
-          {slots.map((id) => <button key={id} type="button" onClick={() => onPick(`Book slot ${id}`)}>Book {id}</button>)}
-        </div>
+      {(choices.length ? withoutList(paragraphs) : paragraphs).map((p, i) => <p key={i}>{p}</p>)}
+      {!!choices.length && (
+        <ul className={s.choices} aria-label="Choose one">
+          {choices.map((c) => <li key={c.send}><ChoiceCard choice={c} onPick={onPick} /></li>)}
+        </ul>
       )}
       {!!sources.length && <p className={s.sources}><Check size={14} /> From: {sources.join(", ")}</p>}
       {result.handoff_ticket && <p className={s.sources}>Care request {result.handoff_ticket}. {live ? "The team of your hospital can see it." : "Nobody staffs this demo."}</p>}
     </div>
+  );
+}
+
+const MODE_TEXT: Record<string, string> = { in_clinic: "In clinic", video: "Video" };
+
+function ChoiceCard({ choice, onPick }: { choice: Choice; onPick: (text: string) => boolean }) {
+  const detail = [choice.title, choice.mode && MODE_TEXT[choice.mode], choice.fee && `₹${choice.fee}`].filter(Boolean).join(" · ");
+  return (
+    <button type="button" className={s.choice} aria-label={`${choice.action} ${choice.title}, ${choice.when}`} onClick={() => onPick(choice.send)}>
+      <span><strong>{choice.when}</strong><small>{detail}</small></span>
+      <b aria-hidden>{choice.action}</b>
+    </button>
   );
 }
 

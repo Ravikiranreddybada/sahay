@@ -11,7 +11,7 @@ const PATHS: Path[] = [
   {
     org: "sunrise", ask: /17:00 to 19:00/,
     act: async (page) => {
-      await log(page).getByRole("button", { name: "Book S-201" }).click({ timeout: 30_000 });
+      await log(page).getByRole("button", { name: /^Book Dr\. Ishaan Varma/ }).first().click({ timeout: 30_000 });
       await page.getByRole("group", { name: "Confirmation needed" }).getByRole("button", { name: "Yes, go ahead" }).click();
       await expect(log(page)).toContainText(/booked/i, { timeout: 30_000 });
     },

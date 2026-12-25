@@ -13,7 +13,7 @@ async def test_r7_handoff_db_down_still_returns_answer(agent, monkeypatch):
     result = await agent._failed_turn({}, 'user', 'thread', 'hello', ValueError('original secret'))
     assert result['status'] == 'failed'
     assert result['degraded'] is True
-    assert result['answer'] == 'We could not finish this. Please try again or call support.'
+    assert result['answer'].startswith('We could not finish this. Please try again or call support.') and '112' in result['answer']
     emergency = await agent._failed_turn({}, 'user', 'thread', 'I have chest pain', ValueError('secret'))
     assert emergency['answer'] in EMERGENCY_MESSAGES.values()
 
