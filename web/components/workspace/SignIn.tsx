@@ -18,7 +18,7 @@ export function SignIn({ next, onDone }: { next: string; onDone: () => void }) {
   const enter = async (address: string) => { if (await action.run(() => devStaffSignIn(address), "Signed in.")) onDone(); };
   return (
     <form className={s.form} onSubmit={(e) => { e.preventDefault(); void enter(email); }}>
-      {showcase && <div className={s.row}>{CAST.map(([who, address]) => <button key={who} type="button" className={c.primary} disabled={action.busy} onClick={() => void enter(address)}>{who}</button>)}</div>}
+      {showcase && next.startsWith("/workspace") && <div className={s.row}>{CAST.map(([who, address]) => <button key={who} type="button" className={c.primary} disabled={action.busy} onClick={() => void enter(address)}>{who}</button>)}</div>}
       <p className={c.sample}>Developer sign-in. It checks nothing and works only on this computer.</p>
       <Field label="E-mail" type="email" autoComplete="email" value={email} required onChange={(e) => setEmail(e.target.value)} />
       <Say message={action.message} />

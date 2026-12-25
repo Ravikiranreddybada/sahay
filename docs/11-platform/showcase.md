@@ -40,3 +40,5 @@ No real Slack, Google, e-mail or hospital account was used. Do not say that one 
 - `loadtest/showcase_app.py` refuses to start unless the mode is `dev`, no database or Redis address is set, and the address is this computer.
 - The Docker image does not hold the folder. A served web build has no showcase buttons.
 - `tests/test_showcase.py` starts it and does the main steps through the API.
+
+Each step was used in Chrome on 2026-12-25, on one computer.

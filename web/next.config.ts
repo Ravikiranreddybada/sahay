@@ -14,6 +14,7 @@ const config: NextConfig = {
   reactStrictMode: true,
   output: "standalone",
   poweredByHeader: false,
+  ...(process.env.NEXT_PUBLIC_SHOWCASE === "true" ? { devIndicators: false as const } : {}), // scripts/showcase.sh: no developer badge on a page that is shown to people
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
