@@ -4,8 +4,7 @@ on:
   push:
     branches: [main]
   schedule:
-    # Exercise the provider-backed quality gate every night without exposing
-    # production credentials to pull requests from forks.
+    # A new vulnerability can appear without a commit. Real-model quality is in real-model.yml.
     - cron: "23 2 * * *"
   workflow_dispatch:
 
@@ -48,37 +47,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with: { name: backend-evidence, path: "backend/evals/reports\nbackend/backend-sbom.cdx.json" }
-
-  nightly-real-model:
-    # Required for scheduled and manually approved release verification. It is
-    # intentionally not run on untrusted PRs because it needs a provider key.
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    defaults: { run: { working-directory: backend } }
-    env:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-    steps:
-      # Without a key a scheduled run says so and skips; a manual run still fails.
-      - name: Check for a provider credential
-        id: key
-        working-directory: .
-        run: |
-          if [ -n "$ANTHROPIC_API_KEY" ]; then echo "present=true" >> "$GITHUB_OUTPUT"
-          elif [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
-            echo "::warning title=Real-model gate skipped::No ANTHROPIC_API_KEY secret. No model was evaluated."
-            echo "### Real-model gate SKIPPED: no ANTHROPIC_API_KEY secret" >> "$GITHUB_STEP_SUMMARY"
-          else echo "::error::ANTHROPIC_API_KEY is not set"; exit 1
-          fi
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        if: steps.key.outputs.present == 'true'
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        if: steps.key.outputs.present == 'true'
-        with: { python-version: "3.12" }
-      - if: steps.key.outputs.present == 'true'
-        run: pip install -r requirements.lock
-      - name: Real-model golden gate
-        if: steps.key.outputs.present == 'true'
-        run: python -m evals.run_evals --set golden
 
   web:
     runs-on: ubuntu-latest
