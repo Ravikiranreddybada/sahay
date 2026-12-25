@@ -4,7 +4,7 @@ import { Action, Closing, PageHead, Rows, Section } from "@/components/site/part
 import { AGENTS, demoLink } from "@/lib/orgs";
 import { AGENT_PAGES } from "@/lib/site";
 
-export const metadata: Metadata = { title: "AI agents · Sahay", description: "Ten agents, what each one does and what it never does." };
+export const metadata: Metadata = { title: "AI agents · Sahay", description: "One assistant with ten permission scopes: what each one does and what it never does." };
 
 const locked = new Set(AGENTS.filter((a) => a.locked).map((a) => a.id));
 const rows = (always: boolean) => AGENT_PAGES.filter((a) => locked.has(a.id) === always).map((a) => ({
@@ -16,8 +16,8 @@ const rows = (always: boolean) => AGENT_PAGES.filter((a) => locked.has(a.id) ===
 export default function Page() {
   return (
     <>
-      <PageHead title="Ten agents. Clear limits." actions={<Action href="/console">Switch agents on or off</Action>}>
-        Each agent owns a few tools. One graph picks the right agent, so they do not argue with each other.
+      <PageHead title="One assistant. Ten permission scopes." actions={<Action href="/console">Switch agents on or off</Action>}>
+        We call each scope an agent. It owns a few tools, and one graph uses them. Switch a scope off and its tools are refused, even if the model asks for them.
       </PageHead>
       <Section id="choose" title="Agents you choose" tint="mint"><Rows items={rows(false)} /></Section>
       <Section id="always" title="Agents that are always on" lead="No organisation can switch these off."><Rows items={rows(true)} /></Section>

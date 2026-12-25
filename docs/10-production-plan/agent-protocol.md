@@ -1,6 +1,9 @@
 # Agent Protocol — build mode
 
-For Codex, Claude Code, or any agent. In force since 2026-11-29.
+> **Replaced on 2026-12-25 by [AGENTS.md](../../AGENTS.md).** This file is history: it explains how phases A to D were built. Tests, checks and
+> permission before a deploy are needed now.
+
+For Codex, Claude Code, or any agent. In force from 2026-11-29 to 2026-12-25.
 
 ## Goal
 Turn every `TODO` row in [tracker.md](tracker.md) into working code, quickly.
