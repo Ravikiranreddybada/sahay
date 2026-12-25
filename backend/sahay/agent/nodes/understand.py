@@ -59,7 +59,8 @@ async def classify(deps: Deps, state: AgentState) -> dict[str, Any]:
         route = "handoff"
     elif intent == "chitchat":
         route = "smalltalk"
-    elif intent in INTENT_TOOLS and live:
+    elif intent in INTENT_TOOLS and (live or (intent == "consult_booking" and state.get("offer"))):
+        # a question about the times on the screen ("what does the 4:30 one cost?") is about live data, whatever the model says
         route = "plan_tools"
     else:
         route = "retrieve"

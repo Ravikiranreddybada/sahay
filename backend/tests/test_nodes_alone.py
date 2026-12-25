@@ -24,3 +24,11 @@ async def test_finalize_shows_the_helplines_when_the_urgency_check_failed(agent)
     state = {"query": "I feel odd", "intent": "chitchat", "draft": {"answer": "Hello."}, "verify": {"ok": True}, "urgency_unchecked": True}
     final = (await finalize(agent.deps, state))["final"]
     assert final["answer"].startswith("Hello.") and "112" in final["answer"]
+
+
+async def test_a_question_about_the_shown_times_reads_the_times_and_not_the_documents(agent):
+    predicted = {"intent": "consult_booking", "confidence": 0.9, "entities": {}, "search_query": "cost", "live": False}
+    state = {"query": "what does the 4:30 one cost?", "predicted": predicted}
+    assert (await classify(agent.deps, state))["route"] == "retrieve"
+    offer = {"tool": "search_doctor_slots", "items": [], "booking_id": None, "left": 3}
+    assert (await classify(agent.deps, {**state, "offer": offer}))["route"] == "plan_tools"
