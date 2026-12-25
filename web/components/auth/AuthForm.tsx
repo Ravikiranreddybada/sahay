@@ -114,7 +114,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
               {error && <p className={s.error} role="alert">{error}</p>}
               {googleEnabled && (
                 <>
-                  <button type="button" className={`${s.pill} ${s.google}`} disabled={!ready || busy} onClick={google}>
+                  <button type="button" className={`${s.pill} ${s.google}`} aria-busy={pending === "google"} disabled={!ready || busy} onClick={google}>
                     <GoogleLogo />
                     {pending === "google" ? "Signing in with Google…" : "Continue with Google"}
                   </button>
@@ -159,7 +159,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                   <input name="city" autoComplete="address-level2" disabled={!ready} maxLength={80} value={city} onChange={(e) => setCity(e.target.value)} />
                 </label>
               )}
-              <button type="submit" className={`${s.pill} ${s.pillOlive}`} disabled={!ready || busy}>
+              <button type="submit" className={`${s.pill} ${s.pillOlive}`} aria-busy={pending === "email"} disabled={!ready || busy}>
                 {pending === "email" ? (mode === "login" ? "Logging in…" : "Creating account…") : mode === "login" ? "Log in" : "Create account"}
               </button>
               <p className={s.switch}>

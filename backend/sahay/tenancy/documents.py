@@ -61,6 +61,12 @@ class ClientDocuments:
             "domain", "SELECT doc_id, title, body, status, version, review_by, created_at, updated_at FROM org_documents "
             "WHERE org_id=? ORDER BY status DESC, title", (org_id,))
 
+    async def passage(self, org_id: str, chunk_id: str) -> Chunk | None:
+        """One approved passage of this client, for a person who wants to read the source of an answer."""
+        rows = await self.sql.fetch("domain", "SELECT * FROM org_documents WHERE org_id=? AND doc_id=? AND status='approved'",
+                                    (org_id, chunk_id.partition("#")[0]))
+        return next((c for row in rows for c in _chunks(row) if c.id == chunk_id), None)
+
     async def add(self, org_id: str, actor: str, *, title: str, body: str, review_by: date) -> str:
         if len(await self.sql.fetch("domain", "SELECT doc_id FROM org_documents WHERE org_id=?", (org_id,))) >= MAX_DOCUMENTS:
             raise DocumentError(f"You have {MAX_DOCUMENTS} documents. Delete one first.")

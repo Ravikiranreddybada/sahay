@@ -24,10 +24,11 @@ export function speechFor(answer: string): { text: string; lang: string } {
   return { text, lang };
 }
 
-export function speak(answer: string): void {
+export function speak(answer: string, onEnd?: () => void): void {
   const { text, lang } = speechFor(answer);
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = lang;
+  if (onEnd) { utterance.onend = onEnd; utterance.onerror = onEnd; }
   window.speechSynthesis.cancel();
   window.speechSynthesis.speak(utterance);
 }

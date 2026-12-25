@@ -1,0 +1,46 @@
+/* Controls: one feel for every button, tab, chip and field.
+   Rules: docs/11-platform/design-system.md, "Controls". Checked by e2e/controls.spec.ts. */
+
+/* ---- pointer and press. `scale` is its own property, so it never fights a transform. */
+button, summary, select, .btn { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button:disabled, select:disabled { cursor: not-allowed; }
+summary { cursor: pointer; }
+:where(button, a.btn, summary.round):active:not(:disabled) { scale: .97; }
+.scrim:active, .side-scrim:active { scale: none !important; }
+
+/* ---- work in progress: the button keeps its size and label, and shows that it is busy */
+button[aria-busy="true"] { cursor: progress; }
+button[aria-busy="true"]::before { content: ""; display: inline-block; flex: none; vertical-align: -2px; width: 14px; height: 14px; margin-right: 8px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: turn 700ms linear infinite; }
+.btn[aria-busy="true"]::before { margin-right: 2px; }
+.btn[aria-busy="true"] > svg { display: none; }
+@keyframes turn { to { transform: rotate(360deg); } }
+
+/* ---- small text controls */
+.signout { display: inline-flex; align-items: center; min-height: 28px; }
+.lang button { min-width: 32px; min-height: 28px; transition: color 160ms var(--ease), background-color 160ms var(--ease); }
+.lang button:hover { color: var(--text); background: rgb(255 255 255 / 70%); }
+.link:hover { color: var(--accent-2); text-decoration-thickness: 2px; }
+.run summary { border-radius: 8px; }
+.run summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---- touch: 44 px targets on phones, small tablets and every touch screen */
+@media (max-width: 860px), (pointer: coarse) {
+  .btn, .tab, .cat, .cmd-open, .chip:not(.static), .toolbar .chip, .toolbar .select, .select, .cell-input, .field-find, .field-find input,
+  .section-nav a, .run summary, .passages summary, .care-requests summary, .signout, .who select, .locale-picker select, .area, .drill { min-height: 44px; }
+  .chip:not(.static) { padding-inline: 14px; }
+  .icon-btn, .composer .icon-btn, .lang button, .side-close { width: 44px; height: 44px; }
+  .drill, .passages summary, .care-requests summary { align-items: center; }
+  .drill svg { margin-top: 0; }
+  .care-requests summary { display: flex; }
+}
+/* On a phone the question gets the whole first line; the voice and send buttons sit under it. */
+@media (max-width: 540px) {
+  .composer:has(.lang), .blank .composer:has(.lang) { flex-wrap: wrap; padding: 4px 6px 6px 16px; }
+  .composer:has(.lang) input { flex: 1 0 100%; }
+  .composer:has(.lang) .lang { margin-left: -8px; }
+  .composer:has(.lang) .mic { margin-left: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(button, a.btn, summary.round):active:not(:disabled) { scale: none; }
+  button[aria-busy="true"]::before { animation-duration: 2s; }
+}

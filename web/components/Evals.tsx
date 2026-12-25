@@ -1,8 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Check, Cross } from "./Icons";
+import { Check, Chevron, Cross, Search } from "./Icons";
 import { Stamp } from "./Stamp";
+import { DrillRow } from "./ui/DrillRow";
+import { Fields } from "./ui/Fields";
+import { Pill } from "./ui/Motion";
+import { Skeleton } from "./ui/Skeleton";
 import { getJSON } from "@/lib/api";
+import { readableDate } from "@/lib/format";
 import { handleTabKey } from "@/lib/tabKeys";
 
 type Case = { id: string; pass: boolean; checks: Record<string, boolean>; intent: string; tools: string[]; answer?: string; latency_ms: number };
@@ -22,6 +27,9 @@ const GATES: [string, string, number][] = [
 const pct = (k: string, v: number) => (k === "avg_llm_calls" ? v.toFixed(2) : `${(v * 100).toFixed(1)}%`);
 const SETS = ["golden", "heldout"] as const;
 
+type Only = "all" | "failed" | "passed";
+const ONLY: Only[] = ["all", "failed", "passed"];
+
 export function Evals() {
   const [r, setR] = useState<Report | null>(null);
   const [unavailable, setUnavailable] = useState(false);
@@ -33,6 +41,8 @@ export function Evals() {
       .catch(() => { if (active) setUnavailable(true); });
     return () => { active = false; };
   }, [set]);
+  const [only, setOnly] = useState<Only>("all");
+  const [find, setFind] = useState("");
   function select(next: typeof SETS[number]) {
     if (next === set) return;
     setR(null);
@@ -40,6 +50,9 @@ export function Evals() {
     setSet(next);
   }
   const passed = r?.cases.filter((c) => c.pass).length ?? 0;
+  const needle = find.trim().toLowerCase();
+  const cases = (r?.cases ?? []).filter((c) => (only === "all" || c.pass === (only === "passed"))
+    && (!needle || `${c.id} ${c.intent.replace(/_/g, " ")} ${c.tools.join(" ")}`.toLowerCase().includes(needle)));
   return (
     <div className="page office">
       <div className="page-head">
@@ -49,11 +62,11 @@ export function Evals() {
       <nav className="tabs inline" role="tablist" aria-label="Eval set" onKeyDown={(event) => handleTabKey(event, (index) => select(SETS[index]))}>
         {SETS.map((k) => (
           <button key={k} type="button" role="tab" className="tab" aria-selected={set === k} tabIndex={set === k ? 0 : -1}
-            onClick={() => select(k)}>{k === "golden" ? "Golden (gated)" : "Held-out"}</button>
+            onClick={() => select(k)}>{set === k && <Pill id="eval-set" />}{k === "golden" ? "Golden (gated)" : "Held-out"}</button>
         ))}
       </nav>
       {unavailable && <div className="err" role="alert">This evaluation report is unavailable. <a href="/metrics">See published results</a>.</div>}
-      {!r && !unavailable && <p className="muted" role="status">Loading report…</p>}
+      {!r && !unavailable && <Skeleton label="Loading report" lines={9} />}
       {r && (
         <>
           <section className="lead office-lead">
@@ -63,7 +76,7 @@ export function Evals() {
             </p>
             {r.source === "published"
               ? <p className="lead-note">Published offline baseline · {r.timestamp.slice(0, 10)} · <a href="/metrics">Provider measurements</a></p>
-              : <p className="lead-note mono">{r.set ?? "golden"} · {r.timestamp} · {Object.entries(r.config).map(([k, v]) => `${k}=${v}`).join(" · ")}</p>}
+              : <details className="run"><summary>Run of {readableDate(r.timestamp)}, {String(r.config.provider ?? "unknown")} engine <Chevron size={15} /></summary><Fields data={{ set: r.set ?? "golden", time: r.timestamp, ...r.config }} /></details>}
           </section>
 
           <div className="split even">
@@ -106,20 +119,34 @@ export function Evals() {
             </section>
           )}
 
+          <div className="toolbar" role="search" aria-label="Filter cases">
+            <label className="field-find"><Search size={17} /><span className="sr-only">Find a case</span>
+              <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find by case, intent or tool" /></label>
+            {ONLY.map((k) => <button key={k} type="button" className="chip" aria-pressed={only === k} onClick={() => setOnly(k)}>
+              {k === "all" ? "All" : k === "failed" ? "Failed" : "Passed"} <span className="mono">{k === "all" ? r.cases.length : k === "passed" ? passed : r.cases.length - passed}</span></button>)}
+          </div>
           <section className="sheet flush" aria-label="Evaluation cases" tabIndex={0}>
             <table className="table dense">
               <thead><tr><th>Case</th><th>Result</th><th>Intent</th><th>Tools</th><th>Failed checks</th><th className="num">ms</th></tr></thead>
               <tbody>
-                {r.cases.map((c) => (
-                  <tr key={c.id} title={c.answer}>
-                    <td className="mono">{c.id}</td>
+                {cases.map((c) => (
+                  <DrillRow key={`${set}-${c.id}`} span={6} name={<span className="mono">{c.id}</span>} cells={<>
                     <td>{c.pass ? <span className="ok-text"><Check size={14} /> pass</span> : <span className="bad-text"><Cross size={14} /> fail</span>}</td>
                     <td>{c.intent.replace(/_/g, " ")}</td>
                     <td className="mono">{c.tools.join(", ")}</td>
-                    <td className="mono bad-text">{Object.entries(c.checks).filter(([, v]) => !v).map(([k]) => k).join(", ")}</td>
+                    <td className="mono"><span className="bad-text">{Object.entries(c.checks).filter(([, v]) => !v).map(([k]) => k).join(", ")}</span></td>
                     <td className="num mono">{c.latency_ms}</td>
-                  </tr>
+                  </>}>
+                    <h4 className="label">Answer</h4>
+                    <p className="drill-text">{c.answer || "No answer was recorded for this case."}</p>
+                    <h4 className="label">Checks</h4>
+                    <ul className="check-list">{Object.entries(c.checks).map(([k, ok]) => (
+                      <li key={k} className={ok ? "ok-text" : "bad-text"}>{ok ? <Check size={14} title="Passed" /> : <Cross size={14} title="Failed" />}{k.replace(/_/g, " ")}</li>
+                    ))}</ul>
+                  </DrillRow>
                 ))}
+                {!cases.length && <tr><td colSpan={6} className="empty"><p>No case matches these filters.</p>
+                  <button type="button" className="btn" onClick={() => { setFind(""); setOnly("all"); }}>Clear filters</button></td></tr>}
               </tbody>
             </table>
           </section>

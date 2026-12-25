@@ -18,9 +18,11 @@ export function PageHead({ title, children, actions }: { title: string; children
   );
 }
 
-export function Section({ id, title, lead, children, tint }: { id: string; title: string; lead?: string; children: React.ReactNode; tint?: boolean }) {
+export type Tint = "mint" | "butter" | "blush" | "peach";
+
+export function Section({ id, title, lead, children, tint }: { id: string; title: string; lead?: string; children: React.ReactNode; tint?: Tint | boolean }) {
   return (
-    <section className={cx(s.section, tint && s.tint)} aria-labelledby={id} data-reveal>
+    <section className={cx(s.section, tint && s.tint)} data-tint={tint === true ? "mint" : tint || undefined} aria-labelledby={id} data-reveal>
       <div className={s.in}>
         <div className={s.sectionHead}><h2 id={id}>{title}</h2>{lead && <p>{lead}</p>}</div>
         {children}

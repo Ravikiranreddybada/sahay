@@ -1,5 +1,11 @@
 "use client";
 import { attention } from "@/lib/labs";
+import { DrillRow } from "./ui/DrillRow";
+import { Pill } from "./ui/Motion";
+import { Skeleton } from "./ui/Skeleton";
+import { SectionNav } from "./ui/SectionNav";
+import { readable, readableDate as fmtDate } from "@/lib/format";
+import { handleTabKey } from "@/lib/tabKeys";
 import { useEffect, useState } from "react";
 import { Download, Erase } from "./Icons";
 import { FamilyConsent } from "./FamilyConsent";
@@ -32,7 +38,6 @@ type Overview = {
 
 const isErr = (x: unknown): x is Err => !!x && typeof x === "object" && "error" in x;
 const FLAG: Record<string, string> = { high: "H", low: "L" };
-const fmtDate = (d: string) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
 export function Health({ user, demo, localAccount, copy, onHistoryErased }: { user: string; demo: boolean; localAccount: boolean; copy: Messages; onHistoryErased: () => void }) {
   const t = copy.health;
@@ -126,7 +131,6 @@ export function Health({ user, demo, localAccount, copy, onHistoryErased }: { us
   // The one big number: the latest value that is out of range, else the one rising on every report.
   const lead = labs?.trends.find((t) => attention(t.latest_flag)) ?? labs?.trends.find((t) => t.steady_rise);
   const leadPt = lead?.points.at(-1);
-  const footnotes = labs?.trends.flatMap((t) => t.points.filter((p) => p.reported_as).map((p) => ({ t, p }))) ?? [];
 
   return (
     <div className="page report">
@@ -136,22 +140,6 @@ export function Health({ user, demo, localAccount, copy, onHistoryErased }: { us
             <h2>{t.title}</h2>
             <p className="sub">{t.description}</p>
           </div>
-          <div className="report-actions">
-            <button className="btn ghost" onClick={() => exportRecords("data")}><Download size={16} />{t.download}</button>
-            <button className="btn ghost" onClick={() => exportRecords("fhir")}><Download size={16} />{t.fhir}</button>
-            {confirmErase ? (
-              <span className="row">
-                <button className="btn danger" onClick={erase}>{t.erase}</button>
-                <button className="btn ghost" onClick={() => setConfirmErase(false)}>{t.keep}</button>
-              </span>
-            ) : <button className="btn ghost" onClick={() => setConfirmErase(true)}><Erase size={16} />{t.erase}</button>}
-            {localAccount && (confirmDelete ? (
-              <span className="row">
-                <button className="btn danger" onClick={deleteAccount}>{t.deleteConfirm}</button>
-                <button className="btn ghost" onClick={() => setConfirmDelete(false)}>{t.keep}</button>
-              </span>
-            ) : <button className="btn ghost" onClick={() => setConfirmDelete(true)}>{t.delete}</button>)}
-          </div>
         </header>
 
         <dl className="patient-block">
@@ -159,12 +147,14 @@ export function Health({ user, demo, localAccount, copy, onHistoryErased }: { us
           <div>
             <dt>{t.recordsOf}</dt>
             <dd>
-              <span className="tabs inline" role="tablist" aria-label={t.recordsOf}>
+              <span className="tabs inline" role="tablist" aria-label={t.recordsOf}
+                onKeyDown={(event) => handleTabKey(event, (i) => setMember(members[i].relation === "self" ? "self" : members[i].relation))}>
                 {!members.length && <span className="muted">{t.me}</span>}
                 {members.map((m) => {
                   const key = m.relation === "self" ? "self" : m.relation;
                   return (
-                    <button key={key} role="tab" className="tab" aria-selected={member === key} onClick={() => setMember(key)}>
+                    <button key={key} role="tab" className="tab" aria-selected={member === key} tabIndex={member === key ? 0 : -1} onClick={() => setMember(key)}>
+                      {member === key && <Pill id="member" />}
                       {m.relation === "self" ? t.me : `${m.member} · ${m.relation}`}
                     </button>
                   );
@@ -182,13 +172,13 @@ export function Health({ user, demo, localAccount, copy, onHistoryErased }: { us
           </div>
         </dl>
 
-        {rights && <p className="notice" role="status">{rights}</p>}
-        {reauth && <p className="notice" role="alert">Please <a href="/auth/login?reauth=1">sign in again</a> to confirm it is you, then try again.</p>}
-        {err && <div className="err" role="alert">{err}</div>}
         {overviewError && <div className="err" role="alert">{overviewError}</div>}
-        <Upload key={user} user={user} onSaved={() => setConsentChanges((n) => n + 1)} />
-        {localAccount && /^M\d{6}$/.test(user) && <Onboarding user={user} empty={!members.some((m) => m.relation !== "self")} onChange={() => { setErr(null); setConsentChanges((n) => n + 1); }} />}
-        {!data && !overviewError && <p className="muted loading">{t.loading}</p>}
+        <SectionNav label={t.sections} items={[
+          ...(lead ? [["discuss", t.navFirst]] : []), ...(meds ? [["medicines", t.navMedicines], ["reminders", t.reminders], ["flags", t.navFlags]] : []),
+          ...(labs ? [["labs", t.navLabs]] : []), ...(brief ? [["visit", t.visit]] : []),
+          ["upload", t.addRecord], ["sharing", t.sharing], ["data", t.yourData],
+        ] as [string, string][]} />
+        {!data && !overviewError && <section className="block"><Skeleton label={t.loading} lines={8} /></section>}
         {blocked && (
           <section className="closed" role={sel && sel.relation !== "self" ? "alert" : "status"}>
             {sel && sel.relation !== "self" && <Stamp tone="alarm">{t.accessClosed}</Stamp>}
@@ -197,19 +187,19 @@ export function Health({ user, demo, localAccount, copy, onHistoryErased }: { us
         )}
 
         {lead && leadPt && (
-          <section className="lead">
+          <section className="lead" id="discuss">
             <span className="label">{t.discuss}</span>
             <p className="lead-value">
               <span className="lead-name">{lead.analyte}</span>
               <span className="big">{leadPt.value}<small>{leadPt.unit}</small></span>
               {FLAG[leadPt.flag] && <span className="flag-letter">{FLAG[leadPt.flag]}</span>}
             </p>
-            <p className="lead-note">{lead.steady_rise ? "Higher on every report. " : ""}{lead.change}. Reference range {lead.reference_range}.</p>
+            <p className="lead-note">{lead.steady_rise ? "Higher on every report. " : ""}{readable(lead.change ?? "")}. Reference range {lead.reference_range}.</p>
           </section>
         )}
 
         {meds && (
-          <section className="block">
+          <section className="block" id="medicines">
             <h3 className="section-head">{t.medicines}</h3>
             <div className="table-scroll" role="region" aria-label={t.medicines} tabIndex={0}>
               <table className="table">
@@ -233,10 +223,10 @@ export function Health({ user, demo, localAccount, copy, onHistoryErased }: { us
           </section>
         )}
 
-        {meds && <MedicineReminders key={member} user={user} member={member} medicines={meds.medications.map((m) => m.name)} />}
+        {meds && <div id="reminders" className="anchor"><MedicineReminders key={member} user={user} member={member} medicines={meds.medications.map((m) => m.name)} /></div>}
 
         {meds && (
-          <section className="block">
+          <section className="block" id="flags">
             <h3 className="section-head">{t.flags}</h3>
             {!meds.duplicates.length && !meds.interactions.length && <p className="muted">None recorded. That is not a safety verdict.</p>}
             {meds.coverage_note && (
@@ -268,7 +258,7 @@ export function Health({ user, demo, localAccount, copy, onHistoryErased }: { us
         )}
 
         {labs && (
-          <section className="block">
+          <section className="block" id="labs">
             <h3 className="section-head">{t.labs}</h3>
             {labs.note && <p className="muted">{labs.note}</p>}
             {!!labs.trends.length && (
@@ -279,32 +269,34 @@ export function Health({ user, demo, localAccount, copy, onHistoryErased }: { us
                     {labs.trends.map((t) => {
                       const last = t.points.at(-1)!;
                       return (
-                        <tr key={t.analyte}>
-                          <td><b>{t.analyte}</b><span className="cell-sub">{t.direction}{t.steady_rise ? " on every report" : ""}</span></td>
-                          <td className="num"><b className={FLAG[last.flag] ? "out" : ""}>{last.value}</b> <span className="muted">{t.unit}</span></td>
+                        <DrillRow key={t.analyte} span={6} name={<b>{t.analyte}</b>} sub={<>{t.direction}{t.steady_rise ? " on every report" : ""}</>} cells={<>
+                          <td className="num nowrap"><b className={FLAG[last.flag] ? "out" : ""}>{last.value}</b> <span className="muted">{t.unit}</span></td>
                           <td>{FLAG[last.flag] ? <span className="flag-letter">{FLAG[last.flag]}</span> : <span className="muted">—</span>}</td>
                           <td className="mono small">{t.reference_range ?? "n/a"}</td>
                           <td><Spark t={t} /></td>
                           <td className="small">{t.labs.join(", ")}</td>
-                        </tr>
+                        </>}>
+                          <ol className="points">
+                            {[...t.points].reverse().map((p) => (
+                              <li key={p.date + p.lab}>
+                                <span>{fmtDate(p.date)}</span>
+                                <b className={FLAG[p.flag] ? "out" : ""}>{p.value} {p.unit}</b>
+                                <span className="muted">{p.lab}{p.reported_as && <> · {copy.health.reportedAs} {p.reported_as}. {p.conversion}</>}</span>
+                              </li>
+                            ))}
+                          </ol>
+                        </DrillRow>
                       );
                     })}
                   </tbody>
                 </table>
               </div>
             )}
-            {!!footnotes.length && (
-              <ol className="footnotes">
-                {footnotes.map(({ t, p }) => (
-                  <li key={t.analyte + p.date}><b>{t.analyte}</b>, {fmtDate(p.date)}, {p.lab}: reported as <span className="mono">{p.reported_as}</span>, shown as <span className="mono">{p.value} {p.unit}</span>. <span className="muted">{p.conversion}</span></li>
-                ))}
-              </ol>
-            )}
           </section>
         )}
 
         {brief && (
-          <section className="block brief">
+          <section className="block brief" id="visit">
             <h3 className="section-head">{t.visit}</h3>
             {brief.appointment
               ? <p className="appt"><b>{brief.appointment.doctor}</b>, {brief.appointment.specialty} · {brief.appointment.time} · {brief.appointment.mode.replace("_", " ")}</p>
@@ -312,15 +304,44 @@ export function Health({ user, demo, localAccount, copy, onHistoryErased }: { us
             {brief.questions.length ? (
               <>
                 <p className="muted small">{t.questions}</p>
-                <ol className="questions">{brief.questions.map((q) => <li key={q}>{q}</li>)}</ol>
+                <ol className="questions">{brief.questions.map((q) => <li key={q}>{readable(q)}</li>)}</ol>
               </>
             ) : <p className="muted">{t.nothing}</p>}
             <ShareBrief key={member} user={user} member={member} />
           </section>
         )}
+        <div id="upload" className="anchor">
+        <Upload key={user} user={user} onSaved={() => setConsentChanges((n) => n + 1)} />
+        {localAccount && /^M\d{6}$/.test(user) && <Onboarding user={user} empty={!members.some((m) => m.relation !== "self")} onChange={() => { setErr(null); setConsentChanges((n) => n + 1); }} />}
+        </div>
+        <div id="sharing" className="anchor">
         <FamilyConsent user={user} onChange={() => setConsentChanges((n) => n + 1)} />
         <MemoryNotes user={user} />
         <ConnectedApps user={user} />
+        </div>
+        <section className="block" id="data" aria-label={t.yourData}>
+          <h3 className="section-head">{t.yourData}</h3>
+          <p className="muted">{t.yourDataNote}</p>
+        <div className="report-actions">
+          <button className="btn" onClick={() => exportRecords("data")}><Download size={16} />{t.download}</button>
+          <button className="btn" onClick={() => exportRecords("fhir")}><Download size={16} />{t.fhir}</button>
+          {confirmErase ? (
+            <span className="row">
+              <button className="btn danger" onClick={erase}>{t.erase}</button>
+              <button className="btn ghost" onClick={() => setConfirmErase(false)}>{t.keep}</button>
+            </span>
+          ) : <button className="btn" onClick={() => setConfirmErase(true)}><Erase size={16} />{t.erase}</button>}
+          {localAccount && (confirmDelete ? (
+            <span className="row">
+              <button className="btn danger" onClick={deleteAccount}>{t.deleteConfirm}</button>
+              <button className="btn ghost" onClick={() => setConfirmDelete(false)}>{t.keep}</button>
+            </span>
+          ) : <button className="btn" onClick={() => setConfirmDelete(true)}>{t.delete}</button>)}
+        </div>
+          {rights && <p className="notice" role="status">{rights}</p>}
+          {reauth && <p className="notice" role="alert">Please <a href="/auth/login?reauth=1">sign in again</a> to confirm it is you, then try again.</p>}
+          {err && <div className="err" role="alert">{err}</div>}
+        </section>
         <p className="fineprint report-foot">{demo ? t.demo : t.scope}</p>
       </div>
     </div>
@@ -340,12 +361,12 @@ function Spark({ t }: { t: Trend }) {
   const y = (v: number) => H - P - ((v - min) / (max - min || 1)) * (H - 2 * P);
   const bandTop = y(hi ?? max), bandBot = y(lo ?? min);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="spark" role="img" aria-label={`${t.analyte}: ${t.change ?? ""}`}>
+    <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="spark" role="img" aria-label={`${t.analyte}: ${readable(t.change ?? "")}`}>
       <rect x={P} y={bandTop} width={W - 2 * P} height={Math.max(0, bandBot - bandTop)} className="band" />
       <polyline points={vals.map((v, i) => `${x(i)},${y(v)}`).join(" ")} className="line" />
       {t.points.map((p, i) => (
         <circle key={p.date} cx={x(i)} cy={y(p.value)} r={3.5} className={`pt${FLAG[p.flag] ? " out" : ""}${p.reported_as ? " converted" : ""}`}>
-          <title>{`${p.value} ${p.unit} · ${p.date} · ${p.lab}${p.reported_as ? ` · reported as ${p.reported_as}` : ""}`}</title>
+          <title>{`${p.value} ${p.unit} · ${fmtDate(p.date)} · ${p.lab}${p.reported_as ? ` · reported as ${p.reported_as}` : ""}`}</title>
         </circle>
       ))}
     </svg>

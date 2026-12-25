@@ -42,7 +42,7 @@ export function Join() {
         {state.at === "none" && <p>This page needs an invitation link. Open the link that your organisation sent you.</p>}
         {(state.at === "ready" || state.at === "busy") && (
           <><p>You were invited to use Sahay with your organisation. Sign in with the e-mail address that got the invitation.</p>
-            <p><button type="button" className={c.primary} disabled={state.at === "busy"} onClick={() => void join()}>{state.at === "busy" ? "Joining…" : "Accept the invitation"}</button></p></>
+            <p><button type="button" className={c.primary} aria-busy={state.at === "busy"} disabled={state.at === "busy"} onClick={() => void join()}>{state.at === "busy" ? "Joining…" : "Accept the invitation"}</button></p></>
         )}
         {state.at === "signin" && <SignIn next="/join" onDone={() => void join()} />}
         {state.at === "failed" && (

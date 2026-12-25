@@ -34,7 +34,7 @@ export default function Page() {
       <PageHead title="Read the code. Call the API." actions={<><Action href={REPO}>Open the repository</Action><Action href={`${REPO}/blob/main/docs/11-platform/api.md`} quiet>API document</Action></>}>
         The demo API is public. It uses synthetic data and it has request limits.
       </PageHead>
-      <Section id="call" title="Ask a question from a terminal" tint>
+      <Section id="call" title="Ask a question from a terminal" tint="mint">
         <div className={s.split}>
           <div>
             <p>The session holds the organisation, so later calls do not name it.</p>
@@ -52,7 +52,7 @@ export default function Page() {
           { title: "Checks", text: "Unit, API and browser tests, and answer tests in CI", side: <Link href="/metrics">Test results</Link> },
         ]} />
       </Section>
-      <Section id="run" title="Run it yourself" tint>
+      <Section id="run" title="Run it yourself" tint="butter">
         <div className={s.split}>
           <p>Without a model key, the offline engine answers. No data leaves your computer.</p>
           <pre className={s.code} tabIndex={0} aria-label="Commands to run Sahay"><code>{RUN}</code></pre>

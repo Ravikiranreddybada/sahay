@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Check } from "@/components/Icons";
+import { Pill } from "@/components/ui/Motion";
 import { demoLink, KIND_LABEL, ORGS } from "@/lib/orgs";
 import { handleTabKey } from "@/lib/tabKeys";
 import s from "./home.module.css";
@@ -21,7 +22,7 @@ export function OrgTabs() {
         {ORGS.map((o) => (
           <button key={o.id} type="button" role="tab" id={`org-${o.id}`} aria-selected={o.id === id} aria-controls="org-panel" tabIndex={o.id === id ? 0 : -1}
             style={{ "--own": o.accent_hex } as React.CSSProperties} onClick={() => setId(o.id)}>
-            <span>{KIND_LABEL[o.kind]}</span><b>{o.name}</b>
+            {o.id === id && <Pill id="org-tab" className="pill-on deep" />}<span>{KIND_LABEL[o.kind]}</span><b>{o.name}</b>
           </button>
         ))}
       </div>
