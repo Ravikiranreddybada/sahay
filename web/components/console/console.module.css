@@ -141,4 +141,5 @@
   .side, .skip, .walk, .main > header, .main > p, .main > .quiet { display: none; }
   .root { display: block; min-height: 0; background: #fff; }
   .main { max-width: none; padding: 0; }
+  .main [data-noprint] { display: none; }
 }

@@ -14,6 +14,7 @@ from typing import Any
 
 from ..store.sql import SqlBackend
 from .catalog import ORGS
+from .clock import Period
 
 MAX_TURNS = 500
 ESCALATED = {"human_agent", "emergency"}
@@ -35,7 +36,7 @@ async def _bodies(deps: Any, sql: SqlBackend, accounts: list[str]) -> list[dict[
     return [json.loads(r["body"]) if isinstance(r["body"], str) else r["body"] for r in rows]
 
 
-def _turn(body: dict[str, Any]) -> dict[str, Any]:
+def turn(body: dict[str, Any]) -> dict[str, Any]:
     meta, intent = body.get("meta", {}), body.get("meta", {}).get("intent") or "unknown"
     return {
         "day": datetime.fromtimestamp(body["started_at"], UTC).date().isoformat(), "thread": body["thread_id"], "intent": intent,
@@ -75,7 +76,7 @@ def _summary(turns: list[dict[str, Any]], days: int, today: date) -> dict[str, A
 
 async def live(deps: Any, accounts: list[str], days: int) -> dict[str, Any]:
     # A turn that stops for a yes or no has no intent yet; the turn that follows the answer is counted instead.
-    turns = [_turn(b) for b in await _bodies(deps, deps.sql, accounts) if b.get("meta", {}).get("intent")]
+    turns = [turn(b) for b in await _bodies(deps, deps.sql, accounts) if b.get("meta", {}).get("intent")]
     return {"source": "live", "synthetic": False, "days": days, **_summary(turns, days, datetime.now(UTC).date())}
 
 
@@ -91,17 +92,25 @@ _MIX: dict[str, list[tuple[str, int, tuple[str, ...]]]] = {
 }
 
 
-def sample(org_id: str, days: int, today: date | None = None) -> dict[str, Any]:
+def _made_up(org_id: str, days: list[date]) -> list[dict[str, Any]]:
     """Synthetic traffic, the same for everybody on the same day. It measures nothing."""
-    end, rng = today or datetime.now(UTC).date(), random.Random(f"sahay-sample-{org_id}")
-    mix = _MIX[ORGS[org_id].kind]
+    rng, mix = random.Random(f"sahay-sample-{org_id}"), _MIX[ORGS[org_id].kind]
     turns: list[dict[str, Any]] = []
-    for back in range(30):
-        day = end - timedelta(days=back)
+    for back, day in enumerate(days):
         for i in range(rng.randint(24, 44) if day.weekday() < 5 else rng.randint(10, 20)):
             intent, _, tools = rng.choices(mix, weights=[m[1] for m in mix])[0]
             abstained = intent == "policy_faq" and rng.random() < 0.12
             turns.append({"day": day.isoformat(), "thread": f"{back}-{i // 3}", "intent": intent, "cost_usd": 0.0,
                           "latency_ms": rng.lognormvariate(7.2, 0.45), "grounded": not abstained,
                           "escalated": intent in ESCALATED, "abstained": abstained, "tools": list(tools)})
+    return turns
+
+
+def sample(org_id: str, days: int, today: date | None = None) -> dict[str, Any]:
+    end = today or datetime.now(UTC).date()
+    turns = _made_up(org_id, [end - timedelta(days=back) for back in range(30)])
     return {"source": "sample", "synthetic": True, "days": days, **_summary(turns, days, end)}
+
+
+def sample_turns(org_id: str, period: Period) -> list[dict[str, Any]]:
+    return _made_up(org_id, [period.first + timedelta(days=i) for i in range((period.last - period.first).days + 1)])

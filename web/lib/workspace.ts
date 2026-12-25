@@ -4,9 +4,9 @@ import type { Org } from "./orgs";
 
 export { WORKSPACE };
 
-export type View = "setup" | "brand" | "agents" | "documents" | "connections" | "people" | "patients" | "reports" | "requests" | "apps" | "analytics" | "usage";
-const DAILY: View[] = ["setup", "documents", "patients", "reports", "requests", "apps", "analytics"];
-const ALL: View[] = ["setup", "brand", "agents", "documents", "connections", "people", "patients", "reports", "requests", "apps", "analytics", "usage"];
+export type View = "setup" | "brand" | "agents" | "documents" | "connections" | "people" | "patients" | "reports" | "requests" | "apps" | "analytics" | "orgreport" | "usage";
+const DAILY: View[] = ["setup", "documents", "patients", "reports", "requests", "apps", "analytics", "orgreport"];
+const ALL: View[] = ["setup", "brand", "agents", "documents", "connections", "people", "patients", "reports", "requests", "apps", "analytics", "orgreport", "usage"];
 
 export function viewsFor(role: string | undefined): View[] {
   if (role === "owner" || role === "admin") return ALL;
@@ -90,4 +90,26 @@ export function readAppReturn(search: string): { code: string; state: string } |
   const q = new URLSearchParams(search);
   const code = q.get("code"), state = q.get("state");
   return code && state && !q.get("error") ? { code, state } : null;
+}
+
+type Chats = { questions: number; conversations: number; answered: number; to_a_person: number; not_known: number; emergencies: number };
+export type WorkReport = {
+  organisation: string; every: "week" | "month"; first_day: string; last_day: string; period: string; chats: Chats; before: Chats | null;
+  topics: { label: string; questions: number }[]; notes: string[]; sample: boolean;
+  work: { refills_asked: number; refills_waiting_now: number; patients_with_access: number; documents_approved: number };
+};
+export type WorkReports = {
+  reports: { report_id: string; every: "week" | "month"; first_day: string; last_day: string }[]; email_ready: boolean;
+  schedules: { id: string; every: "week" | "month"; who: "me" | "managers"; ran_at: number | null }[];
+};
+export type MyQuestion = { id: string; every: "day" | "week"; question: string; answer: string; ran_at: number | null };
+
+/** A plain day of a report. It has no time zone, so it must not move with the reader's clock. */
+export const dayText = (iso: string): string => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+/** The difference from the period before, in words. It does not say if more is good or bad. */
+export function change(now: number, before: number | undefined, every: string): string {
+  if (before === undefined) return `no numbers for the ${every} before`;
+  if (now === before) return `same as the ${every} before`;
+  return `${Math.abs(now - before)} ${now > before ? "more" : "fewer"} than the ${every} before`;
 }

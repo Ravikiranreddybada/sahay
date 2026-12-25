@@ -1,0 +1,4 @@
+-- Reports about an organisation (numbers only, no patient) and work that runs on a schedule. A question and its answer are sealed.
+CREATE TABLE IF NOT EXISTS org_reports (report_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, every TEXT NOT NULL, first_day TEXT NOT NULL, last_day TEXT NOT NULL, body TEXT NOT NULL, made_by TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL, UNIQUE (org_id, every, first_day));
+CREATE TABLE IF NOT EXISTS schedules (schedule_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, kind TEXT NOT NULL, every TEXT NOT NULL, who TEXT NOT NULL, question TEXT NOT NULL DEFAULT '', answer TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL, done_day TEXT NOT NULL, ran_at DOUBLE PRECISION, tries INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS schedules_org_idx ON schedules (org_id, kind);

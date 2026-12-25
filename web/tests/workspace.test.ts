@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ORGS, type Org } from "@/lib/orgs";
 import { attention } from "@/lib/labs";
 import { liveDestination } from "@/lib/live";
-import { actionLines, blankForm, consoleAs, joinLink, missingField, readAppReturn, readJoinToken, reasonText, savedKey, viewsFor, WORKSPACE, type Option } from "@/lib/workspace";
+import { actionLines, blankForm, change, consoleAs, dayText, joinLink, missingField, readAppReturn, readJoinToken, reasonText, savedKey, viewsFor, WORKSPACE, type Option } from "@/lib/workspace";
 
 const fhir: Option = {
   id: "fhir", name: "Hospital", what: "", sign_in: "signed_token", state: "ready", note: "", key_optional: false, models: [], secret_name: "Private key (PEM)",
@@ -13,7 +13,7 @@ const ai: Option = { ...fhir, id: "gemini", sign_in: "api_key", models: ["small"
 describe("who sees which page", () => {
   it("gives keys and people to an owner, and only daily work to staff", () => {
     expect(viewsFor("owner")).toEqual(expect.arrayContaining(["connections", "people", "usage", "documents", "patients"]));
-    expect(viewsFor("staff")).toEqual(["setup", "documents", "patients", "reports", "requests", "apps", "analytics"]);
+    expect(viewsFor("staff")).toEqual(["setup", "documents", "patients", "reports", "requests", "apps", "analytics", "orgreport"]);
   });
   it("shows nothing for a patient or an unknown role", () => {
     expect(viewsFor("patient")).toEqual([]);
@@ -40,6 +40,16 @@ describe("a staff app", () => {
     expect(readAppReturn("?error=x&code=abcd&state=s1")).toBeNull();
   });
   it("has a page that works on a live deployment", () => { expect(liveDestination("/connected")).toBeNull(); });
+});
+
+describe("a work report", () => {
+  it("compares with the period before and says when there is none", () => {
+    expect(change(5, 3, "week")).toBe("2 more than the week before");
+    expect(change(0, 3, "month")).toBe("3 fewer than the month before");
+    expect(change(3, 3, "week")).toBe("same as the week before");
+    expect(change(3, undefined, "week")).toBe("no numbers for the week before");
+  });
+  it("shows a day that does not move with the clock", () => { expect(dayText("2026-12-21")).toBe("21 Dec 2026"); });
 });
 
 describe("a saved key", () => {

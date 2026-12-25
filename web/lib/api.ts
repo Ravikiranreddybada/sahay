@@ -233,6 +233,14 @@ export async function delJSON<T>(path: string, as: As): Promise<T> {
   return (await authed(as, path, { method: "DELETE" })).json();
 }
 
+/** Saves a file of the API. The session can be a header, so a plain link would not be signed in. */
+export async function saveFile(path: string, as: As, name: string): Promise<void> {
+  const url = URL.createObjectURL(await (await authed(as, path)).blob());
+  const link = Object.assign(document.createElement("a"), { href: url, download: name });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000); // some browsers start the download a moment later
+}
+
 export async function publicJSON<T>(path: string): Promise<T> {
   const r = await fetch(`/api/${path}`, { cache: "no-store" });
   if (!r.ok) throw new Error(readable(undefined, r.status));

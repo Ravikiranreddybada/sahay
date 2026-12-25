@@ -360,15 +360,17 @@ class BriefLinks(UserStore):
 
 
 class StaffApps(UserStore):
-    """Sign-ins to Slack, Gmail and Calendar. The tokens are sealed and are not exported."""
+    """Sign-ins to Slack, Gmail and Calendar, and work on a schedule. The tokens and the questions are sealed and are not exported."""
 
     name = "staff_apps"
 
     async def erase(self, ctx: Context) -> StoreReport:
         if not await ctx.sql.table_exists("domain", "app_grants"):
             return StoreReport(self.name, "erased", 0)
-        counts = await ctx.sql.transaction("domain", [(f"DELETE FROM {table} WHERE sub=?", (ctx.user_id,))
-                                                      for table in ("app_grants", "app_sign_ins", "app_actions")])
+        counts = await ctx.sql.transaction("domain", [
+            *((f"DELETE FROM {table} WHERE sub=?", (ctx.user_id,)) for table in ("app_grants", "app_sign_ins", "app_actions")),
+            ("DELETE FROM schedules WHERE created_by=?", (ctx.user_id,)),
+            ("UPDATE org_reports SET made_by='' WHERE made_by=?", (ctx.user_id,))])  # the report itself has no person in it
         return StoreReport(self.name, "erased", sum(counts))
 
     async def export(self, ctx: Context) -> Any:
