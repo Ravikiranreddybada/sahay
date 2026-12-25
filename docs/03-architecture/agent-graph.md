@@ -54,6 +54,10 @@ Each node is one function of `(deps, state)` in `backend/sahay/agent/nodes/`: `g
   can never be cited in this turn (prevents "context bleed").
 - Messages store the **redacted** text only; raw PII never reaches the checkpoint store.
 
+## Time
+- `totals.latency_ms` is the engine. `totals.before_ms` is the wait before it: sign-in check, limits, turn lock and a pending question.
+- Words are not streamed before `verify`. That is a choice: a draft can still be rejected.
+
 ## Bounded loops
 - Tool loop: `max_tool_steps` (default 4) + each tool at most once per turn with the same args.
 - Verify loop: `max_verify_retries` (default 1).
