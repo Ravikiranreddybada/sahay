@@ -9,7 +9,7 @@ export default function Page() {
       <PageHead title="Rules that no setting can switch off">Safety is code with tests, not a sentence in a prompt.</PageHead>
       <Section id="care" title="Care safety" tint="mint">
         <Rows items={[
-          { title: "Emergencies first", text: "Fixed rules check every message before a model runs. A match gives emergency guidance and 112." },
+          { title: "Emergencies first", text: "Fixed rules check every message first. A match gives emergency guidance and 112. If none matches, a model check can add an emergency, never remove one. If that check fails, the reply still shows 112 and Tele-MANAS 14416." },
           { title: "Sources or silence", text: "A second step compares the answer with its records and documents. If it cannot support the answer, it says so." },
           { title: "Medicine facts from a table", text: "Interactions come from a small curated table. The model only explains them. The table is not a clinical reference." },
           { title: "No diagnosis, no dose", text: "Personal medical advice goes to a doctor." },

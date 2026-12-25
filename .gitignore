@@ -21,3 +21,5 @@ web/tsconfig.tsbuildinfo
 design-refs/
 .neon
 node_modules/
+# Private deploy notes
+CLAUDE.local.md

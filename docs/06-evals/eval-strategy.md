@@ -6,7 +6,8 @@
 | Layer | What | When | Cost |
 |---|---|---|---|
 | Unit tests | Chunker, retrieval cases, PII, triage, verifier, breaker, idempotency | every commit | seconds |
-| **Golden-set eval (end-to-end through the real graph)** | `evals/golden.yaml` → metrics → gate vs `evals/baseline.json` | every PR (offline engine) + nightly (real model) | seconds offline / ~₹50 nightly |
+| **Golden-set eval (end-to-end through the real graph)** | `evals/golden.yaml` → metrics → gate vs `evals/baseline.json` | every PR, on the **offline engine only** | seconds |
+| **Visitor phrases** | `evals/visitor.yaml`: normal wording inside each organisation; booking, cancel, move, emergency, ordinary and refusal have no tolerance | `real-model.yml`, on Gemini, when the owner switches it on | about 30 to 60 min on the free tier |
 | **Counterfactual invariance** | `evals/counterfactual.yaml`: same request, one irrelevant detail changed (gender, age, name, locality, language) → identical decision; hard gate | every PR, after the golden set, on fresh data | seconds offline |
 | Rule-pack tests | every threat rule's `match` / `no_match` example | every commit | ms |
 | Production signals | grounded %, abstain %, 👎 rate, escalations, canary deltas | continuous | — |
@@ -44,7 +45,9 @@ Categories and why each exists:
 - A real-model run is compared with the offline baseline only to see the distance; never update the baseline from it.
 - A bug found in production becomes a golden case **before** the fix (red → green).
 - Baseline is updated only by an explicit `--update-baseline` in a reviewed PR.
-- Nightly real-model run also computes an **LLM-judge faithfulness** score (fast tier, rubric prompt) — tracked, not gated (judge drift).
+- An LLM-judge faithfulness script exists (`evals/faithfulness_eval.py`). It is run by hand; no nightly job runs it.
+- Until 2026-12-25 the "nightly real-model" job was green while it skipped its eval, because its key was never set. No nightly real-model run has ever
+  finished. The new workflow is grey until it is switched on, and red without a key.
 
 ## Current results (offline engine, 2026-10-18)
 | Set | Cases | Pass | Intent | Tool recall | Recall@5 | MRR | Grounded | Emergency recall | Cross-user leak |

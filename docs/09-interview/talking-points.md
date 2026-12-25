@@ -2,7 +2,7 @@
 
 **"Why not just a bigger prompt / longer context?"** Long context raises cost ~10× and lowers citation precision. Our failures were in retrieval and routing, not prompt length — INC-001 is the proof: the right chunk existed, fusion buried it.
 
-**"How do you know a prompt change helped?"** Golden set through the full graph, metrics vs baseline, gate in CI; per-case diffs show which cases flipped. Nightly real-model run + LLM-judge for faithfulness (tracked, not gated, because judges drift).
+**"How do you know a prompt change helped?"** Golden set through the full graph, metrics vs baseline, gate in CI; per-case diffs show which cases flipped. That gate runs the offline engine. The real model has its own set of visitor phrases, repeated and paced; a fallback answer counts as "not measured", never as a pass.
 
 **"How do you stop hallucinations?"** Four layers: abstain without calling the model when nothing is retrieved; ids on every context block + citation rule; deterministic verifier (fabricated cites, numbers/ids not in context); regenerate once with the problems, else safe abstain + handoff.
 
@@ -15,3 +15,7 @@
 **"Failure mode you personally hit?"** Eight logged in `docs/07-debugging/incident-log.md`. Best two: INC-001 (RRF fusion promoted noise over the right chunk — measured each retriever alone to prove it) and INC-008 (a carried order id from turn 1 made a policy question in turn 2 trigger a live lookup — memory as a correctness hazard).
 
 **"Security?"** User id injected server-side → no IDOR by prompt; read-only mode on injection signals; tool output treated as untrusted data; PII redacted before the model.
+
+**"Are these ten agents?"** No. It is one assistant with ten permission scopes. A scope owns its tools, and the hub refuses a tool whose scope is off, even if the model asks for it. That is a security boundary, not a swarm.
+
+**"Is emergency detection fully deterministic?"** The fixed rules run first and a match never waits for a model. A model check can add an emergency, never remove one. If that check fails, the person still sees 112 and 14416.

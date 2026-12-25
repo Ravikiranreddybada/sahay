@@ -87,7 +87,7 @@ test.describe("landing", () => {
     await openLanding(page);
     const engine = page.getByRole("group", { name: "Kind of message" });
     await engine.getByRole("button", { name: "An emergency" }).click();
-    await expect(page.getByText("No model runs.", { exact: false }).first()).toBeVisible();
+    await expect(page.getByText("no model runs", { exact: false }).first()).toBeVisible();
     await expect(page.locator("ol li[data-on='true']")).toHaveCount(2);
     await engine.getByRole("button", { name: "A booking" }).click();
     await expect(page.locator("ol li[data-on='true']")).toHaveCount(5);

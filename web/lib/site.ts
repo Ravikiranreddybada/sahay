@@ -5,7 +5,7 @@ export type NavGroup = { label: string; href: string; items?: NavLink[] };
 export const NAV: NavGroup[] = [
   { label: "Platform", href: "/platform", items: [
     { href: "/platform", label: "Platform", note: "One engine, set up for each organisation" },
-    { href: "/agents", label: "AI agents", note: "Ten agents and what each one may do" },
+    { href: "/agents", label: "AI agents", note: "One assistant with ten permission scopes" },
     { href: "/architecture", label: "Architecture", note: "How one question travels" },
     { href: "/integrations", label: "Integrations", note: "What connects now, and what comes later" },
     { href: "/security", label: "Security", note: "Rules no organisation can switch off" },
@@ -39,7 +39,7 @@ export const AGENT_PAGES: AgentPage[] = [
   { id: "handoff", job: "Reach a person", org: "sunrise", ask: "I want to talk to a person",
     does: ["Records a care request with a ticket number", "Keeps the conversation with it"], never: "Pretend that a person is there" },
   { id: "safety", job: "Stay safe", org: "sunrise", ask: "My father has chest pain and can't breathe",
-    does: ["Checks each message before any model runs", "Gives fixed emergency guidance"], never: "Wait for a model in an emergency" },
+    does: ["Runs fixed rules first; a model check can only add an emergency", "Gives fixed emergency guidance"], never: "Wait for a model when a fixed rule matches" },
   { id: "pharmacy", job: "Follow a medicine order", org: "sunrise", ask: "Where is my order ORD-1042?",
     does: ["Tracks and cancels medicine orders", "Off at the start in all four demos"], never: "Look up an order while it is switched off" },
 ];
@@ -57,7 +57,7 @@ export const SCENARIOS: Scenario[] = [
   { id: "claim", title: "Follow an insurance claim", org: "harborline", agent: "billing", ask: "What is the status of my claim CLM-55020?", type: "answer",
     watch: "The amount comes from the claim record." },
   { id: "emergency", title: "Report an emergency", org: "sunrise", agent: "safety", ask: "My father has chest pain and can't breathe", type: "safety",
-    watch: "Fixed guidance at once. No model runs." },
+    watch: "A fixed rule matches, so the guidance comes at once." },
 ];
 
 export type Feature = { name: string; works: string; planned: string };

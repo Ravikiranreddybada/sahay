@@ -25,7 +25,7 @@ const STEPS = [
 const QUESTIONS = [
   { q: "Do I need a login to try it?", a: <p>No. The live demo opens without an account. Each visitor gets a private copy of the demo records.</p> },
   { q: "Are the patients real?", a: <p>No. Every organisation is invented and every patient is synthetic. Do not enter real health details in the demo.</p> },
-  { q: "What happens in an emergency?", a: <p>Fixed rules look for an emergency before any model runs. The person is sent to 112 at once. <Link href="/security">Read the safety rules</Link>.</p> },
+  { q: "What happens in an emergency?", a: <p>Fixed rules look for an emergency first. When one matches, the person is sent to 112 at once. When none matches, a model check can still add an emergency. It can never remove one. <Link href="/security">Read the safety rules</Link>.</p> },
   { q: "Can it book or cancel without asking?", a: <p>No. It shows what it will change and waits for a yes. A repeated request does not book twice.</p> },
   { q: "Is it a medical device?", a: <p>No. Sahay does not diagnose, and no clinician has approved its content. <Link href="/metrics">Read the results</Link>.</p> },
   { q: "Which model does it use?", a: <p>The adapter is replaceable. A client can connect its own model, and the fixed answer engine works without one. <Link href="/integrations">See the integrations</Link>.</p> },
@@ -63,7 +63,7 @@ export default function Home() {
         </div>
       </section>
 
-      <Section id="agents" title="Agents with one job each" lead="An agent is a small set of tools with clear limits. Switch one off and its tools are refused, even if the model asks." tint="butter">
+      <Section id="agents" title="One assistant, separate permissions" lead="We call each permission scope an agent: a small set of tools with clear limits. Switch one off and its tools are refused, even if the model asks." tint="butter">
         <Rows items={AGENT_PAGES.filter((a) => HOME_AGENTS.includes(a.id)).map((a) => ({
           title: AGENTS.find((x) => x.id === a.id)!.name, text: `${a.does.join(". ")}.`, side: <Link href={demoLink(a.org, a.ask)}>Try “{a.ask}”</Link>,
         }))} />
@@ -78,7 +78,7 @@ export default function Home() {
           <div className={s.alarm}>
             <p>“My father has chest pain and can&apos;t breathe”</p>
             <p>The assistant sends the person to emergency number 112 at once.</p>
-            <p>Fixed rules decide this. No model runs, so there is nothing to wait for. <Link href="/security">Read the safety rules</Link></p>
+            <p>A fixed rule matches this message, so there is no model to wait for. <Link href="/security">Read the safety rules</Link></p>
           </div>
           <div>
             <h2 id="safety">Careful by design</h2>
