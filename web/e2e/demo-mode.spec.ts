@@ -223,6 +223,8 @@ test("the WhatsApp simulator works on the visitor's own number", async ({ page }
   await page.getByRole("button", { name: "Send" }).click();
   await page.getByRole("button", { name: "Yes, go ahead" }).last().click();
   await expect(page.locator(".wa-thread .wa-msg:not(.mine)").last()).toContainText(/cancelled/i);
+  await page.getByRole("tab", { name: "Operations" }).click();
+  await page.locator("nav.nav").getByRole("tab", { name: "Messages" }).click();
   await page.getByRole("button", { name: /Run reminder sweep/ }).click();
   await expect(page.getByRole("status")).toContainText(/Reminders for/);
 });

@@ -3879,6 +3879,30 @@
         "summary": "Delete Note"
       }
     },
+    "/v1/me/reminders/due": {
+      "get": {
+        "description": "The signed-in person's own reminders. The staff list above covers every account.",
+        "operationId": "my_reminders_due_v1_me_reminders_due_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response My Reminders Due V1 Me Reminders Due Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "My Reminders Due"
+      }
+    },
     "/v1/me/sample-records": {
       "post": {
         "operationId": "add_sample_v1_me_sample_records_post",

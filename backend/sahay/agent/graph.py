@@ -66,6 +66,7 @@ from ..tenancy.live import is_live
 from . import appointments, memory_notes
 from .judge import judge
 from .parts import left_over, parts_of
+from .recall import last_request
 from .schemas import AnswerOut, IntentResult, SmallTalkOut
 from .specialists import specialist_for
 from .state import TURN_RESET, AgentState
@@ -222,6 +223,8 @@ def fixed_route(state: AgentState) -> dict[str, Any] | None:
         return {"intent": direct[0], "confidence": 1.0, "entities": said, "search_query": query, "route": "plan_tools"}
     if isinstance(question := appointment_reply(state), appointments.Reply):
         return {"intent": "consult_booking", "confidence": 1.0, "search_query": query, **asked(question)}
+    if remembered := last_request(query, state.get("messages", [])):
+        return {"intent": "chitchat", "confidence": 1.0, "search_query": query, **asked(appointments.Reply(remembered))}
     intent, reply = "", ""
     if re.search(r"\bblood (group|type)\b", low):
         intent, reply = "health_records", "Sahay cannot determine blood group from the records it supports. Check a blood typing report or ask your care team."

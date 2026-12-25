@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .catalog import AGENTS
+from .catalog import AGENTS, ORGS
 
 Direct = tuple[str, str, dict[str, Any]]
 
@@ -47,7 +47,9 @@ def appointment_request(query: str) -> Direct | None:
 
 def org_request(query: str, entities: dict[str, str], org: dict[str, Any] | None) -> Direct | None:
     """Inside one organisation a specialty or a test name is enough: its city and price list are known."""
-    if org and "reports" in org["agents"] and (price := TEST_PRICE.fullmatch(query.strip())) and LAB_WORDS.search(price[1]):
+    # The agents this organisation came with: when the report agent is switched off, the request must be refused, not guessed.
+    offers = ORGS[org["id"]].agents if org and org["id"] in ORGS else org["agents"] if org else ()
+    if "reports" in offers and (price := TEST_PRICE.fullmatch(query.strip())) and LAB_WORDS.search(price[1]):
         return "lab_booking", "search_lab_tests", {"query": price[1].strip()}
     match = FIND_DOCTOR.fullmatch(query.strip()) if org else None
     if match and org and entities.get("specialty") and match[1].strip().lower().endswith(entities["specialty"]):

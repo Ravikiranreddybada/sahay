@@ -8,7 +8,7 @@ import s from "./console.module.css";
 
 type Bar = { label: string; value: number };
 type Numbers = {
-  source: "live" | "sample"; synthetic: boolean; days: number; turns: number; conversations: number; answered_pct: number | null; grounded_pct: number | null;
+  source: "live" | "sample"; synthetic: boolean; days: number; turns: number; conversations: number; answered_pct: number | null; success_pct: number | null; grounded_pct: number | null;
   escalated: number; abstained: number; emergencies: number; p50_ms: number | null; p95_ms: number | null; cost_usd: number;
   by_day: { day: string; turns: number }[]; by_intent: { label: string; turns: number }[]; by_tool: { tool: string; calls: number }[]; outcomes: { label: string; turns: number }[];
 };
@@ -47,8 +47,8 @@ function Body({ data }: { data: Numbers }) {
     <>
       <dl className={s.stats}>
         <div><dt>Messages</dt><dd>{data.turns}</dd><dd>in {data.conversations} {data.conversations === 1 ? "chat" : "chats"}</dd></div>
-        <div><dt>Answered without a person</dt><dd>{pct(data.answered_pct)}</dd><dd>{data.abstained} not known</dd></div>
-        <div><dt>Checked against sources</dt><dd>{pct(data.grounded_pct)}</dd><dd>passed the check</dd></div>
+        <div><dt>Answered and checked</dt><dd>{pct(data.success_pct)}</dd><dd>of all messages, {data.abstained} not known</dd></div>
+        <div><dt>Checked against sources</dt><dd>{pct(data.grounded_pct)}</dd><dd>of real answers, refusals left out</dd></div>
         <div><dt>Typical time</dt><dd>{secs(data.p50_ms)}</dd><dd>slowest 5% from {secs(data.p95_ms)}</dd></div>
       </dl>
       <div className={s.charts}>

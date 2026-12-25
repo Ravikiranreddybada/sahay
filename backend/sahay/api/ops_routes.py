@@ -19,6 +19,8 @@ from ..obs.tracing import trace_call
 from ..safety.injection import rules_catalog
 from ..store import sandbox
 from ..store.sql import store_call
+from ..tenancy.catalog import DEFAULT_ORG, ORGS
+from ..tenancy.settings import scope_key
 from ._handlers import DEMO_PERSONAS, ReplyIn, ResolveIn, _agent, app
 
 
@@ -38,13 +40,22 @@ def _visible_to_viewer(p: Principal) -> list[str]:
     return [sandbox.sandbox_id(persona, visitor) for persona in sorted(DEMO_PERSONAS)]
 
 
+def _traced_accounts(p: Principal) -> list[str]:
+    """The same visitor's chats, also the ones on /demo: one copy of each demo person for each demo organisation."""
+    visitor = p.sub.removeprefix("viewer-")
+    if p.org != DEFAULT_ORG:
+        return _visible_to_viewer(p)  # the console of one organisation stays with that organisation
+    scopes = [visitor, *(scope_key(visitor, org) for org in ORGS)]
+    return [sandbox.sandbox_id(persona, scope) for scope in scopes for persona in sorted(DEMO_PERSONAS)]
+
+
 @app.get("/v1/traces")
 async def list_traces(req: Request, response: Response, limit: int = 50, before: str | None = None,
                       user_id: str | None = None, p: Principal = Depends(auth.ops_view)) -> list[dict[str, Any]]:
     traces, size = _agent(req).deps.traces, _page_size(limit)
     if p.role == "viewer":
-        own = [row for account in _visible_to_viewer(p)
-               for row in await trace_call(traces.list, size, user_id=account)]
+        pages = await asyncio.gather(*(trace_call(traces.list, size, user_id=account) for account in _traced_accounts(p)))
+        own = [row for page in pages for row in page]
         return sorted(own, key=lambda row: row["started_at"], reverse=True)[:size]
     rows = await trace_call(traces.list, size, before=before, user_id=user_id)
     _next_page(response, traces.cursor(rows[-1]) if len(rows) == size else None)
@@ -64,7 +75,7 @@ async def get_trace(trace_id: str, req: Request) -> dict[str, Any]:
         principal = await auth.ops_view(req)  # ops key, or 401
     t = await trace_call(_agent(req).deps.traces.get, trace_id)
     if not t or (principal.role == "member" and t["user_id"] != principal.sub) or (
-            principal.role == "viewer" and t["user_id"] not in _visible_to_viewer(principal)):
+            principal.role == "viewer" and t["user_id"] not in _traced_accounts(principal)):
         raise HTTPException(404, "trace not found")
     return t
 

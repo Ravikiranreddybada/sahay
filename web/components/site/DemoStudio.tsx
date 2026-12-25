@@ -60,6 +60,9 @@ function Trace({ turn, org }: { turn: Turn; org: Org }) {
           <div><dt>Engine</dt><dd>{result.mode}</dd></div>
         </dl>
       )}
+      {result?.trace_id && !org.live && (
+        <p><a href={`/app?view=traces&trace=${encodeURIComponent(result.trace_id)}`} target="_blank" rel="noopener">Open the trace</a></p>
+      )}
       <h3>Agents switched on</h3>
       <ul>{org.agents.filter((a) => a.enabled).map((a) => <li key={a.id}>{a.name}</li>)}</ul>
     </aside>

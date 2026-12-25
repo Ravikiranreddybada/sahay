@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import tempfile
 import time
+from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
@@ -192,6 +193,23 @@ def test_switching_an_agent_off_stops_its_tools(client):
     assert "Dr." in ask(client, member, "Find a cardiologist", "off3")["answer"]
 
 
+@pytest.mark.parametrize(("org", "off", "request_"), [
+    ("sunrise", "doctors", "Find a cardiologist"), ("sunrise", "appointments", "Show my appointments"),
+    ("sunrise", "reports", "When will my report LAB-7781 be ready?"), ("sunrise", "medicines", "What medicines am I taking?"),
+    ("sunrise", "medicines", "Refill Glycomet 500"), ("sunrise", "billing", "What is the status of my claim CLM-55020?"),
+    ("sunrise", "journeys", "When is Aarav's next vaccine due?"), ("greenleaf", "doctors", "Find a pediatrician"),
+    ("bluebell", "reports", "What does a lipid profile cost?"), ("harborline", "billing", "Show my claims"),
+])
+def test_each_agent_that_is_switched_off_refuses_its_main_request(client, org, off, request_):
+    mine, member = login(client, org)
+    _, console = login(client, org, "ops", mine["visitor"])
+    before = ask(client, member, request_, "on")
+    assert before["status"] == "needs_confirmation" or before["tools"]
+    client.post("/v1/org/settings", headers=console, json={"agents": [a for a in ORGS[org].agents if a != off]})
+    refused = ask(client, member, request_, "off")
+    assert "has not switched on" in refused["answer"] and refused["tools"] == [] and refused["status"] != "needs_confirmation"
+
+
 def test_an_agent_switched_off_during_a_confirmation_does_not_act(client):
     mine, member = login(client, "sunrise")
     _, console = login(client, "sunrise", "ops", mine["visitor"])
@@ -271,6 +289,15 @@ def test_sample_analytics_is_marked_synthetic_and_adds_up():
     assert data["synthetic"] is True and data["source"] == "sample"
     assert sum(d["turns"] for d in data["by_day"]) == data["turns"] == sum(o["turns"] for o in data["outcomes"])
     assert analytics.sample("sunrise", 7) == data
+
+
+def test_a_refusal_does_not_count_as_a_checked_answer():
+    def one(**change):
+        return {"day": "2026-12-25", "thread": "t", "intent": "policy_faq", "latency_ms": 1, "cost_usd": 0, "grounded": True,
+                "escalated": False, "abstained": False, "tools": [], **change}
+    summary = analytics._summary([one(), one(grounded=False), one(abstained=True), one(abstained=True)], 1, date(2026, 12, 25))
+    assert (summary["grounded_pct"], summary["success_pct"], summary["answered_pct"]) == (50, 25, 50)
+    assert analytics._summary([one(abstained=True)], 1, date(2026, 12, 25))["grounded_pct"] is None
 
 
 def test_live_analytics_counts_real_turns(client):
