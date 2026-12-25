@@ -192,7 +192,7 @@ def _records() -> dict[str, list[dict[str, Any]]]:
     soon = (today + timedelta(days=5)).strftime("%Y-%m-%dT05:30:00Z")
     ago = [(today - timedelta(days=d)).strftime("%Y-%m-%d") for d in (200, 20)]
     return {
-        "Patient": [patient("p1", "Suresh Iyer", "MRN-1001"), patient("p2", "Meera Nair", "MRN-1002")],
+        "Patient": [patient("p1", "Suresh Iyer", "MRN-1001"), {**patient("p2", "Meera Nair", "MRN-1002"), "birthDate": "1974-08-19", "gender": "female"}],
         "MedicationRequest": [medicine("m1", "Warfarin 5 mg"), medicine("m2", "Aspirin 75 mg tablet"), medicine("m3", "Lipitor 10 mg"),
                               medicine("m4", "Lipitor 10 mg", patient="p2")],
         "Observation": [lab("o1", "4548-4", 7.1, "%", ago[0], high=5.7), lab("o2", "4548-4", 7.9, "%", ago[1], high=5.7),

@@ -20,7 +20,7 @@ APP_NAMES = {"slack": "Slack", "gmail": "Gmail", "calendar": "Google Calendar"}
 STYLE = """
 :root{--ink:#17231f;--soft:#51615a;--line:#d5ddd8;--act:#0f5c55;--ground:#f6f8f7}
 *{box-sizing:border-box}body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
-.note{margin:0;padding:10px 24px;background:#fbf1dc;color:#5f3a00;font-weight:600}
+.note{margin:0;max-width:none;padding:10px 24px;background:#fbf1dc;color:#5f3a00;font-weight:600}
 main{max-width:1160px;margin:0 auto;padding:32px 24px 72px}h1{margin:0 0 6px;font-size:32px;line-height:1.2}h2{margin:36px 0 10px;font-size:21px}
 p{margin:0 0 12px;max-width:72ch}.soft{color:var(--soft)}a{color:var(--act)}
 table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line)}th,td{padding:12px 14px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
