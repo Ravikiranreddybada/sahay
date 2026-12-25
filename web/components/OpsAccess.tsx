@@ -28,7 +28,7 @@ export function OpsAccess({ onUnlocked }: { onUnlocked: () => void }) {
       <p><b>Read-only view.</b> Traces and handoffs here are only your own demo activity.</p>
       <form className="row" onSubmit={unlock}>
         <input type="password" className="cell-input" aria-label="Operations key" placeholder="Operations key" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} />
-        <button className="btn" disabled={busy || !key.trim()}>Unlock</button>
+        <button className="btn" aria-busy={busy} disabled={busy || !key.trim()}>Unlock</button>
       </form>
       {error && <p className="err" role="alert">{error}</p>}
     </div>

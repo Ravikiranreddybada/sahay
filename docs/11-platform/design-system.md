@@ -58,13 +58,29 @@ floating panel has a deep shadow.
 | Sections | Fade and move 14 px on first view | 500 ms |
 | Hero chat | Messages arrive one at a time, then stay | about 5 s, once |
 | Engine diagram | The active step moves along the path | 1.4 s each |
-| Buttons | Colour only | 140 ms |
+| Buttons | Colour on hover, 3 % smaller while pressed | 140 to 160 ms |
 | Tab marker | Slides to the chosen tab (`Pill`) | spring, about 300 ms |
 | Menus and drill-downs | Open from their button, with their own height | 160 to 240 ms |
 
 Do not use `AnimatePresence` with `popLayout`, or other parts that add a `<style>` tag: the production security policy blocks them.
 
 With reduced motion set, everything is shown at once and nothing moves. Without JavaScript all content is visible.
+
+## Controls
+
+Shared rules: `web/app/controls.css`. `web/e2e/controls.spec.ts` checks every visible control of 24 views.
+
+| State | Rule |
+|---|---|
+| Size | At least 44 px on phones and touch screens, 24 px with a mouse. A link inside a sentence can be smaller |
+| Hover | Each button, switch and disclosure changes |
+| Pressed | `scale: .97`, not with reduced motion |
+| Focus | A 2.5 px ring |
+| Busy | `aria-busy` on the button that started the work: a small spinner, same label |
+| Disabled | Lighter, with the "not allowed" pointer |
+| Click | Always has a visible effect, a request or a new page. The test clicks each one on a fresh page |
+
+On a phone the message field has its own line, and the voice and send buttons sit under it.
 
 ## Finding your way
 

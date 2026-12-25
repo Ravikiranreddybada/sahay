@@ -55,7 +55,7 @@ function AddDocument({ busy, onAdd }: { busy: boolean; onAdd: (doc: { title: str
       <Field label="Title" value={doc.title} required minLength={3} maxLength={120} onChange={(e) => setDoc({ ...doc, title: e.target.value })} />
       <label className={c.field}>Text<textarea rows={8} value={doc.body} required minLength={20} onChange={(e) => setDoc({ ...doc, body: e.target.value })} /><span>Paste the text that patients may read. Do not put patient data in it.</span></label>
       <Field label="Review by" type="date" value={doc.review_by} required min={dayFrom(1)} max={dayFrom(3 * 365)} onChange={(e) => setDoc({ ...doc, review_by: e.target.value })} />
-      <button type="submit" className={c.primary} disabled={busy || doc.title.trim().length < 3 || doc.body.trim().length < 20}>{busy ? "Saving…" : "Save as a draft"}</button>
+      <button type="submit" className={c.primary} aria-busy={busy} disabled={busy || doc.title.trim().length < 3 || doc.body.trim().length < 20}>{busy ? "Saving…" : "Save as a draft"}</button>
     </form>
   );
 }

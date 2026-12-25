@@ -27,6 +27,7 @@
 .action:hover { background: var(--act-deep); }
 .quiet { border-color: var(--glass-edge); background: var(--glass); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-shade); color: var(--act-deep); }
 .quiet:hover { background: #fff; }
+a.action:active, a.quiet:active { scale: .97; }
 
 .pageHead { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px 64px; align-items: end; max-width: 1240px; margin: 0 auto; padding: 84px 28px 72px; }
 .pageHead h1 { margin: 0; font-size: clamp(40px, 5.6vw, 70px); font-weight: 650; line-height: 1.02; letter-spacing: -.035em; text-wrap: balance; }
@@ -78,6 +79,7 @@
 .faq summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 66px; padding: 12px 26px; border-radius: 24px; font-size: 19px; font-weight: 650; cursor: pointer; list-style: none; }
 .faq summary::-webkit-details-marker { display: none; }
 .faq summary svg { flex: none; color: var(--act); transition: transform 200ms; }
+.faq summary:hover { background: var(--act-soft); }
 .faq details[open] summary svg { transform: rotate(180deg); }
 .faq details > div { max-width: 64ch; padding: 0 26px 24px; color: var(--soft); }
 

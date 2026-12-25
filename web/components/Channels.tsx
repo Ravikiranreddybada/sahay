@@ -147,7 +147,7 @@ export function Channels({ user }: { user: string }) {
           </div>
           <form onSubmit={(e) => { e.preventDefault(); send(text); }} className="composer slim">
             <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a WhatsApp message…" aria-label="WhatsApp message" maxLength={2000} />
-            <button className="btn primary" disabled={busy || !phone || !text.trim()}><Send size={16} />Send</button>
+            <button className="btn primary" aria-busy={busy} disabled={busy || !phone || !text.trim()}><Send size={16} />Send</button>
           </form>
           <div className="chips">
             {QUICK.map((q) => <button key={q} className="chip" disabled={busy || !phone} onClick={() => send(q)}>{q}</button>)}

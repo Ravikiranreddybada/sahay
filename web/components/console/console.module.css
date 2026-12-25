@@ -28,6 +28,8 @@
 .primary { border-color: var(--act); background: var(--act); color: #fff; }
 .primary:hover:not(:disabled) { background: var(--act-deep); }
 .primary:disabled { border-color: #6b7a74; background: #6b7a74; }
+.quiet:disabled { border-color: var(--line); color: #6b7a74; }
+a.open:active, .setup a:active { scale: .97; }
 .main > .quiet { margin-top: 30px; }
 .muted { margin: 12px 0; color: var(--soft); }
 .error, .saved, .empty, .sample { margin: 0 0 18px; padding: 13px 18px; border-radius: 18px; }
@@ -67,8 +69,9 @@
 .agents p, .locked { color: var(--soft); }
 .locked { white-space: nowrap; font-weight: 600; }
 .agents button { display: inline-flex; align-items: center; gap: 10px; min-width: 96px; min-height: 44px; border: 0; background: none; font-weight: 650; }
-.agents button i { position: relative; width: 48px; height: 28px; border-radius: 14px; background: #6b7a74; transition: background-color 160ms; }
+.agents button i { position: relative; width: 48px; height: 28px; border-radius: 14px; background: #6b7a74; transition: background-color 160ms, box-shadow 160ms; }
 .agents button i::after { content: ""; position: absolute; top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform 160ms; }
+.agents button:hover:not(:disabled) i { box-shadow: 0 0 0 5px rgb(15 92 85 / 14%); }
 .agents button[aria-checked="true"] i { background: var(--act); }
 .agents button[aria-checked="true"] i::after { transform: translateX(20px); }
 
@@ -99,7 +102,7 @@
 .dash h3 { margin: 0; font-size: 18px; font-weight: 650; }
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-bottom: 22px; }
 .filters > div { display: flex; gap: 2px; padding: 4px; border: 1px solid var(--glass-edge); border-radius: 999px; background: rgb(16 48 43 / 6%); }
-.filters > div button { min-height: 40px; border: 0; background: none; color: var(--ink); }
+.filters > div button { min-height: 44px; border: 0; background: none; color: var(--ink); }
 .filters > div button:hover:not(:disabled) { background: rgb(255 255 255 / 80%); }
 .filters > div button[aria-pressed="true"] { background: #10302b !important; color: #fff; }
 .filters label { font-weight: 600; }
@@ -123,7 +126,8 @@
 .days div[data-at="true"] { background: var(--act-soft); }
 .axis { display: flex; justify-content: space-between; padding-top: 6px; color: var(--soft); font-size: 14px; }
 .charts details { margin-top: 8px; font-size: 15px; }
-.charts summary { min-height: 32px; color: var(--act); font-weight: 600; cursor: pointer; }
+.charts summary { min-height: 44px; padding-top: 10px; color: var(--act); font-weight: 600; cursor: pointer; }
+.charts summary:hover { color: var(--act-deep); text-decoration: underline; text-underline-offset: 3px; }
 .bars { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
 .bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
 .bars span { overflow-wrap: anywhere; }
@@ -133,7 +137,8 @@
 @media (max-width: 900px) {
   .root { grid-template-columns: minmax(0, 1fr); align-content: start; }
   .side { position: static; height: auto; margin: 8px 8px 0; gap: 14px; border-radius: 26px; }
-  .side nav { display: flex; gap: 0; overflow-x: auto; }
+  /* The faded edge shows that the row has more items. */
+  .side nav { display: flex; gap: 0; padding-right: 32px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to left, transparent, #000 40px); }
   .side h2, .private { display: none; }
   .side ul { display: flex; }
   .side li button { white-space: nowrap; }

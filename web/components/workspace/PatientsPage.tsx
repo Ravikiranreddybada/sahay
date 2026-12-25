@@ -43,7 +43,7 @@ export function PatientsPage({ org }: { org: Org }) {
       {made && <InviteLink made={made} onClose={() => setMade(null)} />}
       <form className={c.search} onSubmit={(e) => { e.preventDefault(); void find(); }}>
         <Field label="Hospital number of the patient" value={number} required minLength={2} maxLength={120} autoComplete="off" onChange={(e) => { setNumber(e.target.value); setFound(null); }} />
-        <button type="submit" className={c.primary} disabled={action.busy || number.trim().length < 2}>{action.busy ? "Working…" : "Find"}</button>
+        <button type="submit" className={c.primary} aria-busy={action.busy} disabled={action.busy || number.trim().length < 2}>{action.busy ? "Working…" : "Find"}</button>
       </form>
       <p className={c.muted}>Each search is written in the access record. You cannot search by name.</p>
       {found && !found.length && <p className={c.empty}>The record system has no patient with this number.</p>}
@@ -80,7 +80,7 @@ function InviteForm({ name, busy, onInvite, onCancel }: { name: string; busy: bo
   return (
     <form className={s.inline} onSubmit={(e) => { e.preventDefault(); onInvite(email.trim()); }}>
       <Field label={`E-mail of ${name}`} type="email" hint="Check the address with the patient. It gives access to the records." value={email} required maxLength={200} autoFocus onChange={(e) => setEmail(e.target.value)} />
-      <div className={s.row}><button type="submit" className={c.primary} disabled={busy}>Make the link</button><button type="button" className={c.quiet} onClick={onCancel}>Cancel</button></div>
+      <div className={s.row}><button type="submit" className={c.primary} aria-busy={busy} disabled={busy}>Make the link</button><button type="button" className={c.quiet} onClick={onCancel}>Cancel</button></div>
     </form>
   );
 }

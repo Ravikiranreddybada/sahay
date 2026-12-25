@@ -31,7 +31,7 @@ export function Brand({ org, busy, save }: Panel) {
           <textarea rows={3} value={greeting} minLength={3} maxLength={MAX_GREETING} required onChange={(e) => setGreeting(e.target.value)} />
           <span>{greeting.length} of {MAX_GREETING}. People see this first. It does not go to the model.</span>
         </label>
-        <button type="submit" className={s.primary} disabled={busy || !changed || greeting.trim().length < 3}>{busy ? "Saving…" : "Save the brand"}</button>
+        <button type="submit" className={s.primary} aria-busy={busy} disabled={busy || !changed || greeting.trim().length < 3}>{busy ? "Saving…" : "Save the brand"}</button>
       </form>
       <figure className={s.preview} style={{ "--org": ACCENTS[accent] } as React.CSSProperties}>
         <figcaption>Preview</figcaption>
@@ -105,7 +105,7 @@ export function QuestionTest({ org }: { org: Org }) {
       <form className={s.search} onSubmit={(e) => { e.preventDefault(); void search(); }}>
         <label className={s.field}>Test a question
           <input value={q} minLength={2} maxLength={200} required placeholder="For example: opening hours" onChange={(e) => setQ(e.target.value)} /></label>
-        <button type="submit" className={s.primary} disabled={busy || q.trim().length < 2}>{busy ? "Searching…" : "Search"}</button>
+        <button type="submit" className={s.primary} aria-busy={busy} disabled={busy || q.trim().length < 2}>{busy ? "Searching…" : "Search"}</button>
       </form>
       {problem && <p className={s.error} role="alert">{problem}</p>}
       <div role="status">
