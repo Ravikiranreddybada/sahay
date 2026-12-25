@@ -2,7 +2,7 @@
 
 **Project sub-header:** Sahay — Multi-Tenant Healthcare AI Platform for Hospitals, Clinics, Labs, Insurers and Families
 **Repository:** https://github.com/Ravikiranreddybada/sahay
-**Reviewed source:** `origin/main` at `37c7ea6`, 2026-12-25. All local and remote branches were checked. Each one is already in `main`, except `fix/audit-2026-12-25` at `669a1c5` (15 commits, not merged).
+**Reviewed source:** `origin/main` at `bb46d2d`, 2026-12-25 (history was rewritten that day, so older commit ids changed). Bullets and counts were taken at `a573dfb`, before the audit fixes were merged.
 **Resume links:** GitHub https://github.com/Ravikiranreddybada/sahay · Live Demo https://sahay-web-nu.vercel.app/
 **Other links:** [Demo with no login](https://sahay-web-nu.vercel.app/demo) · [Family app](https://sahay-web-nu.vercel.app/app) · [Measured results](https://sahay-web-nu.vercel.app/metrics) · [API health](https://sahay-api-ki2z.onrender.com/healthz)
 **Project status:** Built, tested in CI, and deployed as a public demo with made-up data (2026-12-25). No real patients or clients. The AWS Terraform was never applied. WhatsApp runs as a simulator.
@@ -45,7 +45,7 @@ Evidence: `check_medication_safety` in `backend/sahay/mcp_servers/servers.py`; `
 
 > Raised document-search recall@5 from 0.58 to 0.94 on an offline benchmark of 81 English, Hindi and Hinglish questions by replacing hashed vectors with bge-m3 embeddings and a reranker; gated CI on 78 golden and 141 counterfactual tests.
 
-Evidence: table in [rag-pipeline.md](../03-architecture/rag-pipeline.md); `backend/evals/retrieval_benchmark.py`; eval steps in `.github/workflows/ci.yml`. The public demo still uses hashed vectors, because it has no model server. Say this if asked.
+Evidence: table in [rag-pipeline.md](../03-architecture/rag-pipeline.md); `backend/evals/retrieval_benchmark.py`; eval steps in `.github/workflows/ci.yml`. The public demo uses Gemini embeddings (recall@5 0.93, same questions), not bge-m3. Say this if asked.
 
 ## Optional alternatives and role guidance
 
@@ -141,7 +141,7 @@ Check for each bullet:
 | Noisy tenant | Normal tenants p95 211 ms | 20 normal tenants, 11 s a phase | One 8-core Mac, 2026-12-24 | Same |
 | Dead hospital system | Up to 31.6 s → p99 8.1 s | 44 turns to a stand-in system | Same | Same |
 | Backend tests | 957 passed, 7 skipped | CI on `main`, PostgreSQL service | 2026-12-25 | [CI run](https://github.com/Ravikiranreddybada/sahay/actions/runs/51759155145) |
-| Backend tests, branch | 1107 passed, 22 skipped | Local run of `743c6ae`, no PostgreSQL. Do not mix with the CI number | 2026-12-25 | Run for this file |
+| Backend tests, branch | 1107 passed, 22 skipped | Local run of `59df320`, no PostgreSQL. Do not mix with the CI number | 2026-12-25 | Run for this file |
 | Web tests | 63 unit tests; 157 browser checks | Same CI run | 2026-12-25 | [CI run](https://github.com/Ravikiranreddybada/sahay/actions/runs/51759155145) |
 | Model cost | About ₹0.65 for 4 turns | Estimate from 10 live Gemini turns at list price | 2026-12-11 | [cost-model.md](../04-system-design/cost-model.md) |
 | Model cost, design | ₹2.3 for 4 turns | **Calculated** on other models' prices, not measured | Design | Same |
@@ -172,7 +172,7 @@ Python · FastAPI · LangGraph · LLM agents · tool calling · Model Context Pr
 - WhatsApp: adapter and simulator. No real message was sent.
 - Do not write "clinically validated", "HIPAA compliant" or "used by hospitals".
 
-**On the branch, not on `main`. Do not use yet:** booking in normal words ("the 10:00 one"), visitor phrase evals, a 28th tool, and hosted Gemini embeddings (recall@5 0.93 on the same 81 questions; not switched on in the demo).
+**Merged on 2026-12-25, not yet counted in the bullets. Check before use:** booking in normal words ("the 10:00 one"), visitor phrase evals, a 28th tool, and hosted Gemini embeddings (recall@5 0.93 on the same 81 questions; switched on in the demo after this file was made).
 
 ## Parked details
 

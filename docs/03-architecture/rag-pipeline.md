@@ -42,8 +42,8 @@ matters more than recall once recall@5 ≥ 0.95 on the golden set).
 
 | Retriever | recall@1 | recall@5 | MRR@5 | Median per query |
 |---|---|---|---|---|
-| Hashed words (default, and the free demo) | 0.35 | 0.58 | 0.42 | under 1 ms |
-| gemini-embedding-2, 1024 dimensions (2026-12-25) | 0.59 | 0.93 | 0.72 | 404 ms (network) |
+| Hashed words (default without a key) | 0.35 | 0.58 | 0.42 | under 1 ms |
+| gemini-embedding-2, 1024 dimensions (2026-12-25, the free demo) | 0.59 | 0.93 | 0.72 | 404 ms (network) |
 | bge-m3 | 0.58 | 0.90 | 0.70 | 108 ms (CPU) |
 | bge-m3 + bge-reranker-v2-m3 | 0.88 | 0.94 | 0.90 | 3.1 s (CPU) |
 
@@ -52,9 +52,9 @@ matters more than recall once recall@5 ≥ 0.95 on the golden set).
 - The questions were written by the author of the documents, after reading them. Read the numbers as a comparison
   between retrievers, not as quality on real user questions.
 - **Hosted embeddings (2026-12-25):** recall@5 with `gemini-embedding-2` is English 0.92, Hindi 1.0 (10 questions) and Hinglish 0.92 (12 questions). It needs no
-  model server, so the demo can use it: set `SAHAY_GEMINI_EMBEDDING_MODEL=gemini-embedding-2`. It adds about 0.4 s to each search. The free tier allows about
-  100 texts a minute, so the benchmark needs `--per-minute`. **Not switched on in the demo yet.**
-- The golden gate passes on hashed words and on bge-m3. **The free demo has no model servers, so it uses hashed words.** Reranker
+  model server, so the demo uses it: `SAHAY_GEMINI_EMBEDDING_MODEL=gemini-embedding-2`. It adds about 0.4 s to each search. The free tier allows about
+  100 texts a minute, so the benchmark needs `--per-minute`. Document vectors are built once with `python -m sahay.rag.ship_vectors gemini-embedding-2` and kept in `backend/data/embeddings.sqlite`, so a start makes no calls. Run it again after a change in `data/kb`; a test fails if you forget.
+- The golden gate passes on hashed words and on bge-m3. The free demo has no model servers, so it uses the hosted embeddings and no reranker. Reranker
   latency was measured on CPU only.
 - Settings: `SAHAY_TEI_ENDPOINT`, `SAHAY_RERANKER_ENDPOINT`, `SAHAY_TEI_TIMEOUT_S` and `SAHAY_RERANKER_TIMEOUT_S`
   (both 3 s; a CPU reranker needs more). If the embedder does not answer at startup the app indexes with hashed words
