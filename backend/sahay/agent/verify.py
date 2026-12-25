@@ -53,6 +53,11 @@ UNKNOWN_COVERAGE_CLAIM = re.compile(
     r"|\bno\s+(problem|issue|concern|risk)s?\b|\bwon'?t\s+(interact|cause)\b|\bnothing\s+to\s+worry\b", re.I)
 # "not a safety verdict", "cannot say it is safe": a denial earlier in the same clause.
 NEGATION = re.compile(r"\b(not|never|cannot|can'?t|unable|unknown whether)\b[^.,;:!?]{0,40}$", re.I)
+# How a visit works ("without booking?", "what do I bring?") is in the documents. The person's own record does not answer it.
+VISIT_RULE = re.compile(
+    r"\bwithout (an? )?(prior )?(booking|appointment)\b|\bwalk[- ]?ins?\b|\b(need|have) (to book|an? (appointment|booking))\b"
+    r"|\bwhat (should|do|must) (i|we) (bring|carry)\b", re.I)
+RECORD_CUE = re.compile(r"\b(due|overdue|next|miss(ed)?|late|pending|status|already|when)\b", re.I)
 INTERACTION_WORD = re.compile(r"\binteract(s|ion|ions)?\b", re.I)
 HEALTH_TOOLS = {"tool:check_medication_safety", "tool:get_medication_list", "tool:get_visit_brief"}
 CRITERIA = ["citation_integrity", "cited", "live_data_used", "numbers_grounded", "ids_grounded", "medical_boundary",
@@ -65,6 +70,11 @@ def _norm_num(s: str) -> str:
     return n[:-2] if n.endswith(".0") else n
 
 
+def asks_visit_rule(query: str) -> bool:
+    """True only for a question about how a visit works. Any sign of a record question keeps the strict check."""
+    return bool(VISIT_RULE.search(query)) and not RECORD_CUE.search(query)
+
+
 def _reassurance(body: str) -> str | None:
     for match in UNKNOWN_COVERAGE_CLAIM.finditer(body):
         if not NEGATION.search(body[: match.start()]):
@@ -73,7 +83,7 @@ def _reassurance(body: str) -> str | None:
 
 
 def verify_draft(draft: dict[str, Any], context_text: str, context_refs: list[str], had_tools: bool, had_write: bool = False,
-                 *, coverage_unknown: bool = False) -> dict[str, Any]:
+                 *, coverage_unknown: bool = False, visit_rule: bool = False) -> dict[str, Any]:
     """`context_text` must be the grounding text (tool results + evidence), not chat memory."""
     from ..health.catalog import find_mentions
 
@@ -90,7 +100,7 @@ def verify_draft(draft: dict[str, Any], context_text: str, context_refs: list[st
         crit["citation_integrity"] = f"cites sources not in context: {fabricated}"
     if not abstained and not cites:
         crit["cited"] = "factual answer without any citation"
-    if had_tools and not abstained and not any(c.startswith("tool:") for c in cites):
+    if had_tools and not visit_rule and not abstained and not any(c.startswith("tool:") for c in cites):
         crit["live_data_used"] = "live tool result was available but not used"
 
     body = CITE.sub("", answer)
