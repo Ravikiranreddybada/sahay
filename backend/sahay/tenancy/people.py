@@ -134,11 +134,16 @@ async def cancel_invitation(sql: SqlBackend, org_id: str, actor: str, invite_id:
 
 async def remove(sql: SqlBackend, org_id: str, actor: str, person_id: str) -> bool:
     """End a person's access. The last owner stays: without one, nobody could manage the connections."""
-    if await by_id(sql, org_id, person_id) is None:
+    person = await by_id(sql, org_id, person_id)
+    if person is None:
         return False
     counts = await sql.transaction("domain", [
         ("DELETE FROM org_people WHERE org_id=? AND person_id=? AND (role <> 'owner' OR "
          "(SELECT COUNT(*) FROM org_people o WHERE o.org_id=? AND o.role='owner') > 1)", (org_id, person_id, org_id)),
         _audit(actor, person_id, "person.remove"),
     ])
+    if counts[0] == 1:
+        # The person's own sign-ins to Slack, Gmail and Calendar end with the access.
+        await sql.transaction("domain", [(f"DELETE FROM {table} WHERE org_id=? AND sub=?", (org_id, person.sub))
+                                         for table in ("app_grants", "app_sign_ins", "app_actions")])
     return counts[0] == 1

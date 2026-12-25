@@ -30,6 +30,7 @@ renumbered or reused.
 | `029` | organisations: slot ownership, per-visitor settings, medicine refill requests |
 | `030` | live clients: organisations, people, invitations, patients, settings, connections, usage, documents |
 | `031` | search chunks of a client's own documents (needs pgvector) |
+| `033` | staff sign-ins to Slack, Gmail and Calendar, and actions that wait for a yes (sealed) |
 | `032` | links to a report (hashed token, no health data) |
 
 `013` and `014` were reserved before `015` and `016` shipped. The runner applies every file

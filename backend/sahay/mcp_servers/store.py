@@ -114,6 +114,11 @@ CREATE TABLE IF NOT EXISTS org_documents (org_id TEXT NOT NULL, doc_id TEXT NOT 
 -- links to a report (migration 032)
 CREATE TABLE IF NOT EXISTS report_links (link_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, patient_id TEXT NOT NULL, template TEXT NOT NULL, sent_to TEXT NOT NULL, created_by TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL, expires_at DOUBLE PRECISION NOT NULL, tries INTEGER NOT NULL DEFAULT 0, opened INTEGER NOT NULL DEFAULT 0, opened_at DOUBLE PRECISION);
 CREATE INDEX IF NOT EXISTS report_links_org_idx ON report_links (org_id, created_at);
+-- staff sign-ins to outside apps (migration 033)
+CREATE TABLE IF NOT EXISTS app_grants (org_id TEXT NOT NULL, sub TEXT NOT NULL, connection_id TEXT NOT NULL, sealed TEXT NOT NULL, expires_at DOUBLE PRECISION, refreshing_until DOUBLE PRECISION NOT NULL DEFAULT 0, created_at DOUBLE PRECISION NOT NULL, PRIMARY KEY (org_id, sub, connection_id));
+CREATE TABLE IF NOT EXISTS app_sign_ins (state_hash TEXT PRIMARY KEY, org_id TEXT NOT NULL, sub TEXT NOT NULL, connection_id TEXT NOT NULL, sealed TEXT NOT NULL, expires_at DOUBLE PRECISION NOT NULL);
+CREATE TABLE IF NOT EXISTS app_actions (action_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, sub TEXT NOT NULL, connection_id TEXT NOT NULL, tool TEXT NOT NULL, sealed TEXT NOT NULL, status TEXT NOT NULL, expires_at DOUBLE PRECISION NOT NULL);
+CREATE INDEX IF NOT EXISTS app_actions_person_idx ON app_actions (org_id, sub);
 -- erasure bookkeeping (migration 020)
 CREATE TABLE IF NOT EXISTS idempotency_owners (key TEXT PRIMARY KEY, user_id TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idempotency_owners_user_idx ON idempotency_owners(user_id);

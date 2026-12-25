@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Activity, Arrow as Plug, Book, ChatIcon as Inbox, Check, Gauge, Heart, Panel as BrandIcon, Person, Sheet } from "@/components/Icons";
+import { Activity, Arrow as Plug, Book, ChatIcon as Inbox, ChatIcon as Apps, Check, Gauge, Heart, Panel as BrandIcon, Person, Sheet } from "@/components/Icons";
 import { ConsoleShell, type NavGroup, useOrgChange } from "@/components/console/ConsoleShell";
 import { Dashboard } from "@/components/console/Dashboard";
 import { Agents, Brand, type Save } from "@/components/console/Panels";
@@ -9,6 +9,7 @@ import { useLoad } from "@/components/console/useLoad";
 import { delJSON, postJSON, WORKSPACE } from "@/lib/api";
 import { KIND_LABEL, type Org } from "@/lib/orgs";
 import { canManage, type Connections, type View, viewsFor } from "@/lib/workspace";
+import { AppsPage } from "./AppsPage";
 import { ConnectionsPage } from "./ConnectionsPage";
 import { DocumentsPage } from "./DocumentsPage";
 import { PatientsPage } from "./PatientsPage";
@@ -20,11 +21,11 @@ import c from "@/components/console/console.module.css";
 
 const GROUPS: NavGroup<View>[] = [
   { title: "Set up", items: [{ id: "setup", label: "Overview", icon: Check }, { id: "connections", label: "Connections", icon: Plug }, { id: "documents", label: "Documents", icon: Book }, { id: "brand", label: "Brand", icon: BrandIcon }, { id: "agents", label: "Agents", icon: Activity }, { id: "people", label: "People", icon: Person }] },
-  { title: "Run", items: [{ id: "patients", label: "Patients", icon: Heart }, { id: "reports", label: "Reports", icon: Sheet }, { id: "requests", label: "Requests", icon: Inbox }, { id: "analytics", label: "Analytics", icon: Gauge }, { id: "usage", label: "Usage", icon: Gauge }] },
+  { title: "Run", items: [{ id: "patients", label: "Patients", icon: Heart }, { id: "reports", label: "Reports", icon: Sheet }, { id: "requests", label: "Requests", icon: Inbox }, { id: "apps", label: "Apps", icon: Apps }, { id: "analytics", label: "Analytics", icon: Gauge }, { id: "usage", label: "Usage", icon: Gauge }] },
 ];
 const TITLES: Record<View, [string, string]> = {
   setup: ["Overview", "What is ready, and what to do next."],
-  connections: ["Connections", "Your own AI model, hospital records and medicine data."],
+  connections: ["Connections", "Your own AI model, hospital records, medicine data and staff apps."],
   documents: ["Documents", "The assistant answers from these after you approve them."],
   brand: ["Brand", "The colour and the first words that your patients see."],
   agents: ["Agents", "A change works from the next message."],
@@ -32,6 +33,7 @@ const TITLES: Record<View, [string, string]> = {
   patients: ["Patients", "Attach the right hospital record, then invite the patient."],
   reports: ["Reports", "Choose what the report shows, then make it for a patient."],
   requests: ["Requests", "What patients asked your team to do."],
+  apps: ["Apps", "Ask about your own Slack, Gmail and calendar."],
   analytics: ["Analytics", "Numbers from the chats of your patients."],
   usage: ["Usage", "What your assistant used, and your limits."],
 };
@@ -56,6 +58,7 @@ export function WorkspaceConsole({ start, view: first }: { start: Org; view?: st
       {view === "patients" && <PatientsPage org={org} />}
       {view === "reports" && <ReportsPanel org={org} />}
       {view === "requests" && <RequestsPage />}
+      {view === "apps" && <AppsPage />}
       {view === "analytics" && <Dashboard org={org.id} client />}
       {view === "usage" && <UsagePage />}
       {org.customised && (view === "brand" || view === "agents") && (

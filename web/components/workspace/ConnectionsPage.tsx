@@ -19,6 +19,7 @@ const KEY_PAGE: Record<string, string> = {
 const OFF: Record<string, string> = {
   ai: "The fixed answer engine works without a model.", records: "The assistant has no patient records.",
   medicines: "Interactions are given as not known.", network: "Not available yet.",
+  slack: "Staff cannot use Slack here.", gmail: "Staff cannot use Gmail here.", calendar: "Staff cannot use their calendar here.",
 };
 
 /** The owner chooses a service, gives the key, tests it and switches it on. A saved key is never shown again. */
@@ -61,7 +62,7 @@ export function ConnectionsPage() {
             </div>
           )}
           {data.can_change && (adding && group.options.some((o) => o.id === adding.id)
-            ? <Form key={adding.id} option={adding} busy={action.busy} onSave={(config, secret) => add(adding, config, secret)} onCancel={() => setAdding(null)} />
+            ? <Form key={adding.id} option={adding} redirect={data.redirect} busy={action.busy} onSave={(config, secret) => add(adding, config, secret)} onCancel={() => setAdding(null)} />
             : <ul>{group.options.map((o) => (
               <li key={o.id}><div><b>{o.name}</b><p>{o.what} {o.note}</p></div>
                 {o.state === "blocked" ? <span>Not available yet</span>
@@ -92,7 +93,7 @@ function Section({ group, saved, children }: { group: Group; saved: Connection[]
   );
 }
 
-function Form({ option, busy, onSave, onCancel }: { option: Option; busy: boolean; onSave: (config: Record<string, string>, secret: string) => Promise<boolean>; onCancel: () => void }) {
+function Form({ option, redirect, busy, onSave, onCancel }: { option: Option; redirect: string; busy: boolean; onSave: (config: Record<string, string>, secret: string) => Promise<boolean>; onCancel: () => void }) {
   const [form, setForm] = useState(blankForm(option));
   const [secret, setSecret] = useState("");
   const missing = missingField(option, form, secret);
@@ -102,6 +103,7 @@ function Form({ option, busy, onSave, onCancel }: { option: Option; busy: boolea
   return (
     <form className={s.form} aria-label={`Connect ${option.name}`} onSubmit={async (e) => { e.preventDefault(); await onSave(form, secret); setSecret(""); }}>
       <h3>Connect {option.name}</h3>
+      {option.sign_in === "staff_sign_in" && <Steps option={option} redirect={redirect} />}
       {option.fields.map((f) => f.choices.length
         ? <Select key={f.id} label={f.label} value={form[f.id]} options={f.choices} onPick={set(f.id)} />
         : <Field key={f.id} label={f.label} hint={f.hint} value={form[f.id]} required maxLength={300} onChange={(e) => set(f.id)(e.target.value)} />)}
@@ -114,7 +116,7 @@ function Form({ option, busy, onSave, onCancel }: { option: Option; busy: boolea
       {option.sign_in === "signed_token"
         ? <label className={c.field}>{label}<textarea rows={5} {...key} onChange={(e) => setSecret(e.target.value)} /><span>Sahay encrypts it. Nobody can read it back, also not you.</span></label>
         : <Field label={label} type="password" hint="Sahay encrypts it. Nobody can read it back, also not you." {...key} onChange={(e) => setSecret(e.target.value)} />}
-      <KeyFile onKey={setSecret} />
+      {option.sign_in !== "staff_sign_in" && <KeyFile onKey={setSecret} />}
       {KEY_PAGE[option.id] && <p className={c.muted}>No key yet? <a href={KEY_PAGE[option.id]} target="_blank" rel="noreferrer">Make one at {option.name}</a>.</p>}
       <p className={c.muted}>The test sends no patient data. The connection stays off until you switch it on.</p>
       <div className={s.row}>
@@ -123,6 +125,21 @@ function Form({ option, busy, onSave, onCancel }: { option: Option; busy: boolea
         {missing && <span>Still empty: {missing}</span>}
       </div>
     </form>
+  );
+}
+
+const APP_PAGE: Record<string, [string, string]> = {
+  slack: ["https://api.slack.com/apps", "Slack: Your Apps"], gmail: ["https://console.cloud.google.com/auth/clients", "Google Cloud: Clients"],
+  calendar: ["https://console.cloud.google.com/auth/clients", "Google Cloud: Clients"],
+};
+function Steps({ option, redirect }: { option: Option; redirect: string }) {
+  const [url, name] = APP_PAGE[option.id];
+  return (
+    <ol className={s.steps}>
+      <li>Open <a href={url} target="_blank" rel="noreferrer">{name}</a> and make an app for your organisation.</li>
+      <li>Add this redirect address: <code>{redirect}</code></li>
+      <li>Copy the client ID and the client secret to the fields below.</li>
+    </ol>
   );
 }
 

@@ -91,6 +91,7 @@ export const INTEGRATIONS: { group: string; items: Integration[] }[] = [
     { name: "Web chat", what: "The assistant on this site", state: "Works" },
     { name: "WhatsApp", what: "A Cloud API adapter; the demo uses a simulator", state: "Simulated" },
     { name: "Contact centre", what: "Hand a call or chat to an agent desk", state: "Planned" },
+    { name: "Slack, Gmail, Google Calendar", what: "Staff ask about their own messages and approve each send; tested with stand-in servers", state: "Simulated" },
     { name: "CRM", what: "Create a case for a care request", state: "Planned" },
   ] },
   { group: "Identity and operations", items: [
