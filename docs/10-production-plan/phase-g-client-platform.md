@@ -123,6 +123,8 @@ Built 2026-12-25 on `feat/connectors-email`. All have tests. None is `BUILT` in 
 | G-26 | Second search, two-query search, MCP documents ([ADR-0027](../05-decisions/ADR-0027-second-search-and-mcp-documents.md)) | `rag/fuse.py`, `mcp_gateway.py` | Tests pass; search flags off until measured |
 | G-27 | Website chat, webhooks, staff alerts ([ADR-0028](../05-decisions/ADR-0028-website-chat-webhooks-and-alerts.md)) | `tenancy/widget.py`, `tenancy/events.py` | Tests pass |
 
+Before any deploy of this branch: run the migrations up to 035 first. Without 035, deleting an account fails, because it also clears `staff_alerts`.
+
 ## Order
 G1, then G2, then G3, then G4, then G5. Two exceptions: G-19 comes before the second live client, and G-22 before the first one.
 

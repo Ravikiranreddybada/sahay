@@ -22,7 +22,7 @@ from .outbox import Outbox, PostgresOutbox, decrypt_outbox, protect_outbox
 
 URL = "https://api.resend.com/emails"
 State = Literal["queued", "simulated"]
-ADDRESS = re.compile(r"[^@\s<>,;:\"'()\[\]\\]+@[^@\s<>,;:\"'()\[\]\\]+\.[A-Za-z0-9-]{2,}")
+ADDRESS = re.compile(r"[^@\s<>,;:\"()\[\]\\]+@[^@\s<>,;:\"'()\[\]\\]+\.[A-Za-z0-9-]{2,}")
 
 
 @dataclass(frozen=True)

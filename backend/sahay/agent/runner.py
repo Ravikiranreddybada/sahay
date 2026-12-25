@@ -231,7 +231,7 @@ class Agent:
                     self.active_turns = max(0, getattr(self, "active_turns", 0) - 1)
 
     @asynccontextmanager
-    async def _slots(self, admission: Any, org_id: str | None, lost: Callable[[], None]) -> AsyncIterator[bool]:
+    async def _slots(self, admission: Any, org_id: str | None, lost: Callable[[], None], *, website: bool = False) -> AsyncIterator[bool]:
         """A place for this turn: first in the client's own limit, then in the limit of the platform."""
         from ..reliability.redis_backends import RedisAdmissionController
 
@@ -240,12 +240,18 @@ class Agent:
             async with shared as admitted:
                 yield admitted
             return
-        async with self.client_gate.turn(org_id, on_lease_lost=lost) as allowed:
+        async with self.client_gate.turn(org_id, on_lease_lost=lost, website=website) as allowed:
             if not allowed:
                 yield False
                 return
             async with shared as admitted:
                 yield admitted
+
+    @asynccontextmanager
+    async def website_place(self, org_id: str) -> AsyncIterator[bool]:
+        """A place for one question from a client's website: in its own share, then in the limit of the platform."""
+        async with self._slots(self.admission, org_id, lambda: None, website=True) as allowed:
+            yield allowed
 
     async def _stream_turn(self, *, user_id: str, thread_id: str, message: str | None,
                            resume: dict[str, Any] | None, org_id: str = DEFAULT_ORG) -> AsyncIterator[dict[str, Any]]:

@@ -37,7 +37,7 @@ function Form({ saved, busy, onSave }: { saved: Widget | null; busy: boolean; on
       <label className={c.field}>Your websites
         <textarea rows={3} value={sites} spellCheck={false} placeholder="https://www.example.com" onChange={(e) => setSites(e.target.value)} />
         <span>One on each line. The chat opens on these websites only. Write www and non-www as two lines.</span></label>
-      <Field label="Questions a day" type="number" inputMode="numeric" min={1} max={20000} required value={limit} hint="Each question can use your AI model. After this number the chat asks people to contact you." onChange={(e) => setLimit(e.target.value)} />
+      <Field label="Questions a day" type="number" inputMode="numeric" min={1} max={20000} required value={limit} hint="Each question can use your AI model, from the same daily AI limit as your patients. Start with a small number. After it the chat asks people to contact you." onChange={(e) => setLimit(e.target.value)} />
       <label className={s.check}><input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} /> The chat is on</label>
       <button type="submit" className={c.primary} disabled={busy || (on && !originList(sites).length)}>Save</button>
     </form>

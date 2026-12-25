@@ -24,7 +24,7 @@ Status date: 2026-12-25. **Works** = in the code and covered by a test. **Planne
 | E-mail (live clients) | Invitations, report links and alerts through Resend, sealed queue, tries again. **Tested with a stand-in; nothing was really sent** | A verified sender address |
 | Staff apps (live clients) | Slack, Gmail and Google Calendar over MCP; each person signs in; each send needs a yes; saved questions on a schedule. **Tested with stand-ins only** | Notion, CRM, more apps |
 | Website chat (live clients) | One line of code, approved documents only, saved websites only, limit for each day | Own colours for the button |
-| Webhooks and staff alerts (live clients) | Signed messages with an id and a time, tries again, test button; each staff member chooses e-mail alerts | Alerts in Slack |
+| Webhooks and staff alerts (live clients) | Signed messages with an id and a time, tries again, test button; each staff member chooses e-mail alerts. **Tested with stand-ins only** | Alerts in Slack |
 | Voice calls | none | Phone agent |
 
 ## What we do not claim

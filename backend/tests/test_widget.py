@@ -76,3 +76,28 @@ def test_only_managers_change_the_chat_and_it_needs_a_website(client):  # noqa: 
     key = switch_on(client, owner)["key"]
     assert switch_on(client, owner, daily_limit=9)["key"] == key  # a change keeps the code on the website working
     assert client.get("/v1/widget/wk_aaaaaaaaaaaaaaaaaaaaaaaa").status_code == 404
+
+
+def test_a_busy_website_chat_never_takes_a_patients_place(client):  # noqa: F811
+    from tests.test_client_connections import patient_of, say
+
+    org_id, owner = new_client(client, "Busy Hospital", "o@busy.test")
+    key = switch_on(client, owner, daily_limit=20000)["key"]
+    patient = patient_of(client, org_id, "pat@busy.test")
+    codes = [ask(client, key, "Where can I park?").status_code for _ in range(60)]
+    assert codes[0] == 200 and codes[-1] == 429  # the website has used up its own share
+    assert say(client, patient, "Hello")["status"] == "answered"
+    assert ask(client, key, "My father has chest pain").json()["emergency"] is True
+
+
+def test_both_shares_have_their_own_names_also_in_redis():
+    from sahay.config import Settings
+    from sahay.tenancy.gate import ClientGate
+
+    class Redis:
+        def register_script(self, _text):
+            return None
+
+    gate = ClientGate(Settings(), None, Redis())
+    chat, web = gate._new("c-1", (60, 8), 0.0), gate._new("c-1:web", (15, 2), 0.0)
+    assert chat.running.key != web.running.key
