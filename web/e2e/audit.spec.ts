@@ -206,7 +206,8 @@ test.describe("app", () => {
     await expect(page.locator(".page").first()).toBeVisible();
     await expect(page.getByRole("button", { name: /Download my data/ })).toBeVisible({ timeout: 15_000 });
     await nav.getByRole("tab", { name: "WhatsApp" }).click();
-    await expect(page.getByRole("button", { name: /Run reminder sweep/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Your vaccine reminders" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Run reminder sweep/ })).toHaveCount(0);
     await nav.getByRole("tab", { name: "Chat" }).click();
     await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
 

@@ -5,6 +5,7 @@ import { Waterfall } from "./Waterfall";
 import { FeedbackReview } from "./FeedbackReview";
 import { Skeleton } from "./ui/Skeleton";
 import { getJSON, type Trace, type TraceRow } from "@/lib/api";
+import { readParam } from "@/lib/urlState";
 
 const topic = (intent: string | null) => (intent ?? "none").replace(/_/g, " ");
 
@@ -21,6 +22,10 @@ export function Traces({ readOnly = false, onAsk }: { readOnly?: boolean; onAsk?
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { getJSON<TraceRow[]>("v1/traces?limit=100").then(setRows).catch((e) => { setErr(String(e.message)); setRows([]); }); }, []);
   const open = (id: string) => getJSON<Trace>(`v1/traces/${id}`).then(setSel).catch((e) => setErr(String(e.message)));
+  useEffect(() => { // "Open the trace" on the demo page names one trace in the address
+    const wanted = readParam("trace");
+    if (wanted) getJSON<Trace>(`v1/traces/${encodeURIComponent(wanted)}`).then(setSel).catch((e) => setErr(String(e.message)));
+  }, []);
   return (
     <div className="page office">
       <div className="page-head">

@@ -4,8 +4,9 @@ import { Channels } from "@/components/Channels";
 import { Chat, forgetChat, type Ask } from "@/components/Chat";
 import { Evals } from "@/components/Evals";
 import { Health } from "@/components/Health";
-import Clover, { Activity, Book, ChatIcon, Cross, Gauge, Heart, Menu, Phone, Plus } from "@/components/Icons";
+import Clover, { Activity, Book, ChatIcon, Cross, Gauge, Heart, Menu, Phone, Plus, Send } from "@/components/Icons";
 import { Knowledge } from "@/components/Knowledge";
+import { MessageDesk } from "@/components/MessageDesk";
 import { OpsAccess } from "@/components/OpsAccess";
 import { Traces } from "@/components/Traces";
 import { CommandMenu, type ChoiceGroup } from "@/components/ui/CommandMenu";
@@ -20,10 +21,10 @@ import { readParam, writeParam } from "@/lib/urlState";
 
 const AREAS = {
   patient: { label: "Patient", tabs: ["Chat", "Health", "WhatsApp"] },
-  office: { label: "Operations", tabs: ["Traces", "Evals", "Knowledge"] },
+  office: { label: "Operations", tabs: ["Traces", "Evals", "Knowledge", "Messages"] },
 } as const;
 const TAB_ICON: Record<string, (p: { size?: number }) => React.ReactElement> = {
-  Chat: ChatIcon, Health: Heart, WhatsApp: Phone, Traces: Activity, Evals: Gauge, Knowledge: Book,
+  Chat: ChatIcon, Health: Heart, WhatsApp: Phone, Traces: Activity, Evals: Gauge, Knowledge: Book, Messages: Send,
 };
 type Area = keyof typeof AREAS;
 type Place = { area: Area; tab: string };
@@ -303,6 +304,7 @@ export default function Home() {
           </div></div>)}
           {current === "Traces" && <Traces key={role} readOnly={role === "viewer"} onAsk={availableAreas.includes("patient") ? () => go({ area: "patient", tab: "Chat" }) : undefined} />}
           {current === "Evals" && <Evals />}
+          {current === "Messages" && <MessageDesk key={role} />}
           {current === "Knowledge" && <Knowledge key={role} readOnly={role === "viewer"} />}
         </>}
       </main>
