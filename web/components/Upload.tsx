@@ -110,7 +110,7 @@ export function Upload({ user, onSaved }: { user: string; onSaved: () => void })
             </>
           )}
           {!saved
-            ? <button className="btn" disabled={busy} onClick={save}>{rows ? "Save these rows to my record" : "Save this reviewed document"}</button>
+            ? <button className="btn" aria-busy={busy} disabled={busy} onClick={save}>{rows ? "Save these rows to my record" : "Save this reviewed document"}</button>
             : <p role="status">Saved after your confirmation.
                 {saved.medicines_saved ? ` ${saved.medicines_saved} medicine(s) added.` : ""}
                 {saved.results_saved ? ` ${saved.results_saved} lab value(s) added.` : ""}

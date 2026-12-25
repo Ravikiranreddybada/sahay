@@ -6,6 +6,7 @@ import { OfflineSupport } from "@/components/OfflineSupport";
 import { MotionRoot } from "@/components/ui/Motion";
 import "./globals.css";
 import "./glass.css";
+import "./controls.css";
 
 // Urbanist is the above-the-fold face. Other fonts load when their text needs them.
 const deva = Noto_Sans_Devanagari({ subsets: ["devanagari"], variable: "--font-deva", preload: false });

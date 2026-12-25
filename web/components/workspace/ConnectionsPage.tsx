@@ -109,7 +109,7 @@ function Form({ option, busy, onSave, onCancel }: { option: Option; busy: boolea
         : <Field label={label} type="password" hint="Sahay encrypts it. Nobody can read it back, also not you." {...key} onChange={(e) => setSecret(e.target.value)} />}
       <p className={c.muted}>The test sends no patient data. The connection stays off until you switch it on.</p>
       <div className={s.row}>
-        <button type="submit" className={c.primary} disabled={busy || !!missing}>{busy ? "Testing…" : "Save and test"}</button>
+        <button type="submit" className={c.primary} aria-busy={busy} disabled={busy || !!missing}>{busy ? "Testing…" : "Save and test"}</button>
         <button type="button" className={c.quiet} disabled={busy} onClick={onCancel}>Cancel</button>
         {missing && <span>Still empty: {missing}</span>}
       </div>

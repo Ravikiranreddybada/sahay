@@ -35,7 +35,7 @@ export function Onboarding({ user, empty, onChange }: { user: string; empty: boo
       {err && <div className="err" role="alert">{err}</div>}
       {empty && (
         <p className="consent-ask">
-          <button className="btn primary" disabled={busy} onClick={() => act("v1/me/sample-records", {}, "Sample records added. Ask about order ORD-1042 in the chat.")}>Add sample records</button>
+          <button className="btn primary" aria-busy={busy} disabled={busy} onClick={() => act("v1/me/sample-records", {}, "Sample records added. Ask about order ORD-1042 in the chat.")}>Add sample records</button>
           <span className="muted small">A synthetic family with orders, a claim, medicines and lab results.</span>
         </p>
       )}
@@ -47,7 +47,7 @@ export function Onboarding({ user, empty, onChange }: { user: string; empty: boo
           <option value="mother">Mother</option>
         </select>
         <label className="small">Born <input className="select" type="date" aria-label="Date of birth" value={born} onChange={(e) => setBorn(e.target.value)} required /></label>
-        <button className="btn" disabled={busy}>Add family member</button>
+        <button className="btn" aria-busy={busy} disabled={busy}>Add family member</button>
       </form>
       <p className="fineprint">Enter made-up details only. A child gets upcoming doses from a sample schedule. A parent&apos;s records stay closed until they give consent.</p>
     </section>

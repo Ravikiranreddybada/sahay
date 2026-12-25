@@ -58,7 +58,7 @@ export function Assistant({ org, firstMessage, onTurn, focusOnOpen }: Props) {
       {(chat.needsNotice || chat.notice.error) && (
         <div className={s.notice}>
           <p>{chat.notice.error ?? chat.notice.notice?.text}</p>
-          <button type="button" className={s.primary} disabled={chat.notice.busy}
+          <button type="button" className={s.primary} aria-busy={chat.notice.busy} disabled={chat.notice.busy}
             onClick={() => void (chat.notice.error ? chat.notice.refresh() : chat.notice.accept())}>
             {chat.notice.error ? "Try again" : "I accept"}
           </button>

@@ -44,6 +44,7 @@
 
 .launcher { position: fixed; right: 20px; bottom: 20px; z-index: 50; display: inline-flex; align-items: center; gap: 9px; min-height: 52px; padding: 0 22px; border: 2px solid #fff; border-radius: 999px; background: var(--act); color: #fff; font-size: 16px; font-weight: 650; box-shadow: 0 8px 24px rgb(19 33 29 / 24%); }
 .launcher:hover { background: var(--act-deep); }
+a.try:active { scale: .97; }
 .panel { position: fixed; right: 20px; bottom: 20px; z-index: 55; display: flex; flex-direction: column; width: min(430px, calc(100vw - 32px)); height: min(720px, calc(100dvh - 40px)); overflow: hidden; border: 1px solid var(--glass-line); border-radius: 32px; background: var(--glass-strong); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-pop), 0 0 0 1px var(--glass-edge); animation: rise 240ms cubic-bezier(.2,.75,.2,1); }
 .panel > section { flex: 1; margin: 0 8px 8px; height: auto; }
 .panelBar { display: flex; align-items: flex-end; gap: 10px; padding: 10px 12px 10px 16px; }
@@ -73,5 +74,6 @@
   .panel { right: 0; bottom: 0; width: 100vw; height: 100dvh; border: 0; border-radius: 0; }
   .footer { margin: 0 8px 8px; border-radius: 30px; }
 }
+@media (max-width: 860px), (pointer: coarse) { .footer li a { min-width: 44px; min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .root *, .panel { animation: none !important; transition: none !important; } }
 @media (max-width: 720px) { .launcher { display: none; } } /* “Try product” stays in the header here */

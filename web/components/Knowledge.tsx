@@ -72,7 +72,7 @@ export function Knowledge({ readOnly = false }: { readOnly?: boolean }) {
             <h3 className="label">Knowledge base</h3>
             <span className="mono muted">kb {kb.kb_version.slice(0, 12)} · {kb.embedder} · {kb.files.length} files → {kb.indexed_docs.length} indexed</span>
             <span className="spacer" />
-            {!readOnly && <button className="btn ghost" onClick={reindex} disabled={busy}><Refresh size={16} />{busy ? "Re-indexing…" : "Re-index"}</button>}
+            {!readOnly && <button className="btn ghost" onClick={reindex} aria-busy={busy} disabled={busy}><Refresh size={16} />{busy ? "Re-indexing…" : "Re-index"}</button>}
           </div>
           <table className="table dense">
             <thead><tr><th>Document</th><th>Version</th><th>Review by</th><th>Status</th><th className="num">Passages</th></tr></thead>

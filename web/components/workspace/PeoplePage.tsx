@@ -59,7 +59,7 @@ export function PeoplePage({ org }: { org: Org }) {
         <Field label="E-mail" type="email" hint="The person must sign in with this address." value={form.email} required maxLength={200} onChange={(e) => setForm({ ...form, email: e.target.value })} />
         <label className={c.field}>Role<select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
           {(owner ? ["staff", "admin", "owner"] as const : ["staff"] as const).map((r) => <option key={r} value={r}>{ROLE[r]}</option>)}</select></label>
-        <button type="submit" className={c.primary} disabled={action.busy}>Make the invitation link</button>
+        <button type="submit" className={c.primary} aria-busy={action.busy} disabled={action.busy}>Make the invitation link</button>
         <p className={c.muted}>Invite a patient under Patients, so that the right record is attached.</p>
       </form>
     </>

@@ -150,7 +150,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                   </label>
                 )}
                 {error && <p className={s.error} role="alert">{error}</p>}
-                <button type="submit" className={`${s.pill} ${s.pillOlive} ${s.submit}`} disabled={!ready || busy}>
+                <button type="submit" className={`${s.pill} ${s.pillOlive} ${s.submit}`} aria-busy={busy} disabled={!ready || busy}>
                   {busy ? (mode === "login" ? "Logging in…" : "Creating account…") : mode === "login" ? "Log in" : "Create account"}
                   <Arrow className={s.icon} />
                 </button>
