@@ -79,7 +79,7 @@ groups:
         say: ["what does the 4:30 one cost?", "how much is it", "fees kitni hai"]
       - expect: {any: [video], no_card: true}
         say: ["which of these is on video?"]
-      - expect: {any: ["visiting", "11", "am", "pm"], no_card: true}
+      - expect: {any: ["17:00", "5 pm", "5:00 pm", "5pm"], no_card: true}
         say: ["what are the visiting hours?"]
   - id: facts-hospital
     org: sunrise
