@@ -215,7 +215,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
             assert agent.deps.sql is not None  # build_agent always sets one
             gateway, app.state.mcp, app.state.mcp_app = mcp_gateway.build(
-                hub=lambda: agent.deps.hub, allow=allow, sql=agent.deps.sql, base_url=s.mcp_public_url, web_url=s.web_public_url)
+                hub=lambda: agent.deps.hub, allow=allow, sql=agent.deps.sql, base_url=s.mcp_public_url, web_url=s.web_public_url,
+                documents=lambda: agent.deps.index.chunks)
             await stack.enter_async_context(gateway.session_manager.run())
         sweeper = asyncio.create_task(_reminder_loop(app, s.reminder_interval_s)) if s.env == "dev" and s.reminder_interval_s > 0 else None
         # Outside dev the worker process owns retention and erasure retries.

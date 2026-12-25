@@ -85,6 +85,8 @@ class Settings(BaseSettings):
     media_max_bytes: int = Field(12_000_000, ge=1)
     document_max_bytes: int = Field(12_000_000, ge=1)
     faithfulness_judge: bool = False  # second model call per answer: does every claim follow from the context?
+    multi_query: bool = False  # search with the person's own words and the rewrite, then join the two result lists
+    corrective_rag: bool = False  # nothing found, or "I do not know" from documents: search once more, wider
     specialists: bool = False  # per-domain agent prompts, picked by the classified intent
     ocr_endpoint: str | None = None  # OpenAI-compatible/local OCR service; unset means photos are unavailable
     query_normalizer_endpoint: str | None = None

@@ -30,3 +30,4 @@ Format: Context → Decision → Alternatives → Consequences. Status: Accepted
 | [0024](ADR-0024-multi-tenant-platform.md) | One engine for many organisations: tenant in the signed session, code catalogue, no new infrastructure |
 | [0025](ADR-0025-client-connections-and-reports.md) | Proposed: clients bring their own API keys and report templates; the demo accepts no secrets |
 | [0026](ADR-0026-staff-app-connectors.md) | Staff connect Slack, Gmail and Calendar over MCP: fixed list, own sign-in, each send confirmed |
+| [0027](ADR-0027-second-search-and-mcp-documents.md) | One wider second search and two-query search (off until measured with a real model); MCP documents and prompts |

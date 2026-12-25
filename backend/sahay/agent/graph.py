@@ -42,6 +42,7 @@ from ..mcp_servers.hub import INTENT_TOOLS, MCPHub
 from ..obs import metrics
 from ..obs.tracing import TraceStore, current_trace, span, trace_call
 from ..rag.chunker import Chunk
+from ..rag.fuse import fuse, variants
 from ..rag.index import Hit, HybridIndex
 from ..reliability.cache import SemanticCache
 from ..safety.guardrail import SAFE_REFUSAL, Guardrail
@@ -614,6 +615,16 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
         return {"tool_results": results, "pending_action": None, "tool_steps": state.get("tool_steps", 0) + 1, "route": "retrieve"}
 
     # ------------------------------------------------------------------ retrieve
+    async def find_evidence(org_id: str, queries: list[str], intent: str | None, wider: int = 1) -> list[dict[str, Any]]:
+        top_k = s.retrieval_top_k * wider
+        found = await asyncio.gather(*(deps.search(org_id, q, top_k=top_k, candidates=s.retrieval_candidates * wider, intent=intent) for q in queries))
+        return [{**h.chunk.to_evidence(), "score": h.score} for h in fuse(found, top_k) if h.score >= s.min_retrieval_score]
+
+    def can_correct(state: AgentState) -> bool:
+        """One more search is for a question about documents only: never for a record, a fixed rule or a suspected attack."""
+        return (s.corrective_rag and not state.get("corrected") and not state.get("tool_results") and not state.get("read_only")
+                and state["intent"] not in PINNED_CHUNKS)
+
     @node("retrieve")
     async def retrieve(state: AgentState) -> dict[str, Any]:
         intent = state["intent"]
@@ -653,19 +664,29 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
             from ..rag.normalize import QueryNormalizer
 
             search_query = await QueryNormalizer(s.query_normalizer_endpoint).normalize(search_query)
-        if not state.get("tool_results") and not state.get("read_only") and not state.get("saved_notes"):
+        corrected = bool(state.get("corrected"))
+        if not corrected and not state.get("tool_results") and not state.get("read_only") and not state.get("saved_notes"):
             hit = await deps.cache.get(search_query, intent, s.prompt_version, deps.kb_version_for(org_id), tenant=cache_tenant(state.get("org")))
             if hit:
                 return {"draft": hit["draft"], "evidence": hit["evidence"], "cache_hit": True,
                         "verify": {"ok": True, "problems": [], "cached": True}, "route": "finalize"}
-        hits = await deps.search(org_id, search_query, top_k=s.retrieval_top_k, candidates=s.retrieval_candidates, intent=intent)
-        evidence = [{**h.chunk.to_evidence(), "score": h.score} for h in hits if h.score >= s.min_retrieval_score]
+        words = variants(search_query, state["search_query"], state["query"])
+        evidence = [] if corrected else await find_evidence(org_id, words if s.multi_query else [search_query], intent)
+        if can_correct(state) and not evidence:
+            corrected = True
+        if corrected:
+            seen = {e["id"] for e in state.get("evidence", [])}
+            evidence = await find_evidence(org_id, words, None, wider=2)
+            with span("retrieval.corrective", kind="retrieval", new=len({e["id"] for e in evidence} - seen)):
+                pass
+            if seen and not {e["id"] for e in evidence} - seen:
+                return {"corrected": True, "route": "verify"}  # nothing new to read: "I do not know" stands
         pinned_ids = PINNED_CHUNKS.get(intent, [])
         if pinned_ids:
             pinned = [{**c.to_evidence(), "score": 1.0, "pinned": True} for c in deps.rules_for(org_id, intent)]
             # an organisation's index also holds general health topics: a dose question gets the rule and nothing else
             evidence = pinned if org_id != DEFAULT_ORG else pinned + [e for e in evidence if e["id"] not in pinned_ids]
-        return {"evidence": evidence, "route": "answer"}
+        return {"evidence": evidence, "corrected": corrected, "route": "answer"}
 
     # ------------------------------------------------------------------ answer
     @node("answer")
@@ -703,13 +724,17 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
                        "can_book": org is None or "appointments" in org["agents"]},
             )
             draft = out.model_dump()
+            again = out.abstained and can_correct(state)
         except BudgetExceeded:
+            again = False
             draft = {"answer": "I’ve reached today’s AI assistance limit for this account. Please try again tomorrow or contact care support.",
                      "citations": [], "abstained": True, "follow_up": None}
         except StructuredOutputError:
+            again = False
             draft = {"answer": ABSTAIN_TEXT, "citations": [], "abstained": True, "follow_up": None}
         return {"draft": draft, "context_text": ctx.text, "grounding_text": ctx.grounding, "context_refs": ctx.included,
-                "verify_attempts": attempts + 1, "route": "verify"}
+                "verify_attempts": attempts if again else attempts + 1, "corrected": again or state.get("corrected", False),
+                "route": "retrieve" if again else "verify"}
 
     # ------------------------------------------------------------------ verify
     @node("verify")
@@ -835,8 +860,8 @@ def build_graph(deps: Deps, checkpointer: Any | None = None):
     g.add_conditional_edges("classify", by_route, {"handoff": "handoff", "smalltalk": "smalltalk", "plan_tools": "plan_tools", "retrieve": "retrieve", "finalize": "finalize"})
     g.add_conditional_edges("plan_tools", by_route, {"plan_tools": "plan_tools", "confirm": "confirm", "retrieve": "retrieve", "finalize": "finalize"})
     g.add_conditional_edges("confirm", by_route, {"retrieve": "retrieve", "finalize": "finalize"})
-    g.add_conditional_edges("retrieve", by_route, {"answer": "answer", "finalize": "finalize"})
-    g.add_edge("answer", "verify")
+    g.add_conditional_edges("retrieve", by_route, {"answer": "answer", "verify": "verify", "finalize": "finalize"})
+    g.add_conditional_edges("answer", by_route, {"verify": "verify", "retrieve": "retrieve"})
     g.add_conditional_edges("verify", by_route, {"answer": "answer", "finalize": "finalize"})
     for n in ("emergency", "handoff", "smalltalk"):
         g.add_edge(n, "finalize")
