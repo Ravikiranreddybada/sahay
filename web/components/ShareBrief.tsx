@@ -1,4 +1,5 @@
 "use client";
+import { CopyButton } from "./ui/CopyButton";
 import { useCallback, useEffect, useState } from "react";
 import { delJSON, getJSON, postJSON } from "@/lib/api";
 
@@ -30,7 +31,7 @@ export function ShareBrief({ user, member }: { user: string; member: string }) {
       {err && <div className="err" role="alert">{err}</div>}
       <div className="row">
         <label>Link valid for <select className="cell-input" value={days} onChange={(e) => setDays(Number(e.target.value))}>{[1, 3, 7].map((d) => <option key={d} value={d}>{d} {d === 1 ? "day" : "days"}</option>)}</select></label>
-        <button className="btn ghost" onClick={() => setAsking(true)}>Share with a doctor</button>
+        <button className="btn" onClick={() => setAsking(true)}>Share with a doctor</button>
       </div>
       {asking && (
         <div className="notice">
@@ -39,7 +40,7 @@ export function ShareBrief({ user, member }: { user: string; member: string }) {
           <button className="btn ghost" onClick={() => setAsking(false)}>Not now</button>
         </div>
       )}
-      {url && <p className="notice share-link">Copy it now; it is not shown again: <a href={url} target="_blank" rel="noreferrer">{url}</a></p>}
+      {url && <p className="notice share-link">Copy it now; it is not shown again: <a href={url} target="_blank" rel="noreferrer">{url}</a> <CopyButton text={url} label="Copy link" /></p>}
       {links.map((l) => (
         <div key={l.id} className="row">
           <span>Link ends {when(l.expires_at)} · opened {l.opened} {l.opened === 1 ? "time" : "times"}</span>

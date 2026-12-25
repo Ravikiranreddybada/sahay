@@ -72,12 +72,12 @@ export function FamilyConsent({ user, onChange }: { user: string; onChange: () =
             </p>
             {live && (confirming === live.consent_id
               ? <span className="row">
-                  <button className="btn" disabled={busy} onClick={() => stop(live.consent_id)}>Yes, stop my access</button>
+                  <button className="btn" aria-busy={busy} disabled={busy} onClick={() => stop(live.consent_id)}>Yes, stop my access</button>
                   <button className="btn ghost" onClick={() => setConfirming(null)}>Keep</button>
                 </span>
-              : <button className="btn ghost" onClick={() => setConfirming(live.consent_id)}>Stop my access</button>)}
+              : <button className="btn" onClick={() => setConfirming(live.consent_id)}>Stop my access</button>)}
             {!live && data.available && asking !== m.member_id && (
-              <button className="btn ghost" onClick={() => { setAsking(m.member_id); setPending(null); }}>Ask for access</button>
+              <button className="btn" onClick={() => { setAsking(m.member_id); setPending(null); }}>Ask for access</button>
             )}
             {!live && asking === m.member_id && !pending && (
               <form className="consent-ask" onSubmit={(e) => { e.preventDefault(); request(m.member_id); }}>
@@ -85,14 +85,14 @@ export function FamilyConsent({ user, onChange }: { user: string; onChange: () =
                   <label key={s}><input type="checkbox" checked={scopes.includes(s)}
                     onChange={() => setScopes((all) => all.includes(s) ? all.filter((x) => x !== s) : [...all, s])} /> {s}</label>
                 ))}
-                <button className="btn primary" disabled={busy || !scopes.length}>Send a code to {m.name.split(" ")[0]}</button>
+                <button className="btn primary" aria-busy={busy} disabled={busy || !scopes.length}>Send a code to {m.name.split(" ")[0]}</button>
               </form>
             )}
             {!live && pending?.member_id === m.member_id && (
               <form className="consent-ask" onSubmit={(e) => { e.preventDefault(); verify(); }}>
                 <p className="muted small">A code went to {pending.sent_to}. Ask {m.name.split(" ")[0]} to read it to you if they agree.</p>
                 <input className="select" aria-label="Consent code" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
-                <button className="btn primary" disabled={busy || code.length !== 6}>Confirm</button>
+                <button className="btn primary" aria-busy={busy} disabled={busy || code.length !== 6}>Confirm</button>
               </form>
             )}
           </div>

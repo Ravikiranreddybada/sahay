@@ -61,6 +61,8 @@ export const WORKSPACE = "workspace";
 const STAFF_EMAIL = "sahay.staffEmail";
 /** On a developer's computer an e-mail address stands in for the identity provider. No build that is served has this. */
 export const devSignIn = demoAuthEnabled && process.env.NODE_ENV !== "production";
+/** scripts/showcase.sh: the made-up hospital. Like the developer sign-in, no served build has it. */
+export const showcase = devSignIn && process.env.NEXT_PUBLIC_SHOWCASE === "true";
 /** A served demo has no client workspaces, because it has no real sign-in. */
 export const workspaceAvailable = devSignIn || !demoAuthEnabled;
 

@@ -24,7 +24,12 @@
     "demoFamilies": "Demo families",
     "member": "Member",
     "signedInSecurely": "Secure sign in",
-    "checking": "Check ho raha hai…"
+    "checking": "Check ho raha hai…",
+    "search": "Khojein",
+    "searchPlaceholder": "Kisi page par jayein ya sawaal poochhein",
+    "searchEmpty": "Kuch nahi mila. Doosra shabd try karein.",
+    "goTo": "Yahan jayein",
+    "actions": "Actions"
   },
   "chat": {
     "welcome": "Hi, main Sahay hoon.",
@@ -72,7 +77,20 @@
     "readAloud": "Padhkar sunayein",
     "helpful": "Madadgaar",
     "notHelpful": "Madadgaar nahi",
-    "exampleEnglish": "Demo ke sawaal English mein bheje jaate hain."
+    "exampleEnglish": "Demo ke sawaal English mein bheje jaate hain.",
+    "copyText": "Text copy karein",
+    "copied": "Copy ho gaya",
+    "copyFailed": "Copy nahi hua. Text select karke copy karein.",
+    "stopReading": "Padhna band karein",
+    "rateFailed": "Aapki rating save nahi hui. Phir se try karein.",
+    "sourcesHelp": "Sawaal poochhein. Jawaab ke peeche ke records aur documents yahan dikhenge.",
+    "fromDocuments": "Documents",
+    "fromRecords": "Aapke records",
+    "lookedUp": "Yeh dekha gaya",
+    "notFound": "Koi record nahi mila",
+    "reviewBy": "Agla review",
+    "version": "Version",
+    "openingPassage": "Text khul raha hai…"
   },
   "health": {
     "title": "Family ka health record",
@@ -110,7 +128,18 @@
     "questions": "Poochne layak sawaal",
     "nothing": "In records mein koi chetavani darj nahi hai.",
     "demo": "Yeh sample records hain. Family records dekhne ke liye active sehmati aur share ki gayi permission chahiye.",
-    "scope": "Family records dekhne ke liye active sehmati aur share ki gayi permission chahiye."
+    "scope": "Family records dekhne ke liye active sehmati aur share ki gayi permission chahiye.",
+    "sections": "Is page par",
+    "reminders": "Reminders",
+    "addRecord": "Record jodein",
+    "sharing": "Sharing aur memory",
+    "yourData": "Aapka data",
+    "yourDataNote": "Apne records ki copy lein, ya assistant ke paas rakha data hatayein.",
+    "reportedAs": "Lab ne bataya",
+    "navFirst": "Pehle yeh",
+    "navMedicines": "Dawaiyan",
+    "navFlags": "Flags",
+    "navLabs": "Lab results"
   },
   "examples": {
     "Orders, claims and policy": "Order, claims aur policy",
