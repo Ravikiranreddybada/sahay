@@ -114,6 +114,12 @@ async def everyone(sql: SqlBackend, org_id: str) -> list[Person]:
     return [Person(**row) for row in rows]
 
 
+async def patient_accounts(sql: SqlBackend, org_id: str) -> list[str]:
+    """Every patient with access. `everyone` stops at 500 rows, which is right for a page and wrong for a count."""
+    rows = await sql.fetch("domain", "SELECT sub FROM org_people WHERE org_id=? AND role='patient'", (org_id,))
+    return [r["sub"] for r in rows]
+
+
 async def invitations(sql: SqlBackend, org_id: str) -> list[dict[str, Any]]:
     return await sql.fetch(
         "domain", "SELECT invite_id, email, name, role, patient_id, expires_at FROM org_invites WHERE org_id=? AND expires_at > ? "
@@ -144,6 +150,7 @@ async def remove(sql: SqlBackend, org_id: str, actor: str, person_id: str) -> bo
     ])
     if counts[0] == 1:
         # The person's own sign-ins to Slack, Gmail and Calendar end with the access.
-        await sql.transaction("domain", [(f"DELETE FROM {table} WHERE org_id=? AND sub=?", (org_id, person.sub))
-                                         for table in ("app_grants", "app_sign_ins", "app_actions")])
+        await sql.transaction("domain", [
+            *((f"DELETE FROM {table} WHERE org_id=? AND sub=?", (org_id, person.sub)) for table in ("app_grants", "app_sign_ins", "app_actions")),
+            ("DELETE FROM schedules WHERE org_id=? AND created_by=?", (org_id, person.sub))])
     return counts[0] == 1

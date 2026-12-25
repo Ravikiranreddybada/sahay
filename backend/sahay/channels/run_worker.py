@@ -28,6 +28,7 @@ from ..store.lock import verify as verify_lock
 from ..store.pool import create_pool
 from ..store.retention import run_if_enabled
 from ..store.tenant import every_org
+from ..tenancy import jobs
 from .dispatch import by_channel
 from .whatsapp import Inbound
 from .worker import OutboxWorker
@@ -183,15 +184,15 @@ async def _main() -> None:
             return
         from .inbound_jobs import AsyncInboundJobs
 
-        jobs = AsyncInboundJobs(agent.db_pool)
-        await jobs.check_schema()
+        intake = AsyncInboundJobs(agent.db_pool)
+        await intake.check_schema()
         owner = f"{socket.gethostname()}-{uuid.uuid4().hex[:8]}"
 
         async def inbound() -> bool:
-            job = await jobs.claim(owner, INBOUND_LEASE_S)
+            job = await intake.claim(owner, INBOUND_LEASE_S)
             if job is None:
                 return False
-            await process_inbound_job(jobs, channels, job, owner)
+            await process_inbound_job(intake, channels, job, owner)
             return True
 
         async def retention() -> bool:
@@ -203,11 +204,15 @@ async def _main() -> None:
             await retry_pending(agent)
             return False
 
+        async def scheduled() -> bool:
+            return await jobs.run_once(agent.deps, channels.email, settings)
+
         loops: list[Awaitable[None]] = [
             supervise("inbound", inbound, idle_s=1),
             supervise("outbound", worker.dispatch_once, idle_s=1),
             supervise("retention", retention, idle_s=settings.retention_interval_s),
             supervise("erasure", erasure, idle_s=ERASURE_RETRY_INTERVAL_S),
+            supervise("scheduled", scheduled, idle_s=jobs.JOBS_EVERY_S),
         ]
         if settings.reminder_interval_s > 0:
             loops.append(supervise("reminders", lambda: sweep_reminders_once(agent.db_pool, channels.reminders),

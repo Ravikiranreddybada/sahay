@@ -79,7 +79,7 @@ function Days({ title, rows }: { title: string; rows: Bar[] }) {
   );
 }
 
-function Bars({ title, rows, unit }: { title: string; rows: Bar[]; unit: string }) {
+export function Bars({ title, rows, unit }: { title: string; rows: Bar[]; unit: string }) {
   const top = Math.max(1, ...rows.map((r) => r.value));
   return (
     <figure>

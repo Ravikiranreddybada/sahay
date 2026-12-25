@@ -74,6 +74,30 @@
         "title": "AppQuestionIn",
         "type": "object"
       },
+      "AppScheduleIn": {
+        "properties": {
+          "every": {
+            "enum": [
+              "day",
+              "week"
+            ],
+            "title": "Every",
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 2000,
+            "minLength": 3,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question",
+          "every"
+        ],
+        "title": "AppScheduleIn",
+        "type": "object"
+      },
       "AppTurn": {
         "properties": {
           "role": {
@@ -1101,6 +1125,32 @@
         "title": "ReportOpenIn",
         "type": "object"
       },
+      "ReportScheduleIn": {
+        "properties": {
+          "every": {
+            "enum": [
+              "week",
+              "month"
+            ],
+            "title": "Every",
+            "type": "string"
+          },
+          "who": {
+            "default": "me",
+            "enum": [
+              "me",
+              "managers"
+            ],
+            "title": "Who",
+            "type": "string"
+          }
+        },
+        "required": [
+          "every"
+        ],
+        "title": "ReportScheduleIn",
+        "type": "object"
+      },
       "ResolveIn": {
         "properties": {
           "note": {
@@ -1385,6 +1435,23 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "WorkReportIn": {
+        "properties": {
+          "every": {
+            "enum": [
+              "week",
+              "month"
+            ],
+            "title": "Every",
+            "type": "string"
+          }
+        },
+        "required": [
+          "every"
+        ],
+        "title": "WorkReportIn",
         "type": "object"
       }
     }
@@ -4181,6 +4248,110 @@
         "summary": "Finish Sign In"
       }
     },
+    "/v1/org/apps/schedules": {
+      "get": {
+        "description": "The person's own questions and the last answer of each. Nobody else can read them.",
+        "operationId": "my_questions_v1_org_apps_schedules_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response My Questions V1 Org Apps Schedules Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "My Questions"
+      },
+      "post": {
+        "operationId": "add_question_v1_org_apps_schedules_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppScheduleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Add Question V1 Org Apps Schedules Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Question"
+      }
+    },
+    "/v1/org/apps/schedules/{schedule_id}": {
+      "delete": {
+        "operationId": "remove_question_v1_org_apps_schedules__schedule_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schedule_id",
+            "required": true,
+            "schema": {
+              "title": "Schedule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Remove Question V1 Org Apps Schedules  Schedule Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Question"
+      }
+    },
     "/v1/org/apps/{connection_id}/sign-in": {
       "delete": {
         "operationId": "end_sign_in_v1_org_apps__connection_id__sign_in_delete",
@@ -5474,6 +5645,230 @@
           }
         },
         "summary": "Org Usage"
+      }
+    },
+    "/v1/org/work-reports": {
+      "get": {
+        "operationId": "list_work_reports_v1_org_work_reports_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Work Reports V1 Org Work Reports Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Work Reports"
+      },
+      "post": {
+        "description": "For the last whole week or month. The same period again replaces the report.",
+        "operationId": "make_work_report_v1_org_work_reports_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkReportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Make Work Report V1 Org Work Reports Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Make Work Report"
+      }
+    },
+    "/v1/org/work-reports/schedules": {
+      "post": {
+        "operationId": "schedule_work_report_v1_org_work_reports_schedules_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportScheduleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Schedule Work Report V1 Org Work Reports Schedules Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Schedule Work Report"
+      }
+    },
+    "/v1/org/work-reports/schedules/{schedule_id}": {
+      "delete": {
+        "operationId": "stop_work_report_v1_org_work_reports_schedules__schedule_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schedule_id",
+            "required": true,
+            "schema": {
+              "title": "Schedule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Stop Work Report V1 Org Work Reports Schedules  Schedule Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stop Work Report"
+      }
+    },
+    "/v1/org/work-reports/{report_id}": {
+      "get": {
+        "operationId": "read_work_report_v1_org_work_reports__report_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Read Work Report V1 Org Work Reports  Report Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Work Report"
+      }
+    },
+    "/v1/org/work-reports/{report_id}/csv": {
+      "get": {
+        "operationId": "download_work_report_v1_org_work_reports__report_id__csv_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Work Report"
       }
     },
     "/v1/orgs": {

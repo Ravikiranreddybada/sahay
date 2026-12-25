@@ -109,3 +109,10 @@ def report_ready(organisation: str, link: str, days: int) -> Letter:
                    "If you do not expect this message, ignore it and tell the hospital.",
                    "In an emergency, call 112."),
                   "Open the report", link)
+
+
+def org_report_ready(organisation: str, period: str, link: str) -> Letter:
+    return Letter(f"{organisation}: your Sahay report for {period}",
+                  (f"The report about {organisation} for {period} is ready.",
+                   "Sign in to read it. The numbers are not in this message."),
+                  "Open the report", link)

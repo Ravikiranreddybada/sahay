@@ -14,6 +14,7 @@ from ..connections.app_sign_in import SignInError
 from ..connections.apps import APPS
 from ..connections.outbound import OutboundError
 from ..connections.vault import VaultError
+from ..tenancy import schedules
 from ._handlers import _limit
 from .org_connection_routes import app_redirect
 from .people_routes import live_staff
@@ -34,6 +35,11 @@ class AppTurn(BaseModel):
 class AppQuestionIn(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     history: list[AppTurn] = Field(default_factory=list, max_length=10)
+
+
+class AppScheduleIn(BaseModel):
+    question: str = Field(min_length=3, max_length=2000)
+    every: Literal["day", "week"]
 
 
 class AppDecisionIn(BaseModel):
@@ -106,3 +112,36 @@ async def decide_action(req: Request, action_id: str, body: AppDecisionIn, p: Pr
         return await app_assistant.decide(req.app.state.agent.deps, p.org, p.sub, action_id, body.approve)
     except NotReady as exc:
         raise HTTPException(409, str(exc)) from None
+
+
+@router.get("/schedules")
+async def my_questions(req: Request, p: Principal = Depends(live_staff)) -> dict[str, Any]:
+    """The person's own questions and the last answer of each. Nobody else can read them."""
+    deps = req.app.state.agent.deps
+    vault = deps.clients.vault
+
+    def opened(s: schedules.Schedule) -> dict[str, Any]:
+        try:
+            question = vault.open(p.org, s.schedule_id, s.question)
+            answer = vault.open(p.org, f"{s.schedule_id}:answer", s.answer) if s.answer else ""
+        except VaultError:
+            question, answer = "This question can no longer be read. Delete it and make it again.", ""
+        return {"id": s.schedule_id, "every": s.every, "question": question, "answer": answer, "ran_at": s.ran_at}
+
+    return {"schedules": [opened(s) for s in await schedules.mine(deps.sql, p.org, p.sub, "question")]}
+
+
+@router.post("/schedules", status_code=201)
+async def add_question(req: Request, body: AppScheduleIn, p: Principal = Depends(app_staff)) -> dict[str, str]:
+    deps = req.app.state.agent.deps
+    try:
+        return {"id": await schedules.add(deps.sql, deps.clients.vault, org_id=p.org, sub=p.sub, kind="question", every=body.every, question=body.question)}
+    except schedules.TooMany:
+        raise HTTPException(409, f"You can have {schedules.MAX_FOR_ONE} questions. Delete one first.") from None
+
+
+@router.delete("/schedules/{schedule_id}")
+async def remove_question(req: Request, schedule_id: str, p: Principal = Depends(app_staff)) -> dict[str, bool]:
+    if not await schedules.remove(req.app.state.agent.deps.sql, p.org, p.sub, schedule_id):
+        raise HTTPException(404, "No such question.")
+    return {"deleted": True}

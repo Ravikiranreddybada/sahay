@@ -3,6 +3,7 @@ import { useState } from "react";
 import { delJSON, postJSON, WORKSPACE } from "@/lib/api";
 import { actionLines, type AppAction, type AppAnswer, type MyApps, trimHistory, type Turn, when } from "@/lib/workspace";
 import { useLoad } from "@/components/console/useLoad";
+import { MyQuestions } from "./MyQuestions";
 import { Remove, Say } from "./Parts";
 import { useAction } from "./useAction";
 import c from "@/components/console/console.module.css";
@@ -35,6 +36,7 @@ export function AppsPage() {
             : <button type="button" className={c.primary} disabled={action.busy} onClick={() => void signIn(a.id)}>Sign in to {a.name}</button>}</li>))}</ul>
       {!data.ai && <p className={c.sample}>The assistant needs your organisation&apos;s own AI model. An owner can switch one on under Connections.</p>}
       {data.ai && ready && <Ask />}
+      <MyQuestions canAdd={data.ai && ready} />
     </>
   );
 }

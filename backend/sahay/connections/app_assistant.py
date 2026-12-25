@@ -64,21 +64,21 @@ async def connections(sql: SqlBackend, org_id: str) -> list[Connection]:
     return [c for c in await store.everything(sql, org_id) if c.enabled and c.provider in APPS]
 
 
-async def _tools(sql: SqlBackend, org_id: str, sub: str) -> dict[str, Ready]:
+async def _tools(sql: SqlBackend, org_id: str, sub: str, may_prepare: bool) -> dict[str, Ready]:
     mine = await app_sign_in.signed_in(sql, org_id, sub)
     return {name: Ready(conn, APPS[conn.provider], tool)
             for conn in await connections(sql, org_id) if conn.connection_id in mine
-            for name, tool in APPS[conn.provider].allowed(may_write(conn)).items()}
+            for name, tool in APPS[conn.provider].allowed(may_prepare and may_write(conn)).items()}
 
 
-async def ask(deps: Any, org_id: str, sub: str, question: str, history: list[dict[str, str]]) -> dict[str, Any]:
+async def ask(deps: Any, org_id: str, sub: str, question: str, history: list[dict[str, str]], *, may_prepare: bool = True) -> dict[str, Any]:
     danger = triage(question)
     if danger.emergency:
         return _said(EMERGENCY_MESSAGES.get(danger.category or "", EMERGENCY_MESSAGES["default"]))
     await deps.clients.enter(org_id)
     if deps.router.mode == "offline":
         raise NotReady(NO_AI)
-    tools = await _tools(deps.sql, org_id, sub)
+    tools = await _tools(deps.sql, org_id, sub, may_prepare)
     if not tools:
         raise NotReady(NO_APP)
     set_budget_context(user_hash(sub), emergency=False)

@@ -119,6 +119,10 @@ CREATE TABLE IF NOT EXISTS app_grants (org_id TEXT NOT NULL, sub TEXT NOT NULL, 
 CREATE TABLE IF NOT EXISTS app_sign_ins (state_hash TEXT PRIMARY KEY, org_id TEXT NOT NULL, sub TEXT NOT NULL, connection_id TEXT NOT NULL, sealed TEXT NOT NULL, expires_at DOUBLE PRECISION NOT NULL);
 CREATE TABLE IF NOT EXISTS app_actions (action_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, sub TEXT NOT NULL, connection_id TEXT NOT NULL, tool TEXT NOT NULL, sealed TEXT NOT NULL, status TEXT NOT NULL, expires_at DOUBLE PRECISION NOT NULL);
 CREATE INDEX IF NOT EXISTS app_actions_person_idx ON app_actions (org_id, sub);
+-- organisation reports and schedules (migration 034)
+CREATE TABLE IF NOT EXISTS org_reports (report_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, every TEXT NOT NULL, first_day TEXT NOT NULL, last_day TEXT NOT NULL, body TEXT NOT NULL, made_by TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL, UNIQUE (org_id, every, first_day));
+CREATE TABLE IF NOT EXISTS schedules (schedule_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, kind TEXT NOT NULL, every TEXT NOT NULL, who TEXT NOT NULL, question TEXT NOT NULL DEFAULT '', answer TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL, done_day TEXT NOT NULL, ran_at DOUBLE PRECISION, tries INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS schedules_org_idx ON schedules (org_id, kind);
 -- erasure bookkeeping (migration 020)
 CREATE TABLE IF NOT EXISTS idempotency_owners (key TEXT PRIMARY KEY, user_id TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idempotency_owners_user_idx ON idempotency_owners(user_id);

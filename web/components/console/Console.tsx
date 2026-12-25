@@ -10,12 +10,13 @@ import { ConsoleShell, type NavGroup, useOrgChange } from "./ConsoleShell";
 import { Dashboard } from "./Dashboard";
 import { Agents, Brand, KnowledgePanel, Requests, type Save } from "./Panels";
 import { ReportsPanel } from "./ReportsPanel";
+import { WorkReports } from "./WorkReports";
 import s from "./console.module.css";
 
-type View = "setup" | "brand" | "agents" | "knowledge" | "connections" | "reports" | "requests" | "analytics";
+type View = "setup" | "brand" | "agents" | "knowledge" | "connections" | "reports" | "requests" | "analytics" | "orgreport";
 const GROUPS: NavGroup<View>[] = [
   { title: "Set up", items: [{ id: "setup", label: "Overview", icon: Check }, { id: "brand", label: "Brand", icon: BrandIcon }, { id: "agents", label: "Agents", icon: Person }, { id: "knowledge", label: "Knowledge", icon: Book }, { id: "connections", label: "Connections", icon: Plug }] },
-  { title: "Run", items: [{ id: "reports", label: "Reports", icon: Sheet }, { id: "requests", label: "Requests", icon: Inbox }, { id: "analytics", label: "Analytics", icon: Gauge }] },
+  { title: "Run", items: [{ id: "reports", label: "Reports", icon: Sheet }, { id: "requests", label: "Requests", icon: Inbox }, { id: "analytics", label: "Analytics", icon: Gauge }, { id: "orgreport", label: "Work reports", icon: Sheet }] },
 ];
 const TITLES: Record<View, [string, string]> = {
   setup: ["Set up your assistant", "The assistant already works. Change what you want."],
@@ -26,6 +27,7 @@ const TITLES: Record<View, [string, string]> = {
   reports: ["Reports", "Choose what the report shows. The preview follows each choice."],
   requests: ["Requests", "Refills and care requests from your own demo chats."],
   analytics: ["Analytics", "Numbers from your own demo chats, or sample data."],
+  orgreport: ["Work reports", "What an organisation gets each week or month. This one is a sample."],
 };
 
 const isView = (v: string | undefined): v is View => !!v && v in TITLES;
@@ -64,6 +66,7 @@ function Workspace({ orgId, onSwitch, view: first, walk }: Start & { orgId: stri
       {view === "reports" && <ReportsPanel org={org} />}
       {view === "requests" && <Requests org={org} />}
       {view === "analytics" && <Dashboard org={orgId} />}
+      {view === "orgreport" && <WorkReports org={org} />}
       {org.customised && (view === "setup" || view === "brand" || view === "agents") && (
         <button type="button" className={s.quiet} disabled={busy} onClick={() => void change(() => delJSON<Org>("v1/org/settings", as), "Back to the start values.")}>Undo all my changes</button>
       )}
