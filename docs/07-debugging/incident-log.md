@@ -188,3 +188,23 @@ A full code audit after v0.1, with every suspected flaw reproduced by a script *
 - **Symptom.** Every recent `ci` run failed at Ruff, so types, tests, the eval gate and the dependency audit did not run. `cd.yml` and `build-push.yml` were rejected as invalid on each push.
 - **Root cause.** 574 lint and 127 type findings had piled up. Behind them: the Postgres service image had no pgvector, the production lock installed no pytest, `pyjwt` 2.10.1 had known vulnerabilities, and `${{ }}` sat unquoted inside inline YAML maps. Type checking also showed that `GET /v1/traces/{id}` did not await `auth.ops` (ops-key requests crashed) and did not check token revocation (a signed-out OIDC token could still read that member's traces).
 - **Fix.** Findings fixed (line length is no longer linted), pgvector image, dev extras installed in CI, audit of `requirements.lock`, `pyjwt` 2.15.1, block-style YAML, and a regression test for the trace endpoint.
+
+## INC-033 — Green tests, but a visitor could not book in normal words (2026-12-25)
+- **Symptom.** After a list of times, "Book the 10:00 one" and "the first one is fine" got a request for a slot ID. Move and cancel failed in the same way. Every test was green.
+- **Root cause.** The rules accepted only `Book slot S-201`, and the golden cases used that wording. The author wrote the rules and the cases.
+- **Fix.** `agent/appointments.py` keeps what was shown as an offer. A choice is one item of that offer, in English, Hinglish or Hindi. The model may choose too, but only from the same list, and the card waits for a yes. `evals/visitor.yaml` holds normal wording for each organisation.
+
+## INC-034 — A failed emergency check said nothing (2026-12-25)
+- **Symptom.** When the model check for emergencies timed out, the turn went on as if the check had found nothing.
+- **Root cause.** A broad `except` returned the same value for "clear" and "unavailable".
+- **Fix.** The check now returns "unavailable", counts it, and the reply shows 112 and 14416. The fixed rules cover more wordings. `tests/test_no_silent_errors.py` fails on any broad `except` that hides an error.
+
+## INC-035 — The nightly real-model job was green and measured nothing (2026-12-25)
+- **Symptom.** The job passed each night. No Gemini score came from it.
+- **Root cause.** Without a key the step skipped itself and returned success.
+- **Fix.** `real-model.yml` is grey until the owner switches it on, and red without a key. A turn answered by the offline fallback counts as "not measured", never as a pass.
+
+## INC-036 — The model chose the right tool and the app lost the time (2026-12-25)
+- **Symptom.** With Gemini, "can we make it 4:30 instead" listed the open times and did not show a card for 4:30.
+- **Root cause.** The strict word reader ("every word must be known") also ran after the model had read the message. "Make" and "instead" were not on its list, so the time was dropped.
+- **Fix.** Strict reading stays for messages that no model reads. After the model chose the tool, unknown words are skipped. A sentence with "not" never sets a time.

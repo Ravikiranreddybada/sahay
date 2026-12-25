@@ -65,7 +65,7 @@ Gate check: forcing `top_k=1, budget=150` drops pass rate to 92.7 % and the gate
 - The held-out set was written after tuning and never used to tune, but by the same author who knows the system and on a small KB (9 docs, 35 chunks when these were written; now 20 docs, 79 chunks). It is a sanity check, not proof of generalisation.
 - On December 17, a paced Gemini Flash-Lite run passed 21/24 held-out cases after the unpaced attempt hit the free-tier request limit. See the [model comparison](model-comparison.md) for provider coverage and metrics. Claude has no recorded run here. A local real model is measured below.
 - Next step for honest numbers: 100+ cases written by CS agents from real (redacted) conversations.
-\n
+
 ## After the knowledge base grew (2026-12-11, 20 docs)
 Offline engine: golden and held-out still 100 % pass; MRR fell from 0.97 to 0.95 (golden) and 0.94 (held-out), because new
 documents sometimes outrank the old answer without displacing it from the top 5. With bge-m3 and the reranker the golden

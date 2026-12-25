@@ -10,6 +10,21 @@ daily active users**, with a stress design for 1 lakh *concurrent* users.
 > - 🧭 **Designed** — production path specified here (config, interface, IaC) but runs in a dev substitute locally
 > - 🔜 **Planned** — on the roadmap, not started
 
+## Read these ten first
+
+1. [Architecture](03-architecture/architecture-overview.md) and [the agent graph](03-architecture/agent-graph.md)
+2. [Safety](03-architecture/safety-and-guardrails.md)
+3. [Retrieval, with measured numbers](03-architecture/rag-pipeline.md)
+4. [Evals: method, results and limits](06-evals/eval-strategy.md)
+5. [Incident log: what broke and why](07-debugging/incident-log.md)
+6. [What works and what does not](11-platform/feature-status.md)
+7. [Load test](04-system-design/load-testing.md)
+8. [Decisions](05-decisions/README.md)
+9. [Run it on your computer](08-build-plan/runbook-local-dev.md)
+10. [Security policy](../SECURITY.md)
+
+The rest is reference or history. `10-production-plan/` shows how phases A to D were built; its "no tests" rule ended on 2026-12-25.
+
 ## Map
 
 | Folder | What is inside | Read when |

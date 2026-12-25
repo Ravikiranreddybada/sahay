@@ -5,7 +5,7 @@ Status date: 2026-12-25. **Works** = in the code and covered by a test. **Planne
 | Service | Works | Planned |
 |---|---|---|
 | Conversational AI | Chat with sources that open the exact passage, confirmations, streaming steps, copy and read aloud | A hand-off to a person from the website chat |
-| Appointments | Find, book, list, move, cancel; one slot, one person | Real calendar systems |
+| Appointments | Find, book, list, move, cancel in normal words (English, Hinglish, Hindi); one slot, one person | Real calendar systems |
 | Doctor finder | Search by specialty in the organisation | Search by language, insurance or distance |
 | Medical knowledge | 10 MedlinePlus topics plus each organisation's documents, with sources | WHO, DailyMed, ICMR and PubMed collections |
 | Documents | Upload a report or prescription, check each row, save (family app) | Upload inside an organisation's assistant |
@@ -31,6 +31,10 @@ Status date: 2026-12-25. **Works** = in the code and covered by a test. **Planne
 
 - E-mail, Slack, Gmail, Calendar and webhooks were tested in a browser or by tests with stand-ins. No real service was used.
 - The second search, two-query search, specialists and judge are off. They were not measured with a real model.
+- The visitor phrases were written by the author's coding agent after it read the rules. They are a development set. An outside person has not written one yet.
+- 100,000 daily users is a design target. On our load test, 129 turns a second were served when 150 were offered, with no model. The free model tier allows 15 calls a minute.
+- Tenant separation is in the application. PostgreSQL row-level security is not built.
+- The time a turn waits outside its trace is not shown yet.
 - No clinical validation. No HIPAA, ISO or SOC certificate.
 - No customers. The site shows no logos, quotes or savings numbers.
 - The demo has no staff. A care request is stored, and nobody answers it.
