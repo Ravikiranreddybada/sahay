@@ -18,7 +18,7 @@ from ...obs.tracing import span
 from ...tenancy import routing as org_routing
 from .. import appointments
 from ..deps import Deps
-from ..routes import asked, direct_for, fast_path, typed_slot, with_subject
+from ..routes import asked, direct_for, fast_path, with_subject
 from ..state import AgentState
 from .write import system_for
 
@@ -106,7 +106,7 @@ async def plan_tools(deps: Deps, state: AgentState) -> dict[str, Any]:
             if subject.get("member", "self") != "self" or subject.get("child_name"):
                 return {"draft": {"answer": "This booking flow supports the signed-in patient. The patient can book from their own account.",
                                   "citations": [], "abstained": True}, "route": "finalize"}
-            if direct is None and not appointments.chosen(query, typed_slot(query), state.get("offer"), results, args.get("slot_id")):
+            if direct is None and not appointments.chosen(query, appointments.typed_slot(query), state.get("offer"), results, args.get("slot_id")):
                 return {"route": "retrieve"}
         if name in appointments.WRITES:
             if direct is None and name != "book_consultation":

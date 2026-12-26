@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Answer } from "./Answer";
+import { useReveal } from "@/lib/reveal";
 import { CareRequests } from "./CareRequests";
 import { Disclaimer, useDisclaimer } from "./Disclaimer";
 import { CareMark, Check, Copy, Cross, Menu, Mic, More, Panel, Plane, Plus, Stop, ThumbDown, ThumbUp, Volume } from "./Icons";
@@ -75,6 +76,7 @@ export function Chat({ user, demo, locale, copy, onMenu, onHealth, navOpen, ask 
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<Progress>("reading");
+  const reveal = useReveal();
   const onStep = (node: string) => { const next = NEXT_STEP[node]; if (next) setProgress(next); };
   const disclaimer = useDisclaimer(user);
   const [heldMessage, setHeldMessage] = useState<{ text: string; retried: boolean } | null>(null);
@@ -207,8 +209,9 @@ export function Chat({ user, demo, locale, copy, onMenu, onHealth, navOpen, ask 
   // past its opening context on first render.
   useEffect(() => {
     if (msgs.length || busy) end.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [msgs.length, busy]);
+  }, [msgs.length, busy, reveal.draft]);
   function newSheet() {
+    reveal.clear();
     forgetChat(user);
     setThread(newThread());
     setInterrupted(false);
@@ -236,10 +239,11 @@ export function Chat({ user, demo, locale, copy, onMenu, onHealth, navOpen, ask 
       setInput("");
       setMsgs((m) => [...m, { role: "user", text }]);
     }
+    reveal.clear();
     setProgress("reading");
     setBusy(true);
     try {
-      const res = await streamChat(user, { thread_id: thread, message: text }, onStep);
+      const res = await streamChat(user, { thread_id: thread, message: text }, onStep, reveal.start);
       setMsgs((m) => [...m.map((x) => (x.role === "bot" ? { ...x, resolved: true } : x)), { role: "bot", result: res }]);
       if (res.status === "consent_required") {
         await disclaimer.refresh();
@@ -266,11 +270,13 @@ export function Chat({ user, demo, locale, copy, onMenu, onHealth, navOpen, ask 
     if (composerBusy || sending.current) return;
     sending.current = true;
     setError(null);
+    reveal.clear();
     setProgress("reading");
     setBusy(true);
     try {
       const res = await streamConfirm(user, { thread_id: thread, approved }, onStep);
       setMsgs((m) => [...m.map((x) => (x.role === "bot" ? { ...x, resolved: true } : x)), { role: "user", text: approved ? copy.chat.confirmYes : copy.chat.confirmNo }, { role: "bot", result: res }]);
+      reveal.start(res.answer ?? "", res.intent === "emergency"); // with the "Yes" above it, not before it
       updateChatPointer(user, { thread, unfinished: false });
       setFocus(res);
     } catch (e) {
@@ -378,7 +384,7 @@ export function Chat({ user, demo, locale, copy, onMenu, onHealth, navOpen, ask 
           </div>
         </header>
 
-        <div className="entries" aria-live="polite">
+        <div className="entries" aria-live="polite" aria-busy={reveal.typing}>
           {!noticeInReply && noticeView}
           {msgs.length === 0 && !restoring && (
             <div className="blank">
@@ -430,7 +436,7 @@ export function Chat({ user, demo, locale, copy, onMenu, onHealth, navOpen, ask 
                   {m.result.intent === "emergency" && (
                     <div className="alarm-band" role="alert"><b>{copy.chat.emergency}</b> {copy.chat.callEmergency}</div>
                   )}
-                  <Answer text={m.result.answer ?? ""} copy={copy} onCite={(trigger, id) => { setFocus(m.result); setPicked({ id }); openSources(trigger); }} />
+                  <Answer text={i === lastBot && !busy ? reveal.view(m.result.answer ?? "") : m.result.answer ?? ""} copy={copy} onCite={(trigger, id) => { setFocus(m.result); setPicked({ id }); openSources(trigger); }} />
                   {i === lastBot && noticeInReply && noticeView}
                   {i === lastBot && noticeInReply && heldMessage?.retried && noticeAccepted && (
                     <button className="btn" onClick={(e) => { e.stopPropagation(); void send(heldMessage.text, true); }}>
@@ -468,7 +474,9 @@ export function Chat({ user, demo, locale, copy, onMenu, onHealth, navOpen, ask 
           {busy && (
             <div className="entry entry-a writing">
               <span className="who-line"><CareMark size={16} />Sahay care</span>
-              <p className="writing-line">{copy.chat[progress]}</p>
+              {reveal.draft
+                ? <div className="entry-body" aria-hidden><Answer text={reveal.draft} copy={copy} /></div>
+                : <p className="writing-line">{copy.chat[progress]}</p>}
             </div>
           )}
           {restoring && <p className="writing-line" role="status">{copy.chat.restoring}</p>}

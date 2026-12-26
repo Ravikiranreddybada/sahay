@@ -35,23 +35,11 @@ CAPABILITIES = re.compile(r"(?:what (?:can|do) you do|how can you help(?: me)?|h
 # A plan question, whatever order was discussed before it.
 MEMBERSHIP_CANCEL = re.compile(r"(?:how (?:do|can) i |can i |i want to |please )?(?:cancel|end|stop) (?:my )?(?:care plus |gold )?(?:membership|plan|subscription)[?.! ]*", re.I)
 GREETING = re.compile(r"(?:hi|hello|hey|namaste|thanks|thank you)(?: sahay| there)?[.! ]*", re.I)
-CONSULT_SEARCH = re.compile(
-    r"(?:please )?(?:(?:find|show)(?: me)? |"
-    r"(?:i (?:want|would like) to |can you |could you )?(?:book|reserve|schedule) )"
-    r"(?:an? )?([a-z ]+?)(?: slots?)? in [a-z]+[?.! ]*",
-    re.I,
-)
 NETWORK_HOSPITAL_SEARCH = re.compile(
     r"(?:please )?(?:find|list|show)(?: me)? cashless (?:network )?hospitals in [a-z]+[?.! ]*", re.I,
 )
 VACCINE_REMINDER_LIST = re.compile(
     r"(?:please )?(?:show|list)(?: me)? (?:my )?(?:(?:vaccine|vaccination) )?reminders[?.! ]*", re.I,
-)
-BOOK_SLOT = re.compile(
-    r"(?:please |(?:i(?:'d| would) like to|i want to|can you|could you) )?"
-    r"(?:book|reserve|schedule) (?:me )?(?:(?:an? )?(?:consultation|appointment)(?: for)? )?"
-    r"(?:slot )?S-?(\d{1,5})(?: for me)?[?.! ]*",
-    re.I,
 )
 CANCEL_ORDER = re.compile(r"(?:^|(?<=[.!?])\s+)(?:please )?cancel (?:(?:my )?order )?ORD-?(\d{4,8})[.! ]*$", re.I)
 
@@ -59,15 +47,10 @@ CANCEL_ORDER = re.compile(r"(?:^|(?<=[.!?])\s+)(?:please )?cancel (?:(?:my )?ord
 def direct_request(query: str, entities: dict[str, str]) -> tuple[str, str, dict[str, Any]] | None:
     """Use the current message for simple requests with an explicit target."""
     query = query.strip()
-    search = CONSULT_SEARCH.fullmatch(query)
-    if search and search[1].lower() == entities.get("specialty") and entities.get("city"):
-        return "consult_booking", "search_doctor_slots", {"specialty": entities["specialty"], "city": entities["city"]}
     if entities.get("city") and NETWORK_HOSPITAL_SEARCH.fullmatch(query):
         return "claim_status", "find_network_hospitals", {"city": entities["city"]}
     if VACCINE_REMINDER_LIST.fullmatch(query):
         return "vaccination_journey", "list_reminders", {}
-    if slot := BOOK_SLOT.fullmatch(query):
-        return "consult_booking", "book_consultation", {"slot_id": f"S-{slot[1]}"}
     if cancel := CANCEL_ORDER.search(query):
         return "refund_cancel", "cancel_order", {"order_id": f"ORD-{cancel[1]}", "reason": "customer_request"}
     return None
@@ -75,7 +58,7 @@ def direct_request(query: str, entities: dict[str, str]) -> tuple[str, str, dict
 
 def direct_for(state: AgentState, entities: dict[str, str]) -> tuple[str, str, dict[str, Any]] | None:
     query = state["query"]
-    if named := (direct_request(query, entities) or org_routing.appointment_request(query)
+    if named := (direct_request(query, entities) or org_routing.refill_request(query)
                  or org_routing.org_request(query, entities, state.get("org"))):
         return named
     said = appointment_reply(state)
@@ -140,10 +123,9 @@ def is_plain_command(state: AgentState) -> bool:
     org = ORGS.get((state.get("org") or {}).get("id", ""))
     if org and query in org.prompts:
         return True
-    if any(p.fullmatch(query) for p in (LATEST_ORDER, RECORD_LOOKUP, MEDICINE_LIST, MEMBERSHIP_CANCEL, CAPABILITIES, GREETING, BOOK_SLOT)):
+    if any(p.fullmatch(query) for p in (LATEST_ORDER, RECORD_LOOKUP, MEDICINE_LIST, MEMBERSHIP_CANCEL, CAPABILITIES, GREETING)):
         return True
-    named = org_routing.appointment_request(query)
-    return bool((named and named[0] == "consult_booking") or appointment_reply(state))
+    return bool(appointment_reply(state))
 
 
 def asked(reply: appointments.Reply) -> dict[str, Any]:
@@ -151,11 +133,6 @@ def asked(reply: appointments.Reply) -> dict[str, Any]:
     out: dict[str, Any] = {"draft": {"answer": reply.text, "citations": [], "abstained": False, "private": True},
                            "verify": {"ok": True, "problems": [], "deterministic": True}, "tool_results": reply.results, "route": "finalize"}
     return {**out, "offer": reply.offer} if reply.offer else out
-
-
-def typed_slot(query: str) -> str | None:
-    match = BOOK_SLOT.fullmatch(query.strip())
-    return f"S-{match[1]}" if match else None
 
 
 def fast_path(intent: str, e: dict[str, str], query: str = "") -> list[tuple[str, dict[str, Any]]]:
