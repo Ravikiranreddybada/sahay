@@ -219,6 +219,7 @@ class Gateway(MCPServer):
             auth_server_provider=provider,
             auth=AuthSettings(
                 issuer_url=base_url, resource_server_url=f"{base_url}{PATH}",
+                validate_token_resource=True,  # refuse a token that was issued for another service
                 client_registration_options=ClientRegistrationOptions(enabled=True, valid_scopes=SCOPES, default_scopes=SCOPES),
                 revocation_options=RevocationOptions(enabled=True)))
         self._hub, self._allow, self._sql, self._documents = hub, allow, provider.sql, documents
