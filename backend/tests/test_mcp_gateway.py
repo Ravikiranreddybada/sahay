@@ -167,3 +167,17 @@ def test_a_prompt_needs_the_access_that_it_uses(client):
     got = rpc(client, tokens["access_token"], "prompts/get", {"name": "what_happens_with_my_claim"}).json()["result"]
     assert "claims" in got["messages"][0]["content"]["text"]
     assert "error" in rpc(client, tokens["access_token"], "prompts/get", {"name": "explain_my_lab_values"}).json()
+
+
+def test_a_token_issued_for_another_service_is_refused(client, monkeypatch):
+    from sahay.mcp_gateway import Provider
+
+    tokens, _ = connect(client)
+    real = Provider.load_access_token
+
+    async def elsewhere(self, token):
+        found = await real(self, token)
+        return found and found.model_copy(update={"resource": "https://elsewhere.example/mcp"})
+
+    monkeypatch.setattr(Provider, "load_access_token", elsewhere)
+    assert rpc(client, tokens["access_token"], "tools/list").status_code == 401

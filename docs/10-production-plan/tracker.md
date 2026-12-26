@@ -16,7 +16,7 @@ browser if a user can see it. `BLOCKED` names the key, account or person needed.
 | No build work | 0 | 0 | 0 | 8 |
 | E Next level | 0 | 26 | 8 | 0 |
 | F Standout | 0 | 10 | 4 | 0 |
-| G Client platform (on branch `feat/platform-b2b`, not deployed) | 0 | 19 | 3 | 0 |
+| G Client platform (merged to `main`; live clients are off on the demo) | 0 | 19 | 3 | 0 |
 | **Total work items** | **0** | **185** | **15** | **8** |
 
 Runtime checks (RC) and decisions (H) are listed at the bottom and not counted.

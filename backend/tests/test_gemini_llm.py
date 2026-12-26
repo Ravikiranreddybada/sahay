@@ -57,4 +57,23 @@ def test_gemini_translates_tool_repair_turn():
 def test_gemini_uses_gemini_model_fallback(gemini_key):
     router = ModelRouter(Settings(), provider=type("GeminiProvider", (), {"name": "gemini"})())
     assert router._model_for("smart") == "gemini-3.5-flash-lite"
-    assert router._fallback_model() == "gemini-3.5-flash-lite"
+    assert router._fallback_model() == "gemini-3.1-flash-lite"  # its own free daily quota
+
+
+@pytest.mark.asyncio
+async def test_a_used_up_daily_quota_moves_to_the_backup_model_not_the_offline_engine(gemini_key):
+    asked: list[str] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        model = str(request.url).rsplit("/", 1)[-1].split(":")[0]
+        asked.append(model)
+        if model == "gemini-3.5-flash-lite":
+            return httpx.Response(429, json={"error": {"code": 429, "message": "You exceeded your current quota"}})
+        return httpx.Response(200, json={"modelVersion": model, "candidates": [{"content": {"parts": [{"text": "From the backup."}]}}]})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        router = ModelRouter(Settings(), provider=GeminiLLM(client=client))
+        reply = await router.generate(tier="fast", system="s", messages=[{"role": "user", "content": "hello"}], task="chat")
+
+    assert asked == ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+    assert reply.text == "From the backup."
