@@ -6,7 +6,9 @@ import { canConfirm } from "@/lib/confirm";
 import { useReveal } from "@/lib/reveal";
 
 export const MESSAGE_LIMIT = 2000;
-export type Entry = { id: number; role: "you"; text: string } | { id: number; role: "sahay"; result: TurnResult };
+/** `text` is what the person reads, `sent` is what the server got. A chosen time reads better than the id of its slot. */
+export type Asked = { text: string; sent: string };
+export type Entry = { id: number; role: "you"; text: string; sent: string } | { id: number; role: "sahay"; result: TurnResult };
 export type Turn = { steps: string[]; result: TurnResult | null };
 
 const newThread = () => `t-${window.crypto.randomUUID().replaceAll("-", "")}`;
@@ -20,13 +22,14 @@ export function useAssistant(as: string, firstMessage?: string) {
   const [error, setError] = useState<string | null>(null);
   const reveal = useReveal();
   const [held, setHeld] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null); // a question that got no answer. Never a confirmation: that is a write.
   const notice = useDisclaimer(as);
   const thread = useRef("");
   const running = useRef(false);
   const count = useRef(0);
   const opened = useRef(false);
 
-  const add = (entry: { role: "you"; text: string } | { role: "sahay"; result: TurnResult }) =>
+  const add = (entry: ({ role: "you" } & Asked) | { role: "sahay"; result: TurnResult }) =>
     setEntries((all) => [...all, { ...entry, id: ++count.current }]);
   const onStep = (node: string) => setTurn((t) => ({ ...t, steps: [...t.steps, node] }));
 
@@ -35,6 +38,7 @@ export function useAssistant(as: string, firstMessage?: string) {
     running.current = true;
     setBusy(true);
     setError(null);
+    setFailed(null);
     setTurn({ steps: [], result: null });
     reveal.clear();
     try {
@@ -48,6 +52,7 @@ export function useAssistant(as: string, firstMessage?: string) {
       setTurn((t) => ({ ...t, result }));
     } catch (e) {
       setError(said(e));
+      setFailed(original ?? null);
     } finally {
       running.current = false;
       setBusy(false);
@@ -60,29 +65,34 @@ export function useAssistant(as: string, firstMessage?: string) {
   };
 
   /** False when the message was not taken, so the caller keeps the text in the box. */
-  function send(raw: string): boolean {
+  function send(raw: string, shown?: string): boolean {
     const text = raw.trim();
     if (!text || running.current || held) return false;
     if (Array.from(text).length > MESSAGE_LIMIT) {
       setError(`Please keep a message under ${MESSAGE_LIMIT} characters.`);
       return false;
     }
-    add({ role: "you", text });
+    add({ role: "you", text: shown ?? text, sent: text });
     void ask(text);
     return true;
   }
 
   function decide(approved: boolean) {
     if (running.current) return;
-    add({ role: "you", text: approved ? "Yes, go ahead" : "No, do not do it" });
+    const text = approved ? "Yes, go ahead" : "No, do not do it";
+    add({ role: "you", text, sent: text });
     void run(() => streamConfirm(as, { thread_id: thread.current, approved }, onStep, reveal.start));
   }
+
+  /** Asks the question that got no answer again. It is already in the conversation. */
+  const retry = () => { if (failed && !running.current) void ask(failed); };
 
   function restart() {
     if (running.current) return;
     thread.current = "";
     setEntries([]);
     setHeld(null);
+    setFailed(null);
     setError(null);
     setTurn({ steps: [], result: null });
     reveal.clear();
@@ -106,5 +116,5 @@ export function useAssistant(as: string, firstMessage?: string) {
 
   const last = entries.at(-1);
   const pending = !busy && last?.role === "sahay" && canConfirm(last.result) ? last.result : null;
-  return { entries, turn, busy, error, reveal, notice, needsNotice: !!notice.notice?.required && !accepted, pending, send, decide, restart };
+  return { entries, turn, busy, error, reveal, notice, needsNotice: !!notice.notice?.required && !accepted, pending, canRetry: !!failed, send, decide, retry, restart };
 }
