@@ -829,6 +829,7 @@ body { background: var(--bg); font-size: 15px; letter-spacing: 0; font-variant-n
 
 .wake { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 10px;
   width: max-content; max-width: calc(100vw - 32px); padding: 10px 16px; border-radius: 14px; background: #10302b; color: #f3f8f6; font-size: 14px; }
+body:has(#trace-panel) .wake { position: absolute; bottom: auto; top: 88px; } /* the demo has its field at the bottom: it makes room above the chat */
 .wake-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #9fd0c4; animation: wake-pulse 1.2s ease-in-out infinite; }
 @keyframes wake-pulse { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .wake-dot { animation: none; } }

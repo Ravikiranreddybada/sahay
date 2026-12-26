@@ -31,5 +31,8 @@ export function useReveal() {
   /** The part of this answer to show now. Another answer, such as a later error, is shown whole. */
   const view = (answer: string) => (state?.text === answer ? firstWords(answer, state.shown) : answer);
 
-  return { start, clear, view, draft: state ? firstWords(state.text, state.shown) : "", typing };
+  /** How much of this answer to show now, from 0 to 1. */
+  const part = (answer: string) => (state?.text === answer && state.total ? Math.min(1, state.shown / state.total) : 1);
+
+  return { start, clear, view, part, text: state?.text ?? "", draft: state ? firstWords(state.text, state.shown) : "", typing };
 }
