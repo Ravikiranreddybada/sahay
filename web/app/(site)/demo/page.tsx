@@ -13,7 +13,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const org = one(query.org), question = one(query.q)?.slice(0, MAX_QUESTION);
   return (
     <>
-      <div className={s.top}><h1>Talk to Sahay</h1><p>This is the real assistant with synthetic records. You do not need a login.</p></div>
       <div className={s.walk}><Walk org={org ?? ""} at={one(query.walk)} /></div>
       <DemoStudio key={`${org}|${question}`} orgId={org} question={question} />
     </>

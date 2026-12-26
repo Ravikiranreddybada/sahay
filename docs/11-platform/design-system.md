@@ -82,6 +82,22 @@ Shared rules: `web/app/controls.css`. `web/e2e/controls.spec.ts` checks every vi
 
 On a phone the message field has its own line, and the voice and send buttons sit under it.
 
+## The assistant (`web/components/assistant/`)
+
+One component serves the demo page, the side panel and a live client's page. It measures its own box, not the screen.
+
+| Part | Rule |
+|---|---|
+| Start | The greeting, the field and the suggested questions stand in the middle. After the first question the field goes to the bottom |
+| Messages | The person has a soft bubble. The assistant writes plain text in a column of 740 px |
+| Shape of an answer | `lib/answer.ts` turns dashes, numbers and "Lead: a; b; c" into lists, and writes dates for people. It never changes a word. When a text is not clearly a list, it stays a sentence |
+| Safety sentences | They stay outside the list, as their own paragraph |
+| Emergency | Solid panel, whole text at once, "Call 112" |
+| Choices | Grouped by doctor. The bubble says "Book Dr. Rao, Sun 27 Dec, 10:00"; the server gets the slot id. After the next message the cards cannot be pressed |
+| Under an answer | Source (a document opens its passage), copy, rating, then up to three questions that were not asked |
+| Scroll | A new question moves near the top, so a long answer is read from its start. A reader who scrolled up is left alone |
+| Failure | "Try again" for a question. Never for a confirmation, because that is a write |
+
 ## Finding your way
 
 - The open view is in the address (`?view=`), so refresh, Back and a shared link work in the family app and both consoles.

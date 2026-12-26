@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readAnswer, sourceName, withoutList } from "@/lib/answer";
+import { aroundList, readAnswer, sourceName } from "@/lib/answer";
 import { ACCENTS, AGENTS, demoLink, ORGS, orgById } from "@/lib/orgs";
 import { askSahay, LAUNCHER_ID, takeEarly } from "@/components/site/TryButton";
 import { AGENT_PAGES, FEATURES, NAV, SCENARIOS } from "@/lib/site";
@@ -41,8 +41,10 @@ describe("answers", () => {
     expect(readAnswer("From 16:00 to 18:30. [doc-e0bb3adb694a#visiting-hours]")).toEqual({ paragraphs: ["From 16:00 to 18:30."], sources: ["Visiting hours"] });
   });
 
-  it("leaves out the lines that the cards show", () =>
-    expect(withoutList(["Open times:", "- Dr. Rao, Sat 26 Dec, 10:00, in clinic, ₹900 (S-201)", "- Bring your card", "Which one?"])).toEqual(["Open times:", "- Bring your card", "Which one?"]));
+  it("leaves out the lines that the cards show", () => {
+    const { before, after } = aroundList(["Open times:", "- Dr. Rao, Sat 26 Dec, 10:00, in clinic, ₹900 (S-201)", "- Bring your card", "Which one?"]);
+    expect([...before, ...after]).toEqual(["Open times:", "- Bring your card", "Which one?"]);
+  });
 });
 
 describe("site content", () => {
