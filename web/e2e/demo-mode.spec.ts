@@ -22,6 +22,7 @@ async function ask(page: Page, message: string) {
   // A finished reply has a footer; a reply held for the notice has the accept button instead.
   const accept = answers.last().locator(".sign button.primary", { hasText: /accept/i });
   await expect(answers.last().locator(".entry-foot").or(accept)).toBeVisible({ timeout: 90_000 });
+  await expect(page.locator(".entries")).not.toHaveAttribute("aria-busy", "true"); // the words appear one by one
   if (await accept.count()) {
     await accept.click();
     await expect(answers).toHaveCount(before + 1, { timeout: 90_000 });
