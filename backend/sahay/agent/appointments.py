@@ -7,8 +7,9 @@ list only. Nothing is written here: the result is a card, and the card waits for
 
 from __future__ import annotations
 
+import re
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from ..llm.slot_text import SHOWN_SLOTS, slot_line, when
@@ -19,6 +20,13 @@ SEARCH = "search_doctor_slots"
 OPTIONS = "get_reschedule_options"
 BOOK, CANCEL_TOOL, MOVE_TOOL = "book_consultation", "cancel_appointment", "reschedule_appointment"
 WRITES = frozenset({BOOK, CANCEL_TOOL, MOVE_TOOL})
+LIST_TOOL = "list_appointments"
+BOOK_VERBS = frozenset({"book", "reserve", "schedule"})
+# A question for the list has its own words ("what", "when") that must not count as words of a choice.
+LIST_REQUEST = re.compile(
+    r"(?:please |can you |could you |i want to |i would like to |i'd like to )*(?:(?:show|list|see|view|check)(?: me)? )?"
+    r"(?:my |all my )(?:upcoming )?(?:appointments|bookings|consultations)[?.! ]*"
+    r"|(?:what|which) (?:appointments|bookings) do i have[?.! ]*|when is my (?:next )?appointment[?.! ]*", re.I)
 KEEP_TURNS = 3  # an offer can be chosen from for this many turns
 Direct = tuple[str, str, dict[str, Any]]
 Run = Callable[[str, dict[str, Any]], Awaitable[dict[str, Any]]]
@@ -49,18 +57,44 @@ def request(query: str, offer: dict[str, Any] | None, previous_intent: str | Non
     """The tool call a message asks for, a question back, or None when the model must read it."""
     if NEGATED.search(query):
         return None
+    if LIST_REQUEST.fullmatch(query.strip()):
+        return "consult_booking", LIST_TOOL, {}
     if change := _change(query, about_appointments=previous_intent == "consult_booking"):
-        return "consult_booking", change, {}
+        return "consult_booking", *change
+    if slot := typed_slot(query):
+        return "consult_booking", BOOK, {"slot_id": slot}
     return _choice(query, offer) if offer else None
 
 
-def _change(query: str, *, about_appointments: bool) -> str | None:
-    wish = read(query, now_india().date(), [], extra=CANCEL | MOVE)
-    if wish is None or not (wish.words & NOUNS or (about_appointments and wish.words & POINTS)):
+def _only(numbers: frozenset[str], prefix: str) -> str | None:
+    """The one number of this kind, or None when there is none or more than one."""
+    found = [n for n in numbers if n.startswith(prefix)]
+    return found[0] if len(found) == 1 else None
+
+
+def typed_slot(query: str) -> str | None:
+    """The slot that a person asks to book by its number, with nothing else in the message."""
+    wish = read(query, now_india().date(), [])
+    if NEGATED.search(query) or wish is None or not wish.words & BOOK_VERBS or len(wish.numbers) != 1:
         return None
+    return None if replace(wish, numbers=frozenset()).points else _only(wish.numbers, "S-")
+
+
+def _change(query: str, *, about_appointments: bool) -> tuple[str, dict[str, Any]] | None:
+    """A cancel or a move, with the numbers that the person typed."""
+    wish = read(query, now_india().date(), [], extra=CANCEL | MOVE)
+    if wish is None:
+        return None
+    booking = _only(wish.numbers, "BKG-")
+    if not (booking or wish.words & NOUNS or (about_appointments and wish.words & POINTS)):
+        return None
+    args: dict[str, Any] = {"booking_id": booking} if booking else {}
     if wish.words & CANCEL:
-        return CANCEL_TOOL
-    return MOVE_TOOL if wish.words & MOVE else None
+        return CANCEL_TOOL, args
+    if not wish.words & MOVE:
+        return None
+    slot = _only(wish.numbers, "S-")
+    return MOVE_TOOL, {**args, "slot_id": slot} if slot else args
 
 
 def _call(offer: dict[str, Any], item: Item) -> Direct:
@@ -116,13 +150,14 @@ async def prepare(run: Run, tool: str, args: dict[str, Any], query: str) -> Card
     """The card for one write, from the records as they are now."""
     if tool == BOOK:
         return await _book_card(run, args)
-    mine = await run("list_appointments", {})
+    mine = await run(LIST_TOOL, {})
     if mine.get("error"):
         return Reply(f"I couldn't read your appointments: {mine['error']}.", results=[mine])
     booked: list[Item] = (mine.get("result") or {}).get("appointments", [])
     if not booked:
         return Reply("You have no appointments booked here, so there is nothing to change.", results=[mine])
-    wanted = str(args.get("booking_id") or "").upper()
+    said = read(query, now_india().date(), [], loose=True) or Wish()
+    wanted = str(args.get("booking_id") or _only(said.numbers, "BKG-") or "").upper()  # a typed number is never replaced
     which, target = _which_and_target(query, tool, booked, known=bool(wanted))
     if wanted:
         found = [b for b in booked if b["booking_id"] == wanted]

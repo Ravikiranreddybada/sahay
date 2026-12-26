@@ -177,3 +177,30 @@ def test_times_that_the_model_read_itself_can_be_chosen():
     fresh = {"tool": appointments.MOVE_TOOL, "items": [slot], "booking_id": "BKG-9", "left": appointments.KEEP_TURNS + 1}
     assert appointments.next_offer(fresh, read_by_model, abstained=False)["booking_id"] == "BKG-9"
     assert appointments.next_offer(None, read_by_model, abstained=True) is None
+
+
+@pytest.mark.parametrize(("said", "tool", "args"), [
+    ("cancel my appointment BKG-9999 please", ap.CANCEL_TOOL, {"booking_id": "BKG-9999"}),
+    ("cancel bkg9999", ap.CANCEL_TOOL, {"booking_id": "BKG-9999"}),
+    ("move appointment BKG-1234 to S-202", ap.MOVE_TOOL, {"booking_id": "BKG-1234", "slot_id": "S-202"}),
+    ("please book slot S-201 for me", ap.BOOK, {"slot_id": "S-201"}),
+    ("I want to book S201", ap.BOOK, {"slot_id": "S-201"}),
+])
+def test_a_typed_number_is_the_one_that_is_used(said, tool, args):
+    assert ap.request(said, None, None) == ("consult_booking", tool, args)
+
+
+@pytest.mark.parametrize("said", ["show my appointments", "which bookings do i have", "when is my next appointment?"])
+def test_a_request_for_the_list_needs_no_model(said):
+    assert ap.request(said, None, None) == ("consult_booking", "list_appointments", {})
+
+
+@pytest.mark.parametrize("said", ["book S-201 for my father", "should I book S-201?", "do not cancel BKG-1234"])
+def test_a_typed_number_with_more_around_it_is_left_to_the_model(said):
+    assert ap.request(said, None, None) is None
+
+
+@pytest.mark.parametrize("args", [{}, {"booking_id": "BKG-9999"}])
+async def test_a_number_that_is_not_booked_never_reaches_another_visit(args):
+    reply = await after_the_model_chose(ap.CANCEL_TOOL, "cancel my appointment BKG-9999 please", **args)
+    assert isinstance(reply, ap.Reply) and "couldn't find" in reply.text
