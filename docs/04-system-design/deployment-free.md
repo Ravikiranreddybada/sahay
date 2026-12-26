@@ -58,8 +58,9 @@ Without a Redis URL, run a single API instance.
 ## Limits
 - Free instances sleep when idle, so the first request can be slow. The web app pings `/api/readyz` on load and says it is
   waking the server if the answer takes more than 3 seconds. Check current plan limits.
-- The API is kept awake from 09:00 to 21:00 IST: `.github/workflows/keep-awake.yml` wakes it, then it pings itself
-  (`backend/sahay/api/idle.py`). This uses about 380 of the 750 free Render hours, which all free services in the
+- The API is kept awake from 09:00 to 21:00 IST: a daily Vercel cron (`web/vercel.json`, 09:00 to 10:00 IST) and
+  `.github/workflows/keep-awake.yml` wake it, then it pings itself (`backend/sahay/api/idle.py`). GitHub runs only a few
+  of that workflow's scheduled times each day, so the cron is there as well. This uses about 380 of the 750 free Render hours, which all free services in the
   workspace share. Outside those hours the first visit takes about 30 seconds. Change the hours with
   `SAHAY_KEEP_AWAKE_FROM_HOUR` and `SAHAY_KEEP_AWAKE_TO_HOUR`; equal values turn it off.
 - Neon gives 100 compute hours a month and stops the database when they are used. An idle API runs its clean-up once an
@@ -67,6 +68,8 @@ Without a Redis URL, run a single API instance.
 - The shared seed rows keep the dates of the day the database was seeded; each visitor's copy is dated the day
   it is made. Email accounts are not copies.
 - All browser traffic reaches the API through the web proxy, so unauthenticated rate limits are shared.
+- Gemini's free tier allows 500 requests a day for each model (seen on 2026-12-26). When the main model has none left,
+  the router asks the backup model (`fallback` in `sahay/llm/models.yaml`), and only then uses the offline engine.
 - A free LLM tier may use prompts to improve the provider's models. Check its terms.
 
 ## What was checked (2026-12-05, locally)

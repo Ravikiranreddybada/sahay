@@ -55,3 +55,24 @@ def test_the_fallback_does_not_answer_a_medicine_change_from_a_document(client):
     _, member = login(client, "sunrise")
     said = ask(client, member, "should I stop my blood pressure tablet", "stop")["answer"].lower()
     assert "doctor" in said and "secondary high blood pressure" not in said, said
+
+
+@pytest.mark.parametrize("message,says", [
+    ("What is high blood pressure?", "force of your blood"),  # no such question on the page: the start of the page
+    ("What is diabetes?", "blood glucose"),  # the page asks this itself
+    ("What causes diabetes?", "genes"),
+])
+def test_a_health_question_is_answered_from_the_text_under_the_question(client, message, says):  # noqa: F811
+    _, headers = login(client, org="sunrise", visitor="health-question-1")
+    answer = ask(client, headers, message)["answer"]
+    assert says in answer and "?" not in answer
+
+
+def test_a_lead_in_line_is_not_an_answer(client):  # noqa: F811
+    _, headers = login(client, org="sunrise", visitor="health-question-2")
+    assert "include:" not in ask(client, headers, "What is a kidney function test?")["answer"]
+
+
+def test_a_question_that_only_names_a_condition_gets_no_definition(client):  # noqa: F811
+    _, headers = login(client, org="sunrise", visitor="health-question-3")
+    assert "blood glucose" not in ask(client, headers, "Is diabetes covered by my plan?")["answer"]

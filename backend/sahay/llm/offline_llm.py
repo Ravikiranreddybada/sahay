@@ -371,13 +371,17 @@ class OfflineLLM:
                 parts.append(f"{_opening(ev['text'])} [{ev['id']}]")
                 used.append(ev["id"])
         q = set(tokens(query))
+        defined = _under_question(q, evidence) if intent == "policy_faq" and not tool_results else None
+        if defined:
+            parts.append(f"{defined[0]} [{defined[1]}]")
+            used.append(defined[1])
         scored: list[tuple[float, str, str]] = []
-        for ev in evidence:
+        for ev in [] if defined else evidence:
             for sent in re.split(r"(?<=[.!?])\s+|\n+", ev["text"]):
                 sent = sent.strip().lstrip("-* ").strip()
                 st = set(tokens(sent))
                 shared = q & st
-                if len(st) < 4 or len(shared) < 2:
+                if sent.endswith(("?", ":")) or len(st) < 4 or len(shared) < 2:  # a heading or a lead-in says nothing
                     continue
                 score = len(shared) / (len(q) ** 0.5 * len(st) ** 0.5 + 1e-9)
                 scored.append((score, sent, ev["id"]))
@@ -423,6 +427,34 @@ class OfflineLLM:
 
 def _opening(text: str) -> str:
     return " ".join(re.split(r"(?<=[.!?])\s+", text)[:2])
+
+
+def _under_question(question: set[str], evidence: list[dict[str, Any]]) -> tuple[str, str] | None:
+    """A health page is a question and then its answer. Quote the text under the question that was asked; if the
+    page does not ask it, a question that is only the page's title ("What is high blood pressure?") gets its start."""
+    if not question:
+        return None
+    for ev in evidence:
+        lines = ev["text"].split("\n")
+        for i, line in enumerate(lines):
+            if line.endswith("?") and set(tokens(line)) == question and (body := _body(lines[i + 1:])):
+                return body, ev["id"]
+    for ev in evidence:
+        if ev["id"].endswith("#overview-0") and set(tokens(ev.get("title") or "")) == question and (body := _body(ev["text"].split("\n"))):
+            return body, ev["id"]
+    return None
+
+
+def _body(lines: list[str]) -> str:
+    """The first two sentences of the first answer in these lines."""
+    found: list[str] = []
+    for line in lines:
+        if line.endswith("?"):
+            if found:
+                break
+        elif line.strip():
+            found.append(line.strip().lstrip("-* "))
+    return _opening(" ".join(found))
 
 
 def _section_named(question: set[str], evidence: list[dict[str, Any]]) -> dict[str, Any] | None:
