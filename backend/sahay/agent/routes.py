@@ -35,12 +35,6 @@ CAPABILITIES = re.compile(r"(?:what (?:can|do) you do|how can you help(?: me)?|h
 # A plan question, whatever order was discussed before it.
 MEMBERSHIP_CANCEL = re.compile(r"(?:how (?:do|can) i |can i |i want to |please )?(?:cancel|end|stop) (?:my )?(?:care plus |gold )?(?:membership|plan|subscription)[?.! ]*", re.I)
 GREETING = re.compile(r"(?:hi|hello|hey|namaste|thanks|thank you)(?: sahay| there)?[.! ]*", re.I)
-CONSULT_SEARCH = re.compile(
-    r"(?:please )?(?:(?:find|show)(?: me)? |"
-    r"(?:i (?:want|would like) to |can you |could you )?(?:book|reserve|schedule) )"
-    r"(?:an? )?([a-z ]+?)(?: slots?)? in [a-z]+[?.! ]*",
-    re.I,
-)
 NETWORK_HOSPITAL_SEARCH = re.compile(
     r"(?:please )?(?:find|list|show)(?: me)? cashless (?:network )?hospitals in [a-z]+[?.! ]*", re.I,
 )
@@ -53,9 +47,6 @@ CANCEL_ORDER = re.compile(r"(?:^|(?<=[.!?])\s+)(?:please )?cancel (?:(?:my )?ord
 def direct_request(query: str, entities: dict[str, str]) -> tuple[str, str, dict[str, Any]] | None:
     """Use the current message for simple requests with an explicit target."""
     query = query.strip()
-    search = CONSULT_SEARCH.fullmatch(query)
-    if search and search[1].lower() == entities.get("specialty") and entities.get("city"):
-        return "consult_booking", "search_doctor_slots", {"specialty": entities["specialty"], "city": entities["city"]}
     if entities.get("city") and NETWORK_HOSPITAL_SEARCH.fullmatch(query):
         return "claim_status", "find_network_hospitals", {"city": entities["city"]}
     if VACCINE_REMINDER_LIST.fullmatch(query):

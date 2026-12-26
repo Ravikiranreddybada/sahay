@@ -12,8 +12,8 @@ Direct = tuple[str, str, dict[str, Any]]
 _POLITE = r"(?:please |can you |could you |i want to |i would like to |i'd like to )*"
 REFILL = re.compile(rf"{_POLITE}(?:request |order |get )?(?:a )?refill(?: of| for)? (?:my )?([a-z][a-z0-9 .-]{{1,40}}?)[?.! ]*", re.I)
 FIND_DOCTOR = re.compile(
-    rf"{_POLITE}(?:find|show|see|book|i need|need)(?: me)?(?: an?| my)?(?: appointment with an?)? ?"
-    r"([a-z ]+?)(?: appointments?| slots?| doctors?)?(?: near me)?[?.! ]*", re.I)
+    rf"{_POLITE}(?:find|show|see|book|reserve|schedule|i need|need)(?: me)?(?: an?| my)?(?: appointment with an?)? ?"
+    r"([a-z ]+?)(?: appointments?| slots?| doctors?)?(?: near me| (in [a-z]+))?[?.! ]*", re.I)
 
 LAB_WORDS = re.compile(r"\b(?:lipid|hba1c|thyroid|cbc|blood|sugar|vitamin|urine|checkup|test|profile)\b", re.I)
 TEST_PRICE = re.compile(
@@ -29,15 +29,17 @@ def refill_request(query: str) -> Direct | None:
 
 
 def org_request(query: str, entities: dict[str, str], org: dict[str, Any] | None) -> Direct | None:
-    """Inside one organisation a specialty or a test name is enough: its city and price list are known."""
+    """A search for a doctor or a test price. Inside one organisation the city and the price list are known."""
     # The agents this organisation came with: when the report agent is switched off, the request must be refused, not guessed.
     offers = ORGS[org["id"]].agents if org and org["id"] in ORGS else org["agents"] if org else ()
     if "reports" in offers and (price := TEST_PRICE.fullmatch(query.strip())) and LAB_WORDS.search(price[1]):
         return "lab_booking", "search_lab_tests", {"query": price[1].strip()}
-    match = FIND_DOCTOR.fullmatch(query.strip()) if org else None
-    if match and org and entities.get("specialty") and match[1].strip().lower().endswith(entities["specialty"]):
-        return "consult_booking", "search_doctor_slots", {"specialty": entities["specialty"], "city": org["city"].lower()}
-    return None
+    match, specialty = FIND_DOCTOR.fullmatch(query.strip()), entities.get("specialty")
+    if not match or not specialty or not match[1].strip().lower().endswith(specialty):
+        return None
+    city = entities.get("city") if match[2] else None  # a city that the person named comes first
+    city = city or (org["city"].lower() if org else None)
+    return ("consult_booking", "search_doctor_slots", {"specialty": specialty, "city": city}) if city else None
 
 
 def _join(items: list[str]) -> str:
