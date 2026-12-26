@@ -157,16 +157,18 @@ async def prepare(run: Run, tool: str, args: dict[str, Any], query: str) -> Card
     if not booked:
         return Reply("You have no appointments booked here, so there is nothing to change.", results=[mine])
     said = read(query, now_india().date(), [], loose=True) or Wish()
-    wanted = str(args.get("booking_id") or _only(said.numbers, "BKG-") or "").upper()  # a typed number is never replaced
+    typed = {n for n in said.numbers if n.startswith("BKG-")}  # what the person typed beats what the model chose
+    wanted = typed or ({str(args["booking_id"]).upper()} if args.get("booking_id") else set())
     which, target = _which_and_target(query, tool, booked, known=bool(wanted))
     if wanted:
-        found = [b for b in booked if b["booking_id"] == wanted]
-        if not found:
-            return Reply("I couldn't find that appointment. These are your appointments.\n" + "\n".join(map(slot_line, booked)),
-                         _offer(tool, booked), [mine])
+        found = [b for b in booked if b["booking_id"] in wanted]
     else:
         found = narrow(booked, which) if which.points else booked
-        found = found or booked
+        if not found and not which.names:  # "cancel it, I am busy tomorrow": the day names no appointment
+            found = booked
+    if not found:  # a number or a doctor that is not booked: never another visit in its place
+        return Reply("I couldn't find that appointment. These are your appointments.\n" + "\n".join(map(slot_line, booked)),
+                     _offer(tool, booked), [mine])
     if len(found) > 1:
         verb = "cancel" if tool == CANCEL_TOOL else "move"
         return Reply("\n".join([f"Which appointment do you want to {verb}?", *(slot_line(b) for b in found[:SHOWN_SLOTS])]), _offer(tool, found), [mine])

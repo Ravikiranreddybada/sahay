@@ -37,8 +37,10 @@ def org_request(query: str, entities: dict[str, str], org: dict[str, Any] | None
     match, specialty = FIND_DOCTOR.fullmatch(query.strip()), entities.get("specialty")
     if not match or not specialty or not match[1].strip().lower().endswith(specialty):
         return None
-    city = entities.get("city") if match[2] else None  # a city that the person named comes first
-    city = city or (org["city"].lower() if org else None)
+    if match[2]:  # a named place is used as it is, or the model reads the message: never another city
+        city = entities.get("city")
+    else:
+        city = org["city"].lower() if org else None
     return ("consult_booking", "search_doctor_slots", {"specialty": specialty, "city": city}) if city else None
 
 
