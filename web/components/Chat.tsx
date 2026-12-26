@@ -274,8 +274,9 @@ export function Chat({ user, demo, locale, copy, onMenu, onHealth, navOpen, ask 
     setProgress("reading");
     setBusy(true);
     try {
-      const res = await streamConfirm(user, { thread_id: thread, approved }, onStep, reveal.start);
+      const res = await streamConfirm(user, { thread_id: thread, approved }, onStep);
       setMsgs((m) => [...m.map((x) => (x.role === "bot" ? { ...x, resolved: true } : x)), { role: "user", text: approved ? copy.chat.confirmYes : copy.chat.confirmNo }, { role: "bot", result: res }]);
+      reveal.start(res.answer ?? "", res.intent === "emergency"); // with the "Yes" above it, not before it
       updateChatPointer(user, { thread, unfinished: false });
       setFocus(res);
     } catch (e) {
@@ -435,7 +436,7 @@ export function Chat({ user, demo, locale, copy, onMenu, onHealth, navOpen, ask 
                   {m.result.intent === "emergency" && (
                     <div className="alarm-band" role="alert"><b>{copy.chat.emergency}</b> {copy.chat.callEmergency}</div>
                   )}
-                  <Answer text={i === lastBot ? reveal.view(m.result.answer ?? "") : m.result.answer ?? ""} copy={copy} onCite={(trigger, id) => { setFocus(m.result); setPicked({ id }); openSources(trigger); }} />
+                  <Answer text={i === lastBot && !busy ? reveal.view(m.result.answer ?? "") : m.result.answer ?? ""} copy={copy} onCite={(trigger, id) => { setFocus(m.result); setPicked({ id }); openSources(trigger); }} />
                   {i === lastBot && noticeInReply && noticeView}
                   {i === lastBot && noticeInReply && heldMessage?.retried && noticeAccepted && (
                     <button className="btn" onClick={(e) => { e.stopPropagation(); void send(heldMessage.text, true); }}>
@@ -474,7 +475,7 @@ export function Chat({ user, demo, locale, copy, onMenu, onHealth, navOpen, ask 
             <div className="entry entry-a writing">
               <span className="who-line"><CareMark size={16} />Sahay care</span>
               {reveal.draft
-                ? <div className="entry-body"><Answer text={reveal.draft} copy={copy} /></div>
+                ? <div className="entry-body" aria-hidden><Answer text={reveal.draft} copy={copy} /></div>
                 : <p className="writing-line">{copy.chat[progress]}</p>}
             </div>
           )}

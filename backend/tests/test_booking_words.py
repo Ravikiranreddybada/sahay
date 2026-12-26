@@ -204,3 +204,22 @@ def test_a_typed_number_with_more_around_it_is_left_to_the_model(said):
 async def test_a_number_that_is_not_booked_never_reaches_another_visit(args):
     reply = await after_the_model_chose(ap.CANCEL_TOOL, "cancel my appointment BKG-9999 please", **args)
     assert isinstance(reply, ap.Reply) and "couldn't find" in reply.text
+
+
+@pytest.mark.parametrize(("said", "args"), [
+    ("cancel appointment BKG-9998 and BKG-9999", {}),
+    ("cancel appointment BKG-9999", {"booking_id": "BKG-1"}),  # the model's choice never beats the typed number
+    ("cancel my appointment with Dr Khan", {}),
+])
+async def test_a_cancel_that_names_another_visit_gives_no_card(said, args):
+    reply = await after_the_model_chose(ap.CANCEL_TOOL, said, **args)
+    assert isinstance(reply, ap.Reply) and "couldn't find" in reply.text
+
+
+@pytest.mark.parametrize("said", ["Find a cardiologist in Jaipur", "Book a cardiologist in person"])
+def test_a_place_that_is_not_known_is_never_replaced_by_the_clinic_city(said):
+    from sahay.llm.offline_llm import extract_entities
+    from sahay.tenancy.routing import org_request
+
+    org = {"id": "sunrise", "agents": [], "city": "Bengaluru"}
+    assert org_request(said, extract_entities(said), org) is None

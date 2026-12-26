@@ -53,7 +53,7 @@ export function Assistant({ org, firstMessage, onTurn, focusOnOpen }: Props) {
               result={i === chat.entries.length - 1 ? { ...entry.result, answer: chat.reveal.view(entry.result.answer ?? "") } : entry.result} />)}
         {chat.pending && <Confirm result={chat.pending} onDecide={chat.decide} />}
         {chat.busy && (chat.reveal.draft
-          ? <div className={s.sahay}>{readAnswer(chat.reveal.draft).paragraphs.map((p, i) => <p key={i}>{p}</p>)}</div>
+          ? <div className={s.sahay} aria-hidden>{readAnswer(chat.reveal.draft).paragraphs.map((p, i) => <p key={i}>{p}</p>)}</div>
           : <p className={s.working}><span aria-hidden />{step}…</p>)}
         {chat.error && <p className={s.error} role="alert"><Alert size={16} /> {chat.error}</p>}
       </div>
