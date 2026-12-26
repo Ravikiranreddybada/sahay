@@ -260,15 +260,19 @@ export async function askWidget(key: string, message: string): Promise<{ answer:
   return r.json();
 }
 
+/** The checked answer, sent a moment before the turn is saved. `whole` text must not be revealed word by word. */
+type OnText = (text: string, whole: boolean) => void;
+
 /** POST + parse an SSE stream of node events (chat turns and confirmations). */
-async function streamTurn(as: As, path: string, body: unknown, onNode?: (node: string) => void): Promise<TurnResult> {
+async function streamTurn(as: As, path: string, body: unknown, onNode?: (node: string) => void, onText?: OnText): Promise<TurnResult> {
   const r = await authed(as, path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   if (!r.body) throw new Error("no response body");
   const reader = r.body.getReader();
   const dec = new TextDecoder();
   const events = new SSEDecoder();
   let final: TurnResult | null = null;
-  const accept = (ev: { type: string; node?: string; result?: TurnResult }) => {
+  const accept = (ev: { type: string; node?: string; text?: string; whole?: boolean; result?: TurnResult }) => {
+    if (ev.type === "text" && ev.text) onText?.(ev.text, !!ev.whole);
     if (ev.type === "node" && ev.node) onNode?.(ev.node);
     if (ev.type === "final" && ev.result) final = ev.result;
   };
@@ -283,8 +287,8 @@ async function streamTurn(as: As, path: string, body: unknown, onNode?: (node: s
   return final;
 }
 
-export const streamChat = (as: As, body: { thread_id: string; message: string }, onNode?: (n: string) => void) =>
-  streamTurn(as, "v1/chat/stream", body, onNode);
+export const streamChat = (as: As, body: { thread_id: string; message: string }, onNode?: (n: string) => void, onText?: OnText) =>
+  streamTurn(as, "v1/chat/stream", body, onNode, onText);
 
-export const streamConfirm = (as: As, body: { thread_id: string; approved: boolean }, onNode?: (n: string) => void) =>
-  streamTurn(as, "v1/chat/confirm/stream", body, onNode);
+export const streamConfirm = (as: As, body: { thread_id: string; approved: boolean }, onNode?: (n: string) => void, onText?: OnText) =>
+  streamTurn(as, "v1/chat/confirm/stream", body, onNode, onText);

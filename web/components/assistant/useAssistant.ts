@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useDisclaimer } from "@/components/Disclaimer";
 import { streamChat, streamConfirm, type TurnResult } from "@/lib/api";
 import { canConfirm } from "@/lib/confirm";
+import { useReveal } from "@/lib/reveal";
 
 export const MESSAGE_LIMIT = 2000;
 export type Entry = { id: number; role: "you"; text: string } | { id: number; role: "sahay"; result: TurnResult };
@@ -17,6 +18,7 @@ export function useAssistant(as: string, firstMessage?: string) {
   const [turn, setTurn] = useState<Turn>({ steps: [], result: null });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const reveal = useReveal();
   const [held, setHeld] = useState<string | null>(null);
   const notice = useDisclaimer(as);
   const thread = useRef("");
@@ -34,6 +36,7 @@ export function useAssistant(as: string, firstMessage?: string) {
     setBusy(true);
     setError(null);
     setTurn({ steps: [], result: null });
+    reveal.clear();
     try {
       const result = await work();
       if (result.status === "consent_required") {
@@ -53,7 +56,7 @@ export function useAssistant(as: string, firstMessage?: string) {
 
   const ask = (text: string) => {
     thread.current ||= newThread();
-    return run(() => streamChat(as, { thread_id: thread.current, message: text }, onStep), text);
+    return run(() => streamChat(as, { thread_id: thread.current, message: text }, onStep, reveal.start), text);
   };
 
   /** False when the message was not taken, so the caller keeps the text in the box. */
@@ -72,7 +75,7 @@ export function useAssistant(as: string, firstMessage?: string) {
   function decide(approved: boolean) {
     if (running.current) return;
     add({ role: "you", text: approved ? "Yes, go ahead" : "No, do not do it" });
-    void run(() => streamConfirm(as, { thread_id: thread.current, approved }, onStep));
+    void run(() => streamConfirm(as, { thread_id: thread.current, approved }, onStep, reveal.start));
   }
 
   function restart() {
@@ -82,6 +85,7 @@ export function useAssistant(as: string, firstMessage?: string) {
     setHeld(null);
     setError(null);
     setTurn({ steps: [], result: null });
+    reveal.clear();
   }
 
   const accepted = !!notice.notice && (!notice.notice.required || notice.notice.accepted);
@@ -102,5 +106,5 @@ export function useAssistant(as: string, firstMessage?: string) {
 
   const last = entries.at(-1);
   const pending = !busy && last?.role === "sahay" && canConfirm(last.result) ? last.result : null;
-  return { entries, turn, busy, error, notice, needsNotice: !!notice.notice?.required && !accepted, pending, send, decide, restart };
+  return { entries, turn, busy, error, reveal, notice, needsNotice: !!notice.notice?.required && !accepted, pending, send, decide, restart };
 }

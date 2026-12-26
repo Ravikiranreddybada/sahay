@@ -27,7 +27,7 @@ export function Assistant({ org, firstMessage, onTurn, focusOnOpen }: Props) {
   useEffect(() => { if (focusOnOpen) box.current?.focus(); }, [focusOnOpen]);
   useEffect(() => { // scroll the log only, never the page around it
     log.current?.scrollTo({ top: log.current.scrollHeight });
-  }, [chat.entries.length, chat.busy, chat.needsNotice]);
+  }, [chat.entries.length, chat.busy, chat.needsNotice, chat.reveal.draft]);
 
   const submit = () => { if (chat.send(text)) setText(""); };
   const step = STEP_TEXT[chat.turn.steps.at(-1) ?? ""] ?? "Reading your question";
@@ -45,13 +45,16 @@ export function Assistant({ org, firstMessage, onTurn, focusOnOpen }: Props) {
         </button>
       </header>
 
-      <div className={s.log} ref={log} role="log" aria-label="Conversation" tabIndex={0}>
+      <div className={s.log} ref={log} role="log" aria-label="Conversation" aria-busy={chat.reveal.typing} tabIndex={0}>
         <p className={s.sahay}>{org.greeting}</p>
         {chat.entries.map((entry, i) => entry.role === "you"
           ? <p key={entry.id} className={s.you}>{entry.text}</p>
-          : <Reply key={entry.id} result={entry.result} live={!!org.live} latest={i === chat.entries.length - 1 && !chat.busy} onPick={chat.send} />)}
+          : <Reply key={entry.id} live={!!org.live} latest={i === chat.entries.length - 1 && !chat.busy} onPick={chat.send}
+              result={i === chat.entries.length - 1 ? { ...entry.result, answer: chat.reveal.view(entry.result.answer ?? "") } : entry.result} />)}
         {chat.pending && <Confirm result={chat.pending} onDecide={chat.decide} />}
-        {chat.busy && <p className={s.working}><span aria-hidden />{step}…</p>}
+        {chat.busy && (chat.reveal.draft
+          ? <div className={s.sahay}>{readAnswer(chat.reveal.draft).paragraphs.map((p, i) => <p key={i}>{p}</p>)}</div>
+          : <p className={s.working}><span aria-hidden />{step}…</p>)}
         {chat.error && <p className={s.error} role="alert"><Alert size={16} /> {chat.error}</p>}
       </div>
 

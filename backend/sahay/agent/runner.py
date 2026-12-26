@@ -306,6 +306,10 @@ class Agent:
                                     interrupted = val[0].value if val else {}
                                     continue
                                 yield {"type": "node", "node": node_name, "route": (val or {}).get("route") if isinstance(val, dict) else None}
+                                if node_name == "finalize" and (final := (val or {}).get("final")):
+                                    # already verified: the person need not wait for the save. "final" stays the authority.
+                                    yield {"type": "text", "text": final["answer"],
+                                           "whole": final.get("intent") == "emergency" or bool(final.get("choices"))}
             except Exception as exc:  # noqa: BLE001 - last line of defence: never a 500 / broken stream
                 if isinstance(exc, TimeoutError):
                     result = {"status": "answered", "answer": f"I need a little more time to check that. Please try again in a moment. {HELPLINES}",
