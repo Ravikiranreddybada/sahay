@@ -1,9 +1,13 @@
 .walk { max-width: 1400px; margin: 0 auto; padding: 0 20px; }
 .walk:not(:empty) { padding-top: 16px; }
+/* Room for the notice of a sleeping server (.wake in globals.css), so that it covers nothing. */
+:global(body:has(.wake)) .walk { margin-top: 70px; }
 /* One surface with three parts: who you talk to, the chat, and what the engine did. */
 .studio { --above: 112px; display: grid; grid-template-columns: 268px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); max-width: 1440px; height: calc(100dvh - var(--above)); min-height: 560px; margin: 16px 20px 28px; overflow: hidden; border: 1px solid var(--line); border-radius: 32px; background: #fff; box-shadow: var(--glass-shade); }
 .studio[data-steps] { grid-template-columns: 268px minmax(0, 1fr) 296px; }
 .walk:not(:empty) + .studio { --above: 212px; }
+:global(body:has(.wake)) .studio { --above: 166px; }
+:global(body:has(.wake)) .walk:not(:empty) + .studio { --above: 282px; }
 @media (min-width: 1480px) { .studio { margin-inline: auto; } }
 
 .side { display: flex; flex-direction: column; gap: 20px; min-width: 0; padding: 24px 16px 18px; overflow-y: auto; border-right: 1px solid var(--line); background: #f6f9f6; }
@@ -63,6 +67,7 @@
 }
 @media (max-width: 860px) {
   .walk { padding: 0 12px; }
+  :global(body:has(.wake)) .walk { margin-top: 84px; }
   .studio, .studio[data-steps] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto calc(100dvh - 104px) auto; margin: 12px 12px 24px; border-radius: 28px; }
   .side { gap: 14px; padding: 20px 12px 12px; border-right: 0; border-bottom: 1px solid var(--line); }
   .picker { grid-template-columns: 1fr 1fr; gap: 6px; }

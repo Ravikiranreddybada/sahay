@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aroundList, blocksOf, firstPart, plainAnswer, sourceLinks, spansOf, type Block } from "@/lib/answer";
+import { aroundList, blocksOf, firstPart, headline, plainAnswer, sourceLinks, spansOf, type Block } from "@/lib/answer";
 import { doctorsOf, nextQuestions, sayChoice } from "@/lib/choices";
 import type { Choice } from "@/lib/api";
 
@@ -26,6 +26,26 @@ describe("the shape of an answer", () => {
   it("keeps a sentence as it is when it is not clearly a list", () => {
     for (const text of ["Take it with food; do not crush it.", "Note: call first. Then come; bring the card.", "Tests: lipid (fasting; 12 hours); thyroid.", "Your HbA1c: 5.9 % on 9 Jun."]) {
       expect(blocksOf([text])).toEqual([{ kind: "text", text }]);
+    }
+  });
+
+  it("never cuts a range of a dose", () => {
+    for (const text of ["Take 1 - 2 tablets after food", "Dolo 650 - 1 tablet"]) {
+      expect(blocksOf([`- ${text}`])).toEqual([{ kind: "list", start: null, items: [{ text }] }]);
+    }
+  });
+
+  it("stays a sentence when the end of the last item is not certain", () => {
+    for (const end of ["from Dr. K. Rao. Coverage is unknown.", "Vitamin D. Coverage is unknown.", "Shelcal. 2 of these were not checked.", "Shelcal। डॉक्टर से पूछें।"]) {
+      const text = `Your medicines: Glycomet; ${end}`;
+      expect(blocksOf([text])).toEqual([{ kind: "text", text }]);
+    }
+  });
+
+  it("takes a headline from a greeting only at the end of a sentence", () => {
+    expect(headline("Hello. I can help.")).toEqual({ first: "Hello.", rest: "I can help." });
+    for (const text of ["Welcome to St. John's Hospital. I can help.", "Welcome to K. Rao Clinic. I can help."]) {
+      expect(headline(text).first).not.toMatch(/(St|K)\.$/);
     }
   });
 

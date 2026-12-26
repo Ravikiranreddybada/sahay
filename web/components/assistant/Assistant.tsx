@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Chevron, Refresh } from "@/components/Icons";
 import { inOrg, WORKSPACE, type TurnResult } from "@/lib/api";
+import { headline } from "@/lib/answer";
 import { nextQuestions, sayChoice } from "@/lib/choices";
 import { readable } from "@/lib/format";
 import type { Org } from "@/lib/orgs";
@@ -101,7 +102,7 @@ export function Assistant({ org, firstMessage, onTurn, focusOnOpen, action }: Pr
 
 /** The greeting of the organisation. A short first sentence is the headline; the rest explains. */
 function Hello({ text }: { text: string }) {
-  const [, first, rest] = text.match(/^(.+?[.!?])\s+(.+)$/s) ?? [null, text, ""];
+  const { first, rest } = headline(text);
   if (first.length > LONGEST_HELLO) return <div className={s.hello}><p>{text}</p></div>;
   return <div className={s.hello}><p className={s.headline}>{first}</p> {rest && <p>{rest}</p>}</div>;
 }

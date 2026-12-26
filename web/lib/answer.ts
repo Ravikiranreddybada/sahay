@@ -50,12 +50,23 @@ export type Block = { kind: "text"; text: string } | { kind: "list"; start: numb
 const LONGEST_LEAD = 70;
 // The end of a sentence, but not the dot of "Dr. Gupta".
 const SENTENCE_END = /(?<!\b(?:Dr|Mr|Mrs|Ms|St|No|vs|approx))[.!?]\s+(?=\p{Lu})/u;
+const ONE_LETTER = /(?:^|[^\p{L}\p{M}])\p{L}$/u; // "Dr. K" of "Dr. K. Rao", or "Vitamin D": the dot after it can mean two things
+const ANY_STOP = /(?<!\b(?:Dr|Mr|Mrs|Ms|St|No|vs|approx))[.!?।]\s/u;
 const balanced = (text: string) => text.split("(").length === text.split(")").length;
 
-/** "Glycomet 500 - 1 tablet" has a name and a detail. */
+/** A greeting as a headline and the rest. All of it is the headline when the end of the first sentence is not certain. */
+export function headline(text: string): { first: string; rest: string } {
+  const end = text.match(SENTENCE_END);
+  if (!end || ONE_LETTER.test(text.slice(0, end.index))) return { first: text, rest: "" };
+  const at = (end.index ?? 0) + 1;
+  return { first: text.slice(0, at), rest: text.slice(at).trim() };
+}
+
+/** "Glycomet 500 (metformin) - 1 tablet" has a name and a detail. "1 - 2 tablets" is a range: it stays whole. */
 function itemOf(text: string): Item {
   const at = text.indexOf(" - ");
-  return at > 0 && at <= LONGEST_LEAD ? { lead: text.slice(0, at), text: text.slice(at + 3) } : { text };
+  const isRange = /\d$/.test(text.slice(0, at)) && /^\d/.test(text.slice(at + 3));
+  return at > 0 && at <= LONGEST_LEAD && !isRange ? { lead: text.slice(0, at), text: text.slice(at + 3) } : { text };
 }
 
 /** "Lead: a; b; c. More." as a lead, a list and the rest. Null when the text is not clearly a list. */
@@ -65,7 +76,7 @@ function listInside(text: string): Block[] | null {
   if (parts.length < 2) return null;
   const last = parts[parts.length - 1], end = last.match(SENTENCE_END);
   const items = [...parts.slice(0, -1), end ? last.slice(0, end.index) : last.replace(/\.$/, "")];
-  if (items.some((i) => !i.trim() || !balanced(i)) || items.slice(0, -1).some((i) => SENTENCE_END.test(i))) return null;
+  if (items.some((i) => !i.trim() || !balanced(i) || ANY_STOP.test(i)) || (end && ONE_LETTER.test(items[items.length - 1]))) return null;
   const rest = end ? last.slice((end.index ?? 0) + end[0].length) : "";
   return [{ kind: "text", text: lead }, { kind: "list", start: null, items: items.map(itemOf) }, ...(rest ? [{ kind: "text" as const, text: rest }] : [])];
 }

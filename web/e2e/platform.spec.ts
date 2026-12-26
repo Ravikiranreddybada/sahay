@@ -87,6 +87,19 @@ test("a question that got no answer can be asked again, once", async ({ page }) 
   await expect(log(page).getByText("What are the visiting hours?", { exact: true })).toHaveCount(1);
 });
 
+test("the notice of a sleeping server covers nothing", async ({ page }) => {
+  await page.route("**/api/readyz", () => undefined); // never answers
+  for (const [width, path] of [[1440, "/demo"], [390, "/demo"], [1440, "/demo?org=sunrise&walk=1"]] as const) {
+    await page.setViewportSize({ width, height: 860 });
+    await page.goto(path);
+    const notice = page.getByText("Waking the server.");
+    await expect(notice).toBeVisible();
+    const box = (await notice.boundingBox())!;
+    const first = (await (path.includes("walk") ? page.getByRole("navigation", { name: "Guided demo" }) : page.getByRole("heading", { name: "Talk to Sahay" }).locator("xpath=../../..")).boundingBox())!;
+    expect(first.y, `${path} at ${width}`).toBeGreaterThanOrEqual(box.y + box.height);
+  }
+});
+
 test("a reader who scrolled up is not moved, and can return to the end", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 700 });
   const ready = acceptIfAsked(page);
