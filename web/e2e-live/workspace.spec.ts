@@ -159,7 +159,7 @@ test("a hospital sets itself up, and its patient gets answers from its records",
   await expect(page.getByRole("navigation", { name: "Console" }).getByRole("button", { name: "Overview" })).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 1440, height: 900 });
   await nav(page, "Usage");
-  await expect(page.getByText("Your limits")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your limits" })).toBeVisible();
   await check(page, "usage");
   await nav(page, "Analytics");
   await expect(page.getByRole("heading", { name: "Messages each day" })).toBeVisible();
