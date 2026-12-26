@@ -10,12 +10,6 @@ from .catalog import AGENTS, ORGS
 Direct = tuple[str, str, dict[str, Any]]
 
 _POLITE = r"(?:please |can you |could you |i want to |i would like to |i'd like to )*"
-LIST_APPOINTMENTS = re.compile(
-    rf"{_POLITE}(?:(?:show|list|see|view|check)(?: me)? )?(?:my |all my )(?:upcoming )?(?:appointments|bookings|consultations)[?.! ]*"
-    r"|(?:what|which) (?:appointments|bookings) do i have[?.! ]*|when is my (?:next )?appointment[?.! ]*", re.I)
-CANCEL_APPOINTMENT = re.compile(rf"{_POLITE}cancel (?:my )?(?:appointment |booking |consultation )?(BKG-?\d{{4,8}})[?.! ]*", re.I)
-MOVE_APPOINTMENT = re.compile(
-    rf"{_POLITE}(?:reschedule|move|change) (?:my )?(?:appointment |booking |consultation )?(BKG-?\d{{4,8}}) to (?:slot )?S-?(\d{{1,5}})[?.! ]*", re.I)
 REFILL = re.compile(rf"{_POLITE}(?:request |order |get )?(?:a )?refill(?: of| for)? (?:my )?([a-z][a-z0-9 .-]{{1,40}}?)[?.! ]*", re.I)
 FIND_DOCTOR = re.compile(
     rf"{_POLITE}(?:find|show|see|book|i need|need)(?: me)?(?: an?| my)?(?: appointment with an?)? ?"
@@ -27,20 +21,9 @@ TEST_PRICE = re.compile(
     r"([a-z0-9 ()-]{2,40}?)(?: test)?(?: cost)?[?.! ]*", re.I)
 
 
-def _booking(raw: str) -> str:
-    return f"BKG-{re.sub(r'[^0-9]', '', raw)}"
-
-
-def appointment_request(query: str) -> Direct | None:
-    """Appointment and refill requests that carry everything the tool needs."""
-    text = query.strip()
-    if LIST_APPOINTMENTS.fullmatch(text):
-        return "consult_booking", "list_appointments", {}
-    if match := CANCEL_APPOINTMENT.fullmatch(text):
-        return "consult_booking", "cancel_appointment", {"booking_id": _booking(match[1])}
-    if match := MOVE_APPOINTMENT.fullmatch(text):
-        return "consult_booking", "reschedule_appointment", {"booking_id": _booking(match[1]), "slot_id": f"S-{match[2]}"}
-    if match := REFILL.fullmatch(text):
+def refill_request(query: str) -> Direct | None:
+    """A refill request that names its medicine."""
+    if match := REFILL.fullmatch(query.strip()):
         return "health_records", "request_refill", {"medicine": match[1].strip()}
     return None
 
